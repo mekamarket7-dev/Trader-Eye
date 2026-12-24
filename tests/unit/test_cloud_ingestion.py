@@ -79,7 +79,7 @@ def test_tampered_body_and_invalid_signature_are_rejected_before_persistence():
 
 
 def test_stale_timestamp_unknown_agent_and_invalid_sequence_are_rejected():
-    service = CloudIngestionService(FakeRepository(), AgentKeyring({"agent-1": SECRET}))
+    service = CloudIngestionService(FakeRepository(), AgentKeyring({"agent-1": AgentCredential(SECRET, 123456, "Demo-Server", "USD")}))
     body = b'{"snapshot":1}'
     with pytest.raises(AgentAuthenticationError, match="clock window"):
         service.ingest(
