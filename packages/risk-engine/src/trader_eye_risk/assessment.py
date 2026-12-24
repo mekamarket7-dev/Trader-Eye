@@ -194,12 +194,12 @@ def assess_trade(
         Decimal("0"),
         account.equity * policy.max_symbol_open_risk_fraction - symbol_open_risk,
     )
+    if risk_budget > account.equity * policy.risk_per_trade_fraction:
+        return _hold(policy, "ACCOUNT_RISK_PER_TRADE_BUDGET_MISMATCH")
     # A symbol's remaining concentration headroom may be smaller than the
     # account-wide budget. Size down to that headroom instead of rejecting an
     # otherwise valid opportunity; the final loss can never exceed this cap.
     risk_budget = min(risk_budget, remaining_symbol_risk_capacity)
-    if risk_budget > account.equity * policy.risk_per_trade_fraction:
-        return _hold(policy, "ACCOUNT_RISK_PER_TRADE_BUDGET_MISMATCH")
     if risk_budget <= 0:
         return _hold(policy, "NO_REMAINING_RISK_CAPACITY")
 
