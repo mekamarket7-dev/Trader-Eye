@@ -59,11 +59,11 @@ _REGIME_SCHOOLS = {
     MarketRegime.BREAKOUT: (
         AnalysisSchool.PRICE_ACTION, AnalysisSchool.SMC_LIQUIDITY,
         AnalysisSchool.TECHNICAL, AnalysisSchool.MULTI_TIMEFRAME,
-        AnalysisSchool.NEWS_EVENT,
+        AnalysisSchool.NEWS_EVENT, AnalysisSchool.MACRO,
     ),
     MarketRegime.HIGH_VOLATILITY: (
         AnalysisSchool.TECHNICAL, AnalysisSchool.SMC_LIQUIDITY,
-        AnalysisSchool.NEWS_EVENT, AnalysisSchool.SCALPING_COST,
+        AnalysisSchool.NEWS_EVENT, AnalysisSchool.MACRO, AnalysisSchool.SCALPING_COST,
     ),
     MarketRegime.TRANSITION: (
         AnalysisSchool.PRICE_ACTION, AnalysisSchool.TECHNICAL,
@@ -71,20 +71,20 @@ _REGIME_SCHOOLS = {
     ),
     MarketRegime.UNCERTAIN: (),
 }
-_REQUIRED_CAPABILITY = {
-    AnalysisSchool.PRICE_ACTION: DataCapability.OHLC,
-    AnalysisSchool.ELLIOTT: DataCapability.OHLC,
-    AnalysisSchool.FIBONACCI: DataCapability.OHLC,
-    AnalysisSchool.TECHNICAL: DataCapability.OHLC,
-    AnalysisSchool.SMC_LIQUIDITY: DataCapability.OHLC,
-    AnalysisSchool.WYCKOFF: DataCapability.OHLC,
-    AnalysisSchool.TPO_PROFILE: DataCapability.OHLC,
-    AnalysisSchool.VOLUME_PROFILE: DataCapability.PER_PRICE_VOLUME,
-    AnalysisSchool.ORDER_FLOW: DataCapability.BID_ASK_VOLUME,
-    AnalysisSchool.MULTI_TIMEFRAME: DataCapability.MULTI_TIMEFRAME_HISTORY,
-    AnalysisSchool.NEWS_EVENT: DataCapability.QUALIFIED_NEWS_FEED,
-    AnalysisSchool.MACRO: DataCapability.QUALIFIED_MACRO_FEED,
-    AnalysisSchool.SCALPING_COST: DataCapability.COST_INPUTS,
+_REQUIRED_CAPABILITIES = {
+    AnalysisSchool.PRICE_ACTION: (DataCapability.OHLC,),
+    AnalysisSchool.ELLIOTT: (DataCapability.OHLC,),
+    AnalysisSchool.FIBONACCI: (DataCapability.OHLC,),
+    AnalysisSchool.TECHNICAL: (DataCapability.OHLC,),
+    AnalysisSchool.SMC_LIQUIDITY: (DataCapability.OHLC,),
+    AnalysisSchool.WYCKOFF: (DataCapability.OHLC,),
+    AnalysisSchool.TPO_PROFILE: (DataCapability.OHLC, DataCapability.SESSION_CALENDAR),
+    AnalysisSchool.VOLUME_PROFILE: (DataCapability.PER_PRICE_VOLUME,),
+    AnalysisSchool.ORDER_FLOW: (DataCapability.BID_ASK_VOLUME,),
+    AnalysisSchool.MULTI_TIMEFRAME: (DataCapability.OHLC, DataCapability.MULTI_TIMEFRAME_HISTORY),
+    AnalysisSchool.NEWS_EVENT: (DataCapability.QUALIFIED_NEWS_FEED,),
+    AnalysisSchool.MACRO: (DataCapability.QUALIFIED_MACRO_FEED,),
+    AnalysisSchool.SCALPING_COST: (DataCapability.COST_INPUTS, DataCapability.SESSION_CALENDAR),
 }
 
 
@@ -99,7 +99,7 @@ def route_analysis_schools(
     requested = _REGIME_SCHOOLS[regime]
     available = tuple(
         school for school in requested
-        if _REQUIRED_CAPABILITY[school] in capabilities
+        if all(capability in capabilities for capability in _REQUIRED_CAPABILITIES[school])
     )
     unavailable = tuple(school for school in requested if school not in available)
     reasons: list[str] = []
@@ -117,10 +117,15 @@ def route_analysis_schools(
         DataCapability.QUALIFIED_NEWS_FEED not in capabilities
     ):
         reasons.append("QUALIFIED_NEWS_FEED_UNAVAILABLE")
+    if AnalysisSchool.MACRO in requested and (
+        DataCapability.QUALIFIED_MACRO_FEED not in capabilities
+    ):
+        reasons.append("QUALIFIED_MACRO_FEED_UNAVAILABLE")
     if AnalysisSchool.SCALPING_COST in requested and (
         DataCapability.COST_INPUTS not in capabilities
+        or DataCapability.SESSION_CALENDAR not in capabilities
     ):
-        reasons.append("SCALPING_COST_INPUTS_UNAVAILABLE")
+        reasons.append("SCALPING_COST_INPUTS_OR_SESSION_CALENDAR_UNAVAILABLE")
     if AnalysisSchool.MULTI_TIMEFRAME in requested and (
         DataCapability.MULTI_TIMEFRAME_HISTORY not in capabilities
     ):
