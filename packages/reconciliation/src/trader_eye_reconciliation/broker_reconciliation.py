@@ -46,6 +46,8 @@ class BrokerReconciliationCode(StrEnum):
     POSITION_WITHOUT_DEAL_LINK = "POSITION_WITHOUT_DEAL_LINK"
     POSITION_LINK_UNVERIFIED_HISTORY_INCOMPLETE = "POSITION_LINK_UNVERIFIED_HISTORY_INCOMPLETE"
     POSITION_FROM_UNMATCHED_DEAL = "POSITION_FROM_UNMATCHED_DEAL"
+    POSITION_DEAL_SYMBOL_MISMATCH = "POSITION_DEAL_SYMBOL_MISMATCH"
+    POSITION_OPENING_DEAL_LINK_MISSING = "POSITION_OPENING_DEAL_LINK_MISSING"
 
 
 @dataclass(frozen=True, slots=True)
@@ -315,16 +317,36 @@ def reconcile_broker_state(
                 "No opening/closing broker deal link was found for this open position.",
             )
             continue
+        if any(deal.symbol != position.symbol for deal in linked_deals):
+            issue(
+                BrokerReconciliationCode.POSITION_DEAL_SYMBOL_MISMATCH,
+                BrokerReconciliationSeverity.CRITICAL, "POSITION", str(position.ticket),
+                "A deal linked by MT5 position identifier has a different symbol from the open position.",
+            )
+            continue
+        # MT5 DEAL_ENTRY_IN (0) and DEAL_ENTRY_INOUT (2) can establish the
+        # currently open exposure. A closing-only deal must not prove who
+        # opened the still-open position.
+        opening_deals = [
+            deal for deal in linked_deals if deal.entry_type in {"0", "2"}
+        ]
+        if not opening_deals:
+            issue(
+                BrokerReconciliationCode.POSITION_OPENING_DEAL_LINK_MISSING,
+                BrokerReconciliationSeverity.CRITICAL, "POSITION", str(position.ticket),
+                "Position has linked history, but no opening/in-out deal proves its origin.",
+            )
+            continue
         if not any(
             deal.order_ticket is not None
             and deal.order_ticket > 0
             and str(deal.order_ticket) in intents_by_order
-            for deal in linked_deals
+            for deal in opening_deals
         ):
             issue(
                 BrokerReconciliationCode.POSITION_FROM_UNMATCHED_DEAL,
                 BrokerReconciliationSeverity.CRITICAL, "POSITION", str(position.ticket),
-                "Position is linked to broker deals, but none maps to a local execution intent.",
+                "The opening/in-out deal for this position does not map to a local execution intent.",
             )
 
     if any(item.severity is BrokerReconciliationSeverity.CRITICAL for item in issues):

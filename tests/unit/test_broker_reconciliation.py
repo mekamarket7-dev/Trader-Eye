@@ -35,9 +35,12 @@ def order(ticket=201):
     )
 
 
-def deal(ticket=301, order_ticket=201, position_id=101, deal_type="0"):
+def deal(
+    ticket=301, order_ticket=201, position_id=101, deal_type="0",
+    entry_type="0", symbol="EURUSD",
+):
     return DealSnapshot(
-        ticket, order_ticket, position_id, "EURUSD", deal_type, "0",
+        ticket, order_ticket, position_id, symbol, deal_type, entry_type,
         Decimal("0.10"), Decimal("1.1000"), Decimal("-0.05"), Decimal("0"),
         Decimal("2"), Decimal("0"), NOW, int(NOW.timestamp() * 1000), 0, 0,
     )
@@ -158,5 +161,24 @@ def test_missing_mt5_position_identifier_fails_closed():
     assert report.status is BrokerReconciliationStatus.SAFE_HOLD
     assert any(
         item.code is BrokerReconciliationCode.POSITION_IDENTIFIER_UNAVAILABLE
+        for item in report.issues
+    )
+
+
+
+def test_open_position_requires_an_opening_or_inout_deal_not_only_a_close():
+    report = reconcile(deals=(deal(entry_type="1"),))
+    assert report.status is BrokerReconciliationStatus.SAFE_HOLD
+    assert any(
+        item.code is BrokerReconciliationCode.POSITION_OPENING_DEAL_LINK_MISSING
+        for item in report.issues
+    )
+
+
+def test_position_identifier_link_cannot_cross_symbol_boundaries():
+    report = reconcile(deals=(deal(symbol="GBPUSD"),))
+    assert report.status is BrokerReconciliationStatus.SAFE_HOLD
+    assert any(
+        item.code is BrokerReconciliationCode.POSITION_DEAL_SYMBOL_MISMATCH
         for item in report.issues
     )

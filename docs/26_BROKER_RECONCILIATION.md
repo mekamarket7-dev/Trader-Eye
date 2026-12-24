@@ -50,3 +50,14 @@ This is a supervised foreground process, not yet a registered Windows Service or
 ## Durable intent creation-time coverage
 
 The local execution-intent store now persists an immutable `created_at_utc` and a `created_at_verified` flag. New intents are verified at prepare time. Existing databases are migrated by recovering the original timestamp from the first append-only `PREPARED` event; legacy rows without that event retain an unverified flag. Full-history attestation is rejected if any intent's creation time is unverified or predates `TRADER_EYE_HISTORY_START_UTC`. The runtime no longer uses `updated_at_utc` as a substitute for creation time.
+
+
+## Open-position origin verification
+
+For each current MT5 position, reconciliation now requires that deals linked
+through `position_identifier` retain the same symbol and include at least one
+opening/in-out entry (`DEAL_ENTRY_IN=0` or `DEAL_ENTRY_INOUT=2`) whose
+originating order ticket maps to a local execution intent. A closing-only deal
+or a cross-symbol position link is not accepted as proof of the position's
+origin and produces SAFE_HOLD. This remains read-only; it never advances an
+execution intent automatically.
