@@ -261,3 +261,19 @@ def test_safe_hold_marks_unavailable_risk_metrics_as_unknown_not_zero():
     assert state.open_position_risk is None
     assert state.remaining_daily_risk_capacity is None
     assert state.new_trade_risk_budget == Decimal("0")
+
+
+
+def test_non_trading_cost_is_not_double_counted_outside_equity():
+    commission_and_swap = RiskLedgerDeal(
+        "cost-1", NOW - timedelta(hours=1), Decimal("-100"), "USD",
+        DealCategory.NON_TRADING_COST,
+    )
+    state = calculate(
+        account=account("9900"),
+        deals=(commission_and_swap,),
+    )
+    assert state.status is RiskLedgerStatus.READY
+    # MT5 account equity already reflects commission/swap; do not subtract deal cost twice.
+    assert state.daily_net_pnl == Decimal("-100")
+    assert state.daily_loss_amount == Decimal("100")
