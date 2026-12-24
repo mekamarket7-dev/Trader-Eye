@@ -117,3 +117,6 @@ No policy is bundled by default. If the cache or public verification key is abse
 
 
 The Windows policy installer is available as `python -m trader_eye_agent.policy_install <signed-envelope.json>`. It accepts only the Ed25519 public key, validates signature/expiry/identity/version, and atomically installs the envelope. Key generation, private-key custody, signing and rotation requirements are documented in `docs/28_POLICY_SIGNATURES.md`. The production policy issuer and automatic policy-sync endpoint remain unimplemented.
+
+
+The trusted issuer signing utility is `scripts/sign_risk_policy.py`. It reads the private Ed25519 key only from `TRADER_EYE_POLICY_PRIVATE_KEY_B64` in the issuer environment and emits a signed envelope. That private key must never be configured on the Windows Agent.

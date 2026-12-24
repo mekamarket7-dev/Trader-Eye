@@ -36,7 +36,9 @@ $env:TRADER_EYE_SEQUENCE_DB = ".\runtime\agent-sequence.sqlite3"
 # Optional signed risk policy. If absent, account_risk_state remains SAFE_HOLD.
 # Ed25519 public verification key only; the private signing key stays with the trusted issuer.
 # $env:TRADER_EYE_POLICY_VERIFY_KEY_B64 = "<base64-public-key>"
-# python -m trader_eye_agent.policy_install .\secure\risk-policy-envelope.json
+# Trusted issuer only: set TRADER_EYE_POLICY_PRIVATE_KEY_B64 in its secret manager
+# python scripts/sign_risk_policy.py policy.json signed-policy-envelope.json
+# Windows Agent: python -m trader_eye_agent.policy_install .\secure\risk-policy-envelope.json
 # $env:TRADER_EYE_POLICY_CACHE = ".\runtime\risk-policy.json"
 $env:TRADER_EYE_AGENT_INTERVAL_SECONDS = "15"
 $env:TRADER_EYE_HISTORY_REFRESH_SECONDS = "60"

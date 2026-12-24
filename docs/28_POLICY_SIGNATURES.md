@@ -24,7 +24,7 @@ Provision PRIVATE_B64 only to the trusted policy issuer as its secret. Provision
 
 ## Signing and installing a policy
 
-The issuer constructs a validated RiskPolicy and signs it with the private key using trader_eye_risk.policy.sign_policy(policy, private_key_bytes). The resulting JSON envelope contains payload, signature and algorithm=Ed25519. The issuer should deliver the envelope through an authenticated channel; this repository does not yet include the production policy issuer or automatic policy-sync endpoint.
+The issuer constructs a validated RiskPolicy JSON file and signs it with the private key using scripts/sign_risk_policy.py. Set TRADER_EYE_POLICY_PRIVATE_KEY_B64 only in the trusted issuer environment, then run: python scripts/sign_risk_policy.py policy.json signed-policy-envelope.json. The resulting JSON envelope contains payload, signature and algorithm=Ed25519. The script refuses to overwrite an existing envelope unless --force is supplied. The issuer should deliver the envelope through an authenticated channel; this repository does not yet include the production policy issuer API or automatic policy-sync endpoint.
 
 On Windows, configure TRADER_EYE_POLICY_VERIFY_KEY_B64 and TRADER_EYE_POLICY_CACHE, then install the signed envelope:
 
