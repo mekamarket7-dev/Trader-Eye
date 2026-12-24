@@ -120,7 +120,8 @@ def test_policy_cache_rejects_policy_identity_change(tmp_path):
         max_daily_loss_fraction=Decimal("0.03"),
         max_drawdown_fraction=Decimal("0.10"),
         max_spread_points=Decimal("30"),
-        max_margin_utilization_fraction=Decimal("0.50"), max_open_positions=3,
+        max_margin_utilization_fraction=Decimal("0.50"),
+        max_total_open_risk_fraction=Decimal("0.02"), max_open_positions=3,
     )
     with pytest.raises(PolicyCacheError, match="identity"):
         cache.install(sign_policy(changed, PRIVATE_KEY), NOW)
