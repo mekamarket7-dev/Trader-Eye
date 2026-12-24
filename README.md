@@ -28,10 +28,12 @@ $env:TRADER_EYE_MODE = "READ_ONLY"
 $env:TRADER_EYE_SYMBOLS = "EURUSD,GBPUSD"
 $env:TRADER_EYE_JOURNAL = ".\runtime\agent-journal.sqlite3"
 $env:TRADER_EYE_EXECUTION_STATE_DB = ".\runtime\execution-state.sqlite3"
-# Optional Cloud Core sync; inject the key securely at process launch. Credential Manager integration is pending.
+# Optional Cloud Core sync. Store the key interactively in Windows Credential Manager once:
+# python -m trader_eye_agent.secret_store set cloud-agent-hmac
+# Development-only override (avoid for normal operation):
+# $env:TRADER_EYE_AGENT_HMAC_KEY_B64 = "<provisioned-base64-key>"
 $env:TRADER_EYE_CLOUD_URL = "https://your-cloud-host"
 $env:TRADER_EYE_AGENT_ID = "owner-windows-01"
-$env:TRADER_EYE_AGENT_HMAC_KEY_B64 = "<provisioned-base64-key>"
 $env:TRADER_EYE_SEQUENCE_DB = ".\runtime\agent-sequence.sqlite3"
 # Optional signed risk policy. If absent, account_risk_state remains SAFE_HOLD.
 # Ed25519 public verification key only; the private signing key stays with the trusted issuer.
@@ -48,7 +50,7 @@ $env:TRADER_EYE_HISTORY_REFRESH_SECONDS = "60"
 python -m trader_eye_agent.main
 ```
 
-The Agent loads a locally Ed25519-verified, account-bound risk policy when configured and calculates an account-level risk state from the verified broker evidence. If no valid policy or day anchor exists, it explicitly remains SAFE_HOLD. The Agent runs as a supervised foreground process, captures read-only snapshots every 15 seconds by default, and retries failures with bounded exponential backoff. Press Ctrl+C to stop it cleanly. It refreshes broker history every 60 seconds by default; current account/position/order/quote snapshots are refreshed each cycle. Full-history attestation is opt-in and must only be enabled after verifying "All History" and the earliest available account record in MT5. A first run outside the UTC risk-day boundary remains SAFE_HOLD for risk authorization. A Task Scheduler installer/remover for the interactive MT5 user session is provided in scripts/; see docs/27_WINDOWS_AGENT_DEPLOYMENT.md. The scripts have not been executed on the owner's Windows machine yet. The terminal must already be installed and connected. The adapter never logs in with credentials; it attaches to the locally running terminal session. Do not put broker passwords in environment files.
+The Agent reads its Cloud ingress HMAC key from Windows Credential Manager when Cloud Core sync is configured and no development-only environment override is present. The key is stored for the current Windows user and is never passed as a command-line argument. The Agent loads a locally signed, account-bound risk policy when configured and calculates an account-level risk state from the verified broker evidence. If no valid policy or day anchor exists, it explicitly remains SAFE_HOLD. The Agent runs as a supervised foreground process, captures read-only snapshots every 15 seconds by default, and retries failures with bounded exponential backoff. Press Ctrl+C to stop it cleanly. It refreshes broker history every 60 seconds by default; current account/position/order/quote snapshots are refreshed each cycle. Full-history attestation is opt-in and must only be enabled after verifying "All History" and the earliest available account record in MT5. A first run outside the UTC risk-day boundary remains SAFE_HOLD for risk authorization. A Task Scheduler installer/remover for the interactive MT5 user session is provided in scripts/; see docs/27_WINDOWS_AGENT_DEPLOYMENT.md. The scripts have not been executed on the owner's Windows machine yet. The terminal must already be installed and connected. The adapter never logs in with credentials; it attaches to the locally running terminal session. Do not put broker passwords in environment files.
 
 ## Trusted Cloud Core → Supabase persistence
 
