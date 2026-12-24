@@ -241,6 +241,9 @@ def run_bar_backtest(
     last_exit_index = -1
     for signal in sorted(signals, key=lambda item: (item.signal_time_utc, item.signal_id)):
         _utc(signal.signal_time_utc, "signal_time_utc")
+        if not signal.signal_id.strip() or not signal.strategy_id.strip() or not signal.strategy_version.strip():
+            rejected.append((signal.signal_id, "SIGNAL_IDENTITY_INVALID"))
+            continue
         if signal.symbol != first.symbol or signal.timeframe != first.timeframe:
             rejected.append((signal.signal_id, "SIGNAL_SERIES_MISMATCH"))
             continue
@@ -252,8 +255,13 @@ def run_bar_backtest(
         if entry_index <= last_exit_index:
             rejected.append((signal.signal_id, "POSITION_ALREADY_OPEN"))
             continue
-        if signal.direction not in {"BUY", "SELL"} or signal.volume_lots <= 0:
-            rejected.append((signal.signal_id, "SIGNAL_DIRECTION_OR_VOLUME_INVALID"))
+        if (
+            signal.direction not in {"BUY", "SELL"}
+            or not signal.volume_lots.is_finite() or signal.volume_lots <= 0
+            or not signal.stop_price.is_finite() or signal.stop_price <= 0
+            or not signal.target_price.is_finite() or signal.target_price <= 0
+        ):
+            rejected.append((signal.signal_id, "SIGNAL_DIRECTION_PRICE_OR_VOLUME_INVALID"))
             continue
         entry_bar = bars[entry_index]
         entry = entry_bar.open
