@@ -246,7 +246,7 @@ class CloudSnapshotSender:
         nonce = secrets.token_hex(16)
         body_hash = hashlib.sha256(body).hexdigest()
         message = (
-            f"{self._agent_id}\\n{timestamp}\\n{nonce}\\n{sequence}\\n{body_hash}"
+            f"{self._agent_id}\n{timestamp}\n{nonce}\n{sequence}\n{body_hash}"
         ).encode("utf-8")
         signature = hmac.new(self._secret, message, hashlib.sha256).hexdigest()
         request = Request(
