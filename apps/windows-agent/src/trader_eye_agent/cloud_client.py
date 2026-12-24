@@ -205,6 +205,6 @@ def build_cloud_snapshot_payload(snapshot: Mapping[str, Any]) -> dict[str, Any]:
         "historical_orders": snapshot["historical_orders"],
         "account_kind": "UNKNOWN",
         "observed_at_utc": snapshot["captured_at_utc"],
-        "history_complete": False,
-        "positions_complete": True,
+        "history_complete": snapshot.get("history_complete") is True,
+        "positions_complete": snapshot.get("positions_complete") is True,
     }

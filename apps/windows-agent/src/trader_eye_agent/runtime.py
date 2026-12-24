@@ -1,12 +1,16 @@
 """Read-only snapshot runtime with local observation and reconciliation."""
 
 from dataclasses import asdict
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import Any, cast
 
 from trader_eye_agent.broker import ReadOnlyBroker
 from trader_eye_domain.models import PositionSnapshot, SystemState
+from trader_eye_persistence.risk_day_state import (
+    RiskDayStateUnavailable,
+    SQLiteRiskDayStateStore,
+)
 from trader_eye_persistence.sqlite_journal import SQLiteEventJournal
 from trader_eye_position_management import observe_positions
 from trader_eye_reconciliation import reconcile_broker_state, reconcile_positions
@@ -17,6 +21,8 @@ def _json_value(value: Any) -> Any:
     if isinstance(value, Decimal):
         return str(value)
     if isinstance(value, datetime):
+        return value.isoformat()
+    if isinstance(value, date):
         return value.isoformat()
     if hasattr(value, "value"):
         return value.value
@@ -54,6 +60,10 @@ class ReadOnlyAgentRuntime:
         journal: SQLiteEventJournal,
         symbols: tuple[str, ...],
         execution_state_store: ExecutionStateStore | None = None,
+        *,
+        risk_day_state_store: SQLiteRiskDayStateStore | None = None,
+        history_start_utc: datetime | None = None,
+        history_coverage_confirmed: bool = False,
     ) -> None:
         normalized = tuple(dict.fromkeys(symbol.strip() for symbol in symbols if symbol.strip()))
         if not normalized:
@@ -62,6 +72,18 @@ class ReadOnlyAgentRuntime:
         self._journal = journal
         self._symbols = normalized
         self._execution_state_store = execution_state_store
+        self._risk_day_state_store = risk_day_state_store
+        if history_start_utc is not None and (
+            history_start_utc.tzinfo is None
+            or history_start_utc.utcoffset() != timezone.utc.utcoffset(history_start_utc)
+        ):
+            raise ValueError("history_start_utc must be normalized to UTC")
+        if type(history_coverage_confirmed) is not bool:
+            raise ValueError("history_coverage_confirmed must be a boolean")
+        if history_coverage_confirmed and history_start_utc is None:
+            raise ValueError("full-history confirmation requires TRADER_EYE_HISTORY_START_UTC")
+        self._history_start_utc = history_start_utc
+        self._history_coverage_confirmed = history_coverage_confirmed
         self.state = SystemState.STARTING
 
     def capture_once(self) -> dict[str, Any]:
@@ -84,9 +106,11 @@ class ReadOnlyAgentRuntime:
             quotes = {symbol: self._broker.quote(symbol) for symbol in symbols_to_capture}
 
             history_end = datetime.now(timezone.utc)
-            history_start = history_end.replace(hour=0, minute=0, second=0, microsecond=0)
+            history_start = self._history_start_utc or history_end.replace(
+                hour=0, minute=0, second=0, microsecond=0
+            )
             if history_start >= history_end:
-                history_start = history_end - timedelta(seconds=1)
+                raise ValueError("configured broker history start must precede the current time")
             history_errors: dict[str, str] = {}
             try:
                 historical_orders = self._broker.history_orders(history_start, history_end)
@@ -98,6 +122,71 @@ class ReadOnlyAgentRuntime:
             except Exception as exc:
                 deals = ()
                 history_errors["deals"] = type(exc).__name__
+
+            unique_deal_tickets = len({deal.ticket for deal in deals}) == len(deals)
+            unique_order_tickets = (
+                len({order.ticket for order in historical_orders}) == len(historical_orders)
+            )
+            records_in_window = (
+                all(position.time_utc >= history_start for position in positions)
+                and all(order.time_setup_utc >= history_start for order in orders)
+                and all(history_start <= deal.time_utc <= history_end for deal in deals)
+                and all(
+                    history_start <= order.setup_at_utc <= history_end
+                    and (order.done_at_utc is None or order.done_at_utc <= history_end)
+                    for order in historical_orders
+                )
+                and all(intent.updated_at_utc >= history_start for intent in intents)
+            )
+            history_complete = (
+                self._history_coverage_confirmed
+                and self._history_start_utc is not None
+                and not history_errors
+                and unique_deal_tickets
+                and unique_order_tickets
+                and records_in_window
+            )
+            if self._history_coverage_confirmed and not history_complete and not history_errors:
+                history_errors["coverage"] = "duplicate_or_out_of_window_broker_history"
+
+            risk_day_state: dict[str, Any] | None = None
+            risk_day_state_error: str | None = None
+            if self._risk_day_state_store is not None:
+                if not history_complete:
+                    risk_day_state_error = "complete_lifetime_history_not_verified"
+                else:
+                    cash_flow_types = {"2", "3", "5", "6"}
+                    non_trading_cost_types = {"4", "7", "8", "9", "10", "11", "12"}
+                    trading_types = {"0", "1"}
+                    unclassified_nonzero = any(
+                        deal.deal_type not in (
+                            cash_flow_types | non_trading_cost_types | trading_types
+                        )
+                        and (deal.profit + deal.commission + deal.swap + deal.fee) != 0
+                        for deal in deals
+                    )
+                    if unclassified_nonzero:
+                        risk_day_state_error = "unclassified_nonzero_broker_deal"
+                    else:
+                        cumulative_cash_flow = sum(
+                            (
+                                deal.profit + deal.commission + deal.swap + deal.fee
+                                for deal in deals if deal.deal_type in cash_flow_types
+                            ),
+                            Decimal("0"),
+                        )
+                        try:
+                            state = self._risk_day_state_store.observe(
+                                account_key=f"{account.server}|{account.login}",
+                                currency=account.currency,
+                                equity=account.equity,
+                                cumulative_cash_flow=cumulative_cash_flow,
+                                history_complete=True,
+                                observed_at_utc=account.captured_at_utc,
+                            )
+                            risk_day_state = asdict(state)
+                        except RiskDayStateUnavailable as exc:
+                            risk_day_state_error = str(exc)
 
             previous_event = self._journal.latest_event("BROKER_READ_ONLY_SNAPSHOT")
             previous_positions = None
@@ -119,7 +208,7 @@ class ReadOnlyAgentRuntime:
                 historical_orders=historical_orders,
                 deals=deals,
                 intents=intents,
-                history_complete=False,
+                history_complete=history_complete,
                 positions_complete=True,
             )
 
@@ -133,9 +222,16 @@ class ReadOnlyAgentRuntime:
                 "deals": [asdict(item) for item in deals],
                 "history_window_start_utc": history_start,
                 "history_window_end_utc": history_end,
-                "history_complete": False,
-                "history_coverage": "REQUESTED_UTC_DAY_ONLY_UNVERIFIED",
+                "history_complete": history_complete,
+                "history_coverage": (
+                    "OPERATOR_ATTESTED_FULL_HISTORY" if history_complete
+                    else "ATTESTATION_REJECTED" if self._history_coverage_confirmed
+                    else "CONFIGURED_RANGE_NOT_ATTESTED" if self._history_start_utc
+                    else "REQUESTED_UTC_DAY_ONLY_UNVERIFIED"
+                ),
                 "history_errors": history_errors,
+                "risk_day_state": risk_day_state,
+                "risk_day_state_error": risk_day_state_error,
                 "positions_complete": True,
                 "account_kind": "UNKNOWN",
                 "position_observations": [asdict(item) for item in observations],
@@ -161,13 +257,25 @@ class ReadOnlyAgentRuntime:
             self._journal.append(
                 "BROKER_HISTORY_SYNC_STATUS",
                 {
-                    "coverage": "REQUESTED_UTC_DAY_ONLY_UNVERIFIED",
-                    "history_complete": False,
+                    "coverage": snapshot["history_coverage"],
+                    "history_complete": history_complete,
                     "errors": history_errors,
                     "window_start_utc": history_start.isoformat(),
                     "window_end_utc": history_end.isoformat(),
                 },
             )
+            if self._risk_day_state_store is not None:
+                self._journal.append(
+                    "RISK_DAY_STATE",
+                    {
+                        "state": _json_value(risk_day_state) if risk_day_state else None,
+                        "error": risk_day_state_error,
+                        "high_watermark_valid": (
+                            bool(risk_day_state["high_watermark_valid"])
+                            if risk_day_state else False
+                        ),
+                    },
+                )
             self._journal.append(
                 "AGENT_STATE_CHANGED",
                 {"state": SystemState.READY_READ_ONLY.value, "mode": "READ_ONLY"},

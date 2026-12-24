@@ -22,7 +22,7 @@ MT5/broker evidence remains authoritative. Local intent state is not proof that 
 - `REVIEW_REQUIRED`: only non-critical evidence gaps exist.
 - `SAFE_HOLD`: incomplete history/positions, unmatched broker activity, unresolved submission, duplicate identities, unknown deal types, missing links or contradictory intent state.
 
-The current Windows Agent deliberately marks `history_complete=false`. It requests only the current UTC-day history window and has not yet qualified the terminal's selected account-history range. Therefore the report remains `SAFE_HOLD` and must not be used to authorize new trades.
+By default the Windows Agent marks `history_complete=false` and requests only the current UTC-day window. An operator may configure `TRADER_EYE_HISTORY_START_UTC` and explicitly attest `TRADER_EYE_HISTORY_COVERAGE_CONFIRMED=true` only after selecting "All History" in the terminal and verifying the earliest available account deal/order date. The agent rejects the attestation if broker history calls fail, duplicate tickets are returned, or an open position predates the configured start. This is an operator attestation, not cryptographic proof from MT5; it must be audited and independently qualified before Demo use.
 
 ## Operational integration
 
@@ -34,7 +34,7 @@ The store is local to one account/agent in the current single-owner deployment. 
 
 - The current MT5 domain snapshots carry the distinct `position_identifier` field for correct deal linkage. They do not yet carry a broker-side client intent tag/comment that can recover correlation when a submission response is lost before an order ticket is known. Such a `SUBMISSION_UNKNOWN` remains unresolved and blocks trading.
 - The current runtime does not persist all intents to Supabase or run an automated two-way cloud reconciliation cycle.
-- History coverage must include the full relevant lifetime of every open position and every unresolved intent, not merely the current day. The current day-only request is intentionally marked incomplete.
+- History coverage must include the full relevant lifetime of every open position and every unresolved intent. The default day-only request is intentionally marked incomplete. The opt-in history start and operator attestation are implemented, but still require actual terminal "All History" qualification and review of every unresolved intent.
 - Broker-specific ticket semantics, deal-type mappings and position/deal linkage must be verified against the actual MT5 account before Demo execution.
 
 This reconciliation layer is a safety gate, not an execution adapter. Demo and live order submission remain disabled.

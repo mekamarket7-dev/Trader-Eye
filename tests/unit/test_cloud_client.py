@@ -106,6 +106,8 @@ def test_sender_maps_snapshot_to_wire_contract_and_marks_history_unverified():
     assert payload["quotes"] == [{"symbol": "EURUSD"}]
     assert payload["history_complete"] is False
     assert payload["positions_complete"] is True
+    local["history_complete"] = True
+    assert build_cloud_snapshot_payload(local)["history_complete"] is True
 
 
 def test_agent_key_decoder_requires_valid_base64_and_minimum_length():

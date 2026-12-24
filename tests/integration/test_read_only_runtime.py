@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 from trader_eye_agent.runtime import ReadOnlyAgentRuntime
@@ -10,6 +10,7 @@ from trader_eye_domain.models import (
     SymbolSpec,
     SystemState,
 )
+from trader_eye_persistence.risk_day_state import SQLiteRiskDayStateStore
 from trader_eye_persistence.sqlite_journal import SQLiteEventJournal
 
 
@@ -20,6 +21,8 @@ class FakeBroker:
         self.quote_symbols = []
         self.fail_deal_history = False
         self.current_orders = ()
+        self.history_windows = []
+        self.account_time = None
         self.current_positions = (
             PositionSnapshot(
                 10, "EURUSD", "BUY", Decimal("0.1"), Decimal("1.1"), Decimal("1.09"),
@@ -36,7 +39,7 @@ class FakeBroker:
     def account_snapshot(self):
         return AccountSnapshot(
             123, "Demo", "USD", Decimal("1000"), Decimal("1000"), Decimal("0"),
-            Decimal("1000"), 100, datetime.now(timezone.utc)
+            Decimal("1000"), 100, self.account_time or datetime.now(timezone.utc)
         )
 
     def symbol_spec(self, symbol):
@@ -61,9 +64,11 @@ class FakeBroker:
         return self.current_orders
 
     def history_orders(self, start_utc, end_utc):
+        self.history_windows.append((start_utc, end_utc, "orders"))
         return ()
 
     def history_deals(self, start_utc, end_utc):
+        self.history_windows.append((start_utc, end_utc, "deals"))
         if self.fail_deal_history:
             raise RuntimeError("history unavailable")
         return ()
@@ -151,3 +156,63 @@ def test_runtime_adds_pending_order_symbols_to_quote_and_spec_capture(tmp_path) 
         assert set(snapshot["quotes"]) == {"EURUSD", "XAGUSD"}
         assert "XAGUSD" in broker.spec_symbols
         assert "XAGUSD" in broker.quote_symbols
+
+
+
+def test_operator_attested_full_history_uses_configured_start_and_risk_day_store(tmp_path):
+    broker = FakeBroker()
+    broker.account_time = datetime.now(timezone.utc).replace(
+        hour=12, minute=0, second=0, microsecond=0
+    )
+    history_start = broker.account_time - timedelta(days=2)
+    with (
+        SQLiteEventJournal(tmp_path / "journal.sqlite3") as journal,
+        SQLiteRiskDayStateStore(tmp_path / "risk-day.sqlite3") as risk_store,
+    ):
+        runtime = ReadOnlyAgentRuntime(
+            broker, journal, ("EURUSD",),
+            risk_day_state_store=risk_store,
+            history_start_utc=history_start,
+            history_coverage_confirmed=True,
+        )
+        snapshot = runtime.capture_once()
+        assert snapshot["history_complete"] is True
+        assert snapshot["history_coverage"] == "OPERATOR_ATTESTED_FULL_HISTORY"
+        assert all(window[0] == history_start for window in broker.history_windows)
+        assert snapshot["risk_day_state"] is None
+        assert "initial risk-day anchor" in snapshot["risk_day_state_error"]
+
+
+def test_full_history_attestation_is_revoked_when_broker_history_call_fails(tmp_path):
+    broker = FakeBroker()
+    broker.fail_deal_history = True
+    history_start = datetime.now(timezone.utc) - timedelta(days=2)
+    with SQLiteEventJournal(tmp_path / "journal.sqlite3") as journal:
+        runtime = ReadOnlyAgentRuntime(
+            broker, journal, ("EURUSD",),
+            history_start_utc=history_start,
+            history_coverage_confirmed=True,
+        )
+        snapshot = runtime.capture_once()
+        assert snapshot["history_complete"] is False
+        assert snapshot["history_errors"]["deals"] == "RuntimeError"
+
+
+def test_open_position_older_than_operator_attested_history_start_blocks_completeness(tmp_path):
+    broker = FakeBroker()
+    start = datetime.now(timezone.utc) - timedelta(hours=1)
+    broker.current_positions = (
+        PositionSnapshot(
+            10, "EURUSD", "BUY", Decimal("0.1"), Decimal("1.1"), Decimal("1.09"),
+            Decimal("1.12"), Decimal("2"), start - timedelta(days=1)
+        ),
+    )
+    with SQLiteEventJournal(tmp_path / "journal.sqlite3") as journal:
+        runtime = ReadOnlyAgentRuntime(
+            broker, journal, ("EURUSD",),
+            history_start_utc=start,
+            history_coverage_confirmed=True,
+        )
+        snapshot = runtime.capture_once()
+        assert snapshot["history_complete"] is False
+        assert snapshot["history_errors"]["coverage"] == "duplicate_or_out_of_window_broker_history"

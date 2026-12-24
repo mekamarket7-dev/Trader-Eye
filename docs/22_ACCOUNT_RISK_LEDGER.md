@@ -80,4 +80,11 @@ This module does not enable order submission or change the repository's
 
 The high-water mark is adjusted by the change in cumulative lifetime cash flows (deposits increase it; withdrawals reduce it), then compared with current equity. A sampling gap beyond the configured interval, a missed midnight close, or a non-contiguous day permanently invalidates the high-water mark in this implementation. The ledger accepts `high_watermark_valid=False` only to return `SAFE_HOLD` with `HIGH_WATERMARK_CONTINUITY_LOST`.
 
-Nine focused tests cover initial anchor qualification, deposits/withdrawals, restart persistence, UTC rollover, missed sampling, missed rollover, currency mismatch, timestamp conflicts and account isolation. This is a tested persistence primitive, not yet a production-integrated risk ledger: the Windows Agent still needs a supervised capture loop and independently verified complete lifetime deal history before it can call the store.
+Nine focused tests cover initial anchor qualification, deposits/withdrawals, restart persistence, UTC rollover, missed sampling, missed rollover, currency mismatch, timestamp conflicts and account isolation. This is a tested persistence primitive now called by the read-only runtime after operator-attested full-history coverage. It is not yet a production-integrated risk ledger: a supervised capture loop, continuous boundary sampling and actual MT5 history qualification remain required.
+
+
+## Windows Agent history qualification hook
+
+The read-only runtime now accepts `TRADER_EYE_HISTORY_START_UTC` plus the explicit operator switch `TRADER_EYE_HISTORY_COVERAGE_CONFIRMED=true`. Without both values it continues to request only the UTC-day window and sets `history_complete=false`. With both values it requests the configured lifetime range and still revokes completeness on broker API errors, duplicate history tickets or records outside the configured window. Open positions predating the configured start also block completeness.
+
+When full-history coverage is accepted, the runtime calculates cumulative cash flows from MT5 balance/credit/correction/bonus deal categories and feeds the durable risk-day state store. If the first risk-day anchor is missed, the state store reports unavailable rather than inventing opening equity. This remains an operator-attested path pending real terminal qualification; it is not yet a final risk authorization.
