@@ -60,6 +60,20 @@ def observe_positions(
                     "Broker snapshot reports no take-profit level.",
                 )
             )
+        if stop_present and target_present:
+            invalid_order = (
+                position.stop_loss >= position.take_profit
+                if position.side == "BUY"
+                else position.stop_loss <= position.take_profit
+            )
+            if invalid_order:
+                alerts.append(
+                    PositionAlert(
+                        position.ticket, position.symbol,
+                        PositionAlertCode.INVALID_PROTECTIVE_LEVELS,
+                        "Stop-loss and take-profit ordering is inconsistent with position side.",
+                    )
+                )
 
         quote = quotes.get(position.symbol)
         mark_price: Decimal | None = None
@@ -70,41 +84,16 @@ def observe_positions(
                     "No quote snapshot is available for this position symbol.",
                 )
             )
+        elif quote.symbol != position.symbol:
+            alerts.append(
+                PositionAlert(
+                    position.ticket, position.symbol,
+                    PositionAlertCode.POSITION_SYMBOL_MISMATCH,
+                    "Quote symbol does not match the position symbol.",
+                )
+            )
         else:
-            if quote.symbol != position.symbol:
-                alerts.append(
-                    PositionAlert(
-                        position.ticket, position.symbol,
-                        PositionAlertCode.POSITION_SYMBOL_MISMATCH,
-                        "Quote symbol does not match the position symbol.",
-                    )
-                )
-            else:
-                mark_price = quote.bid if position.side == "BUY" else quote.ask
-
-        if stop_present and target_present:
-            if position.side == "BUY" and (
-                position.stop_loss >= position.price_open
-                or position.take_profit <= position.price_open
-            ):
-                alerts.append(
-                    PositionAlert(
-                        position.ticket, position.symbol,
-                        PositionAlertCode.INVALID_PROTECTIVE_LEVELS,
-                        "BUY protective levels are not on their expected sides of entry.",
-                    )
-                )
-            if position.side == "SELL" and (
-                position.stop_loss <= position.price_open
-                or position.take_profit >= position.price_open
-            ):
-                alerts.append(
-                    PositionAlert(
-                        position.ticket, position.symbol,
-                        PositionAlertCode.INVALID_PROTECTIVE_LEVELS,
-                        "SELL protective levels are not on their expected sides of entry.",
-                    )
-                )
+            mark_price = quote.bid if position.side == "BUY" else quote.ask
 
         observations.append(
             PositionObservation(

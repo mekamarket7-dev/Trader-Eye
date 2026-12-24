@@ -5,11 +5,16 @@ MT5/broker is the source of truth for actual orders, deals and positions.
 ## Implemented foundation
 The deterministic reconciliation package compares successive broker position
 snapshots by ticket and reports newly observed/disappeared positions, volume
-changes, entry changes and protective-level changes. A first snapshot is
-explicitly a baseline, not evidence that reconciliation is complete.
-The journal exposes bounded event reads and latest-event lookup. These
-primitives are not yet a full broker recovery workflow and do not resolve
-unknown execution outcomes.
+changes, entry changes and protective-level changes. The Windows Agent now
+loads the last valid broker snapshot from the local journal, computes a
+read-only reconciliation report, and persists that report and position
+observations with each capture. A first snapshot is explicitly a baseline,
+not evidence that reconciliation is complete.
+
+The journal exposes bounded event reads and latest-event lookup. This is not
+yet a complete startup recovery workflow: order/deal history, identity changes,
+manual trade attribution, snapshot freshness policy, and unresolved execution
+handling remain open.
 
 ## Recovery sequence
 1. Enter RECOVERY / block new entries.

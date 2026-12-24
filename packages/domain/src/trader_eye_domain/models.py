@@ -18,6 +18,11 @@ def require_non_negative(value: Decimal, field_name: str) -> None:
         raise ValueError(f"{field_name} must be a finite non-negative Decimal")
 
 
+def require_positive(value: Decimal, field_name: str) -> None:
+    if not value.is_finite() or value <= 0:
+        raise ValueError(f"{field_name} must be a finite positive Decimal")
+
+
 class OperatingMode(StrEnum):
     READ_ONLY = "READ_ONLY"
     ANALYSIS = "ANALYSIS"
@@ -76,13 +81,10 @@ class SymbolSpec:
     def __post_init__(self) -> None:
         if not self.symbol.strip() or self.digits < 0:
             raise ValueError("symbol identity or digits are invalid")
-        for name in (
-            "point", "tick_size", "tick_value", "contract_size",
-            "volume_min", "volume_max", "volume_step",
-        ):
-            value = getattr(self, name)
-            if not value.is_finite() or value <= 0:
-                raise ValueError(f"{name} must be a finite positive Decimal")
+        for name in ("point", "tick_size", "volume_min", "volume_max", "volume_step"):
+            require_positive(getattr(self, name), name)
+        for name in ("tick_value", "contract_size"):
+            require_non_negative(getattr(self, name), name)
         if self.volume_min > self.volume_max or self.volume_step > self.volume_max:
             raise ValueError("volume limits are inconsistent")
         require_aware_utc(self.captured_at_utc, "captured_at_utc")
@@ -97,8 +99,10 @@ class QuoteSnapshot:
     captured_at_utc: datetime
 
     def __post_init__(self) -> None:
-        if not self.symbol.strip() or self.bid <= 0 or self.ask <= 0:
-            raise ValueError("quote identity and prices must be positive")
+        if not self.symbol.strip():
+            raise ValueError("quote symbol is required")
+        require_positive(self.bid, "bid")
+        require_positive(self.ask, "ask")
         if self.ask < self.bid:
             raise ValueError("ask cannot be lower than bid")
         if self.time_msc <= 0:
@@ -123,12 +127,9 @@ class PositionSnapshot:
             raise ValueError("position identity is invalid")
         if self.side not in {"BUY", "SELL"}:
             raise ValueError("position side must be BUY or SELL")
-        if not self.volume.is_finite() or self.volume <= 0:
-            raise ValueError("position volume must be positive")
+        require_positive(self.volume, "volume")
         for name in ("price_open", "stop_loss", "take_profit"):
-            value = getattr(self, name)
-            if not value.is_finite() or value < 0:
-                raise ValueError(f"{name} must be finite and non-negative")
+            require_non_negative(getattr(self, name), name)
         if not self.profit.is_finite():
             raise ValueError("profit must be finite")
         require_aware_utc(self.time_utc, "time_utc")
@@ -149,7 +150,6 @@ class OrderSnapshot:
     def __post_init__(self) -> None:
         if self.ticket <= 0 or not self.symbol.strip() or not self.order_type:
             raise ValueError("order identity is invalid")
-        for name in ("volume_initial", "volume_current"):
-            if not getattr(self, name).is_finite() or getattr(self, name) < 0:
-                raise ValueError(f"{name} must be finite and non-negative")
+        for name in ("volume_initial", "volume_current", "price_open", "stop_loss", "take_profit"):
+            require_non_negative(getattr(self, name), name)
         require_aware_utc(self.time_setup_utc, "time_setup_utc")

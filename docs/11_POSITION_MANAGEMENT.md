@@ -5,10 +5,11 @@ continue during Cloud Core loss only while Windows, Agent, MT5 and broker
 connectivity remain healthy and a valid local policy permits the action.
 
 ## Implemented read-only observer
-The current observer reports missing SL/TP, protective levels on unexpected
-sides of entry, missing quotes and side-aware mark prices. It does not modify,
-close, or claim to protect a position. It cannot infer that an SL/TP exists
-unless the broker snapshot reports a non-zero level.
+The current observer reports missing SL/TP, inconsistent ordering between
+both protective levels, missing quotes and side-aware mark prices. It does not
+modify, close, or claim to protect a position. A broker-side stop may be moved
+past entry by a valid break-even/trailing policy; this alone is not classified
+as invalid.
 
 ## Initial read-only stage
 Observe positions, protective SL/TP, exposure and broker timestamps. Detect

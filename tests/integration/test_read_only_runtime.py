@@ -15,6 +15,12 @@ from trader_eye_persistence.sqlite_journal import SQLiteEventJournal
 class FakeBroker:
     def __init__(self) -> None:
         self.closed = False
+        self.current_positions = (
+            PositionSnapshot(
+                10, "EURUSD", "BUY", Decimal("0.1"), Decimal("1.1"), Decimal("1.09"),
+                Decimal("1.12"), Decimal("2"), datetime.now(timezone.utc)
+            ),
+        )
 
     def connect(self) -> None:
         return None
@@ -41,12 +47,7 @@ class FakeBroker:
         )
 
     def positions(self):
-        return (
-            PositionSnapshot(
-                10, "EURUSD", "BUY", Decimal("0.1"), Decimal("1.1"), Decimal("1.09"),
-                Decimal("1.12"), Decimal("2"), datetime.now(timezone.utc)
-            ),
-        )
+        return self.current_positions
 
     def orders(self):
         return ()
@@ -62,5 +63,24 @@ def test_runtime_captures_complete_read_only_snapshot_and_closes_broker(tmp_path
         snapshot = runtime.capture_once()
         assert runtime.state is SystemState.READY_READ_ONLY
         assert len(snapshot["positions"]) == 1
+        assert snapshot["reconciliation"]["baseline_available"] is False
         assert broker.closed
-        assert journal.verify_integrity() == 2
+        assert journal.verify_integrity() == 4
+
+
+def test_runtime_reconciles_successive_snapshots_from_durable_journal(tmp_path) -> None:
+    broker = FakeBroker()
+    path = tmp_path / "journal.sqlite3"
+    with SQLiteEventJournal(path) as journal:
+        runtime = ReadOnlyAgentRuntime(broker, journal, ("EURUSD",))
+        first = runtime.capture_once()
+        assert first["reconciliation"]["baseline_available"] is False
+
+    broker.closed = False
+    broker.current_positions = ()
+    with SQLiteEventJournal(path) as journal:
+        runtime = ReadOnlyAgentRuntime(broker, journal, ("EURUSD",))
+        second = runtime.capture_once()
+        assert second["reconciliation"]["baseline_available"] is True
+        assert second["reconciliation"]["changes"][0]["code"] == "CLOSED_OR_NO_LONGER_OBSERVED"
+        assert journal.verify_integrity() == 8
