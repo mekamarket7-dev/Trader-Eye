@@ -12,6 +12,13 @@ from trader_eye_agent.cloud_client import (
     SQLiteRequestSequenceStore,
     build_cloud_snapshot_payload,
 )
+from trader_eye_cloud_core.ingestion import (
+    AgentAuthHeaders,
+    AgentCredential,
+    AgentKeyring,
+    CloudIngestionService,
+)
+from trader_eye_persistence.postgres_repository import BrokerSyncResult
 
 
 SECRET = b"windows-agent-test-key-material-at-least-32-bytes"
