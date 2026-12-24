@@ -227,3 +227,11 @@ def test_wrong_deal_currency_fails_closed():
     state = calculate(deals=(deal,))
     assert state.status is RiskLedgerStatus.SAFE_HOLD
     assert "DEAL_CURRENCY_MISMATCH" in state.reason_codes
+
+
+
+def test_high_watermark_continuity_loss_blocks_new_trade_budget():
+    state = calculate(high_watermark_valid=False)
+    assert state.status is RiskLedgerStatus.SAFE_HOLD
+    assert "HIGH_WATERMARK_CONTINUITY_LOST" in state.reason_codes
+    assert state.new_trade_risk_budget == Decimal("0")
