@@ -164,14 +164,14 @@ def reconcile_broker_state(
     intent_order_values: list[str] = []
     for intent in intents:
         if intent.broker_order_id:
-            order_id = str(intent.broker_order_id)
-            intent_order_values.append(order_id)
-            if order_id not in intents_by_order:
-                intents_by_order[order_id] = intent
-    for order_id in sorted(_duplicate_values(intent_order_values)):
+            registered_order_id = str(intent.broker_order_id)
+            intent_order_values.append(registered_order_id)
+            if registered_order_id not in intents_by_order:
+                intents_by_order[registered_order_id] = intent
+    for duplicate_order_id in sorted(_duplicate_values(intent_order_values)):
         issue(
             BrokerReconciliationCode.DUPLICATE_INTENT_ORDER_ID,
-            BrokerReconciliationSeverity.CRITICAL, "INTENT", order_id,
+            BrokerReconciliationSeverity.CRITICAL, "INTENT", duplicate_order_id,
             "Multiple local intents claim the same broker order ticket.",
         )
 
@@ -189,9 +189,9 @@ def reconcile_broker_state(
         ExecutionState.POSITION_OPEN,
     }
     for intent in intents:
-        order_id = str(intent.broker_order_id) if intent.broker_order_id else None
+        intent_order_id = str(intent.broker_order_id) if intent.broker_order_id else None
         if intent.state is ExecutionState.PREPARED:
-            if order_id is not None:
+            if intent_order_id is not None:
                 issue(
                     BrokerReconciliationCode.INTENT_SUBMISSION_UNRESOLVED,
                     BrokerReconciliationSeverity.CRITICAL, "INTENT", intent.idempotency_key,
@@ -199,7 +199,7 @@ def reconcile_broker_state(
                 )
             continue
         if intent.state is ExecutionState.REJECTED_BY_BROKER:
-            if order_id is not None and order_id in broker_order_evidence:
+            if intent_order_id is not None and intent_order_id in broker_order_evidence:
                 issue(
                     BrokerReconciliationCode.REJECTED_INTENT_HAS_BROKER_EVIDENCE,
                     BrokerReconciliationSeverity.CRITICAL, "INTENT", intent.idempotency_key,
@@ -213,14 +213,14 @@ def reconcile_broker_state(
                 "Intent is already in SAFE_HOLD and requires operator resolution.",
             )
             continue
-        if intent.state in active_states and order_id is None:
+        if intent.state in active_states and intent_order_id is None:
             issue(
                 BrokerReconciliationCode.INTENT_SUBMISSION_UNRESOLVED,
                 BrokerReconciliationSeverity.CRITICAL, "INTENT", intent.idempotency_key,
                 f"{intent.state.value} has no broker order ticket; absence of evidence is not rejection.",
             )
             continue
-        if order_id is not None and order_id in broker_order_evidence:
+        if intent_order_id is not None and intent_order_id in broker_order_evidence:
             matched_keys.add(intent.idempotency_key)
             if intent.state in {
                 ExecutionState.SUBMISSION_SENT,
@@ -232,7 +232,7 @@ def reconcile_broker_state(
                     BrokerReconciliationSeverity.CRITICAL, "INTENT", intent.idempotency_key,
                     "Broker evidence exists; the local state machine needs a guarded evidence-backed transition.",
                 )
-        elif order_id is not None:
+        elif intent_order_id is not None:
             code = (
                 BrokerReconciliationCode.INTENT_BROKER_EVIDENCE_MISSING
                 if history_complete
@@ -262,7 +262,7 @@ def reconcile_broker_state(
     for deal in deals:
         if deal.deal_type in cashflow_types or deal.deal_type in nontrading_cost_types:
             continue
-        order_id = (
+        deal_order_id = (
             str(deal.order_ticket)
             if deal.order_ticket is not None and deal.order_ticket > 0 else None
         )
@@ -272,13 +272,13 @@ def reconcile_broker_state(
                 BrokerReconciliationSeverity.CRITICAL, "DEAL", str(deal.ticket),
                 f"Unclassified MT5 deal type {deal.deal_type!r} cannot be safely reconciled.",
             )
-        elif order_id is None:
+        elif deal_order_id is None:
             issue(
                 BrokerReconciliationCode.TRADE_DEAL_WITHOUT_ORDER_LINK,
                 BrokerReconciliationSeverity.CRITICAL, "DEAL", str(deal.ticket),
                 "Trading deal has no valid originating order ticket.",
             )
-        elif order_id not in intents_by_order:
+        elif deal_order_id not in intents_by_order:
             issue(
                 BrokerReconciliationCode.UNMATCHED_BROKER_DEAL,
                 BrokerReconciliationSeverity.CRITICAL, "DEAL", str(deal.ticket),
