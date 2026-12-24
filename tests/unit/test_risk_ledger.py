@@ -363,7 +363,10 @@ def test_open_position_risk_above_policy_total_cap_fails_closed():
 
 def test_policy_total_open_risk_cap_must_cover_one_trade_but_not_exceed_daily_limit():
     with pytest.raises(ValueError, match="below risk_per_trade_fraction"):
-        policy(max_total_open_risk_fraction=Decimal("0.005"))
+        policy(
+            max_total_open_risk_fraction=Decimal("0.005"),
+            max_symbol_open_risk_fraction=Decimal("0.005"),
+        )
     with pytest.raises(ValueError, match="cannot exceed max_daily_loss_fraction"):
         policy(max_total_open_risk_fraction=Decimal("0.04"))
 
