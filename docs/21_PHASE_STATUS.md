@@ -2,7 +2,7 @@
 
 آخر تحديث: 2026-12-24  
 الفرع المعتمد: `main` فقط  
-آخر إصدار اجتاز بوابات CI/Package/Security: `980278ad5c2b3c9a57e30d5d9cb0da2895b555fa`
+آخر إصدار اجتاز بوابات CI/Package/Security: `75ef41b67da1973f211164b4f4491c796f77dbad`
 
 ## الترتيب التنفيذي المعتمد
 
@@ -52,7 +52,7 @@
 - Cloud Core يستخدم direct PostgreSQL TLS عبر `TRADER_EYE_DATABASE_URL` وليس service-role API key. HMAC ingress يربط كل agent بـ broker login/server/currency، ويتحقق من timestamp window وbody signature وmonotonic request sequence.
 - Windows sender يوقّع body نفسه، يرفض redirect، ويحتفظ بالsequence في SQLite WAL.
 - لم يُنشأ بعد `trader_eye_runtime` LOGIN role، ولم تُضبط database URL أو agent keys في runtime secret manager؛ لذلك لا يوجد authenticated write/read smoke test.
-- Cloud Core API غير منشور بعد خلف TLS ingress مع network restrictions/rate limits/monitoring.
+- Cloud Core API غير منشور بعد خلف TLS ingress مع network restrictions/rate limits/monitoring. يوجد Dockerfile مع CI image-build ناجح، لكن لا توجد عملية نشر أو runtime secrets بعد.
 
 ## Broker Reconciliation وWindows Agent
 
