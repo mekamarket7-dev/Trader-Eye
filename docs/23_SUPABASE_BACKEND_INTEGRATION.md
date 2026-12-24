@@ -47,8 +47,8 @@ all writes.
 ## Verification status
 
 - GitHub CI, Package Check and Security passed on commit
-  `394a6ef682388395344a4a5ec73b63a125b8f52f`: Ruff, mypy, 69 tests, package
-  build, dependency audit and secret scan.
+  `99f6f8ec725aa317ffa8c9bc1212e801d825113f`: Ruff, mypy (31 source files),
+  75 tests, source/wheel build, dependency audit and secret scan.
 - Supabase verified `trader_eye_backend` has `rolsuper=false`,
   `rolcreatedb=false`, `rolcreaterole=false`, `rolcanlogin=false` and
   `rolbypassrls=false`.
