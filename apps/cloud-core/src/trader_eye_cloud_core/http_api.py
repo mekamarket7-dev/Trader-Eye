@@ -28,7 +28,7 @@ def create_fastapi_app(service: CloudIngestionService) -> Any:
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
-    @app.post("/internal/v1/mt5/snapshot")
+    @app.post("/internal/v1/mt5/snapshot")  # type: ignore[untyped-decorator]
     async def ingest_snapshot(request: Request) -> dict[str, Any]:
         content_type = request.headers.get("content-type", "").split(";", 1)[0].lower()
         if content_type != "application/json":
