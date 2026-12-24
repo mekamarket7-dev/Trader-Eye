@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from datetime import datetime
 from decimal import Decimal
-from typing import Any, Protocol
+from typing import Protocol
 
 from trader_eye_domain.market_data import BarTimeframe, OHLCBar
 from trader_eye_cloud_core.ingestion import (
