@@ -6,6 +6,7 @@ from typing import Any
 
 from trader_eye_agent.broker import BrokerConnectionError
 from trader_eye_domain.history import DealSnapshot, HistoricalOrderSnapshot
+from trader_eye_domain.market_data import BarTimeframe, OHLCBar
 from trader_eye_domain.models import (
     AccountSnapshot,
     OrderSnapshot,
@@ -251,6 +252,57 @@ class MetaTrader5ReadOnlyAdapter:
                 )
             )
         return tuple(sorted(result, key=lambda item: (item.time_msc, item.ticket)))
+
+
+    def history_bars(
+        self, symbol: str, timeframe: BarTimeframe,
+        start_utc: datetime, end_utc: datetime,
+    ) -> tuple[OHLCBar, ...]:
+        """Read only fully closed OHLC bars from MT5; no forming candle is persisted."""
+        _validate_history_range(start_utc, end_utc)
+        self._require_connection()
+        if not symbol.strip() or symbol != symbol.upper():
+            raise ValueError("symbol must be a non-empty uppercase broker symbol")
+        mt5_timeframe = getattr(self._mt5, f"TIMEFRAME_{timeframe.value}", None)
+        if mt5_timeframe is None:
+            raise BrokerConnectionError(
+                f"MT5 timeframe constant TIMEFRAME_{timeframe.value} is unavailable"
+            )
+        rows = self._mt5.copy_rates_range(symbol, mt5_timeframe, start_utc, end_utc)
+        if rows is None:
+            raise BrokerConnectionError(
+                f"MT5 copy_rates_range({symbol},{timeframe.value}) failed: {self._mt5.last_error()}"
+            )
+        captured_at = datetime.now(timezone.utc)
+        result: list[OHLCBar] = []
+        for row in rows:
+            opened = _utc_from_epoch(int(row["time"]))
+            # The terminal may include the currently forming candle at the range end.
+            if opened + timeframe.duration > end_utc:
+                continue
+            result.append(
+                OHLCBar(
+                    symbol=symbol,
+                    timeframe=timeframe,
+                    open_time_utc=opened,
+                    open=_decimal(row["open"]),
+                    high=_decimal(row["high"]),
+                    low=_decimal(row["low"]),
+                    close=_decimal(row["close"]),
+                    tick_volume=int(row["tick_volume"]),
+                    spread_points=int(row["spread"]),
+                    real_volume=int(row["real_volume"]),
+                    captured_at_utc=captured_at,
+                    source="MT5",
+                )
+            )
+        ordered = tuple(sorted(result, key=lambda bar: bar.open_time_utc))
+        if any(
+            left.open_time_utc == right.open_time_utc
+            for left, right in zip(ordered, ordered[1:])
+        ):
+            raise BrokerConnectionError("MT5 returned duplicate OHLC bar timestamps")
+        return ordered
 
     def calculate_margin(
         self, symbol: str, side: str, volume: Decimal, price: Decimal

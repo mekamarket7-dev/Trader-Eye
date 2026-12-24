@@ -5,6 +5,7 @@ from decimal import Decimal
 from typing import Protocol
 
 from trader_eye_domain.history import DealSnapshot, HistoricalOrderSnapshot
+from trader_eye_domain.market_data import BarTimeframe, OHLCBar
 from trader_eye_domain.models import (
     AccountSnapshot,
     OrderSnapshot,
@@ -32,6 +33,10 @@ class ReadOnlyBroker(Protocol):
     def history_deals(
         self, start_utc: datetime, end_utc: datetime
     ) -> tuple[DealSnapshot, ...]: ...
+    def history_bars(
+        self, symbol: str, timeframe: BarTimeframe,
+        start_utc: datetime, end_utc: datetime,
+    ) -> tuple[OHLCBar, ...]: ...
     def calculate_margin(
         self, symbol: str, side: str, volume: Decimal, price: Decimal
     ) -> Decimal: ...
