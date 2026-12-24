@@ -79,6 +79,10 @@ pytest
 python -m build
 ```
 
+## Market history and analysis
+
+The Windows Agent can collect closed MT5 OHLC bars for M5/M15/H1 by default, persist them locally, and produce deterministic replay, confirmed price-action structure, technical indicators and optional per-series market-regime reports. Configure the history window and explicit regime thresholds through the TRADER_EYE_BAR_* and TRADER_EYE_REGIME_THRESHOLDS_JSON settings. FX tick volume is broker-specific and is not centralized traded volume. See docs/31_OHLC_MARKET_HISTORY_REPLAY.md and docs/21_PHASE_STATUS.md. These analytics do not authorize orders.
+
 ## Design and evidence
 
 The diagrams in `docs/18_WORKFLOW_DESIGN.md` describe intended workflows. Implementation status is recorded separately and requires test or operational evidence. No source file or diagram alone proves readiness.

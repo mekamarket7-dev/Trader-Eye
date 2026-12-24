@@ -2,7 +2,7 @@
 
 آخر تحديث: 2026-12-24  
 الفرع المعتمد: `main` فقط  
-آخر إصدار اجتاز بوابات CI/Package/Security: `1d046aa55a9a3295fbe79c510f147d9046d2b90c`
+آخر commit برمجي اجتاز بوابات CI/Package/Security: `ddb6d87ebf275e65300a73190b9a19e125568926` — 248 اختبارًا ناجحًا
 
 ## الترتيب التنفيذي المعتمد
 
@@ -24,7 +24,7 @@
 
 - المستودع: `mekamarket7-dev/Trader-Eye`
 - الفرع: `main`
-- آخر commit اجتاز جميع البوابات: `1d046aa55a9a3295fbe79c510f147d9046d2b90c`
+- آخر commit برمجي اجتاز جميع البوابات: `ddb6d87ebf275e65300a73190b9a19e125568926`
 - GitHub CI: Ruff passed، mypy بلا أخطاء في 39 ملف مصدر، و213 اختبارًا ناجحًا؛ كما نجح بناء التوزيعات وصورة Cloud Core.
 - Package Check: success، وSecurity: success على نفس SHA.
 - Package Check: success.
@@ -72,7 +72,7 @@
 - عند تحميل سياسة موقعة، يطبق الحد `max_spread_points` من السياسة نفسها؛ لا توجد قيمة spread عامة أو تحويل pip مفترض.
 - يدمج Windows Agent التقرير في كل snapshot ويضيف حدث `MARKET_DATA_QUALITY` إلى السجل المحلي. أي تقرير REJECTED يحول AccountRiskState إلى SAFE_HOLD قبل السماح بحالة READY.
 - الاختبارات الجديدة: `tests/unit/test_market_data_quality.py` واختبارات runtime integration التي تتحقق من ظهور التقرير في snapshot وسجل الأحداث.
-- هذا لا يثبت جودة feed الوسيط فعليًا ولا يضيف Historical Replay أو Tick Volume/Order Flow أو Regime Engine؛ هذه أعمال لاحقة وتتطلب بيانات حقيقية وتأهيلًا مستقلًا.
+- هذا gate لا يثبت جودة feed الوسيط فعليًا. تم لاحقًا تنفيذ Historical OHLC Replay وRegime/Price Action/Technical analysis؛ ما زال Tick-level feed وVolume/Order Flow الحقيقيان غير متاحين ويحتاجان مصدرًا مؤهلًا.
 
 ## الحالة الفعلية والقيود
 
@@ -86,8 +86,20 @@
 
 ## تحقق تنفيذي حديث — 2026-12-24
 
-- على SHA `1d046aa55a9a3295fbe79c510f147d9046d2b90c`: CI وPackage Check وSecurity جميعها `success`.
-- سجل CI يثبت `213 passed`، وRuff بلا مخالفات، وmypy بلا أخطاء في 39 ملف مصدر.
+- على SHA `ddb6d87ebf275e65300a73190b9a19e125568926`: CI وPackage Check وSecurity جميعها `success`.
+- سجل CI يثبت `248 passed`، وRuff بلا مخالفات، وmypy بلا أخطاء، وبناء التوزيعات وصورة Cloud Core ناجحان.
 - Supabase project `sbgrzhvgahyxrsbthrid` حالته `ACTIVE_HEALTHY`. فحص مباشر أظهر 16 جدولًا، RLS enabled على 16، و26 policy موجهة إلى `trader_eye_backend`. لا توجد بيانات تشغيلية بعد.
 - الدوران `trader_eye_backend` و`trader_eye_runtime` ما زالا `NOLOGIN`; هذا مقصود حتى يتم provision آمن لكلمة مرور/secret خارج المحادثة. لذلك لم ينفذ authenticated Cloud Core write/read أو replay smoke test.
 - لا يمكن إغلاق Account Risk Ledger qualification دون MT5 terminal وحساب وسيط فعلي لتأكيد loss-side tick value وmargin semantics، واختبار cost/gap/correlation model على خصائص العقود الحقيقية. لا يتم تخمين هذه القيم أو تحويلها إلى defaults.
+
+
+## OHLC Replay and deterministic analysis — implementation evidence
+
+- أضيف OHLCBar بعقد زمني UTC وOHLC validation ووقت capture ومصدر broker وحقول tick/real volume كما أبلغ بها MT5.
+- يدعم MT5 adapter قراءة الشموع المغلقة فقط عبر copy_rates_range؛ يتم استبعاد الشمعة الجارية. فشل API (None) لا يتحول إلى تاريخ فارغ.
+- SQLiteOHLCBarStore يخزن البيانات محليًا بـWAL/FULL، بمفتاح account+symbol+timeframe+open time. إعادة قراءة آخر شمعة تتجاهل اختلاف capture timestamp فقط، بينما أي تغيير فعلي في OHLC/spread/volume يُعامل كتعارض immutable.
+- replay_bars يرفض التكرار والترتيب غير الصحيح والفواصل الزمنية غير المتوافقة، ويعرض الفجوات كـUNCLASSIFIED_SESSION_GAP لعدم وجود broker session calendar.
+- price_action.py لا يؤكد swing إلا بعد إغلاق آخر شمعة في نافذة التأكيد؛ التقارير تستخدم close-time وليس open-time لتجنب look-ahead.
+- technical.py ينتج RSI/MACD/ATR/Bollinger/Stochastic. regime.py يستخدم Wilder ADX وATR/efficiency/breakout metrics. عتبات regime لا تُفعل افتراضيًا؛ يلزم ضبط per-series عبر TRADER_EYE_REGIME_THRESHOLDS_JSON.
+- Windows Agent يدمج OHLC ingestion والتحليل في snapshot وسجل محلي. هذه البيانات لا تدخل بعد في Cloud Core/Supabase ingestion contract؛ مزامنتها السحابية ما زالت مفتوحة.
+- اختبارات CI على SHA المذكور: 248 passed. هذه اختبارات deterministic fixtures وليست تأهيلًا لوسيط حقيقي.

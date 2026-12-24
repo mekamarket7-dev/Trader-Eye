@@ -4,7 +4,7 @@
 
 The Windows Agent requests closed OHLC bars from the read-only MT5 adapter using 'copy_rates_range'. Supported timeframes are M1, M5, M15, M30, H1, H4 and D1. The currently forming candle is excluded. Each bar retains broker symbol, timeframe, UTC open time, OHLC, tick volume, broker-reported spread points, real volume and capture time.
 
-The adapter treats None from MT5 as an API failure, not as an empty market. Bars are validated before storage. SQLite uses WAL and FULL synchronous mode, account-scoped keys, a unique series/time key and immutable payload hashes. A conflicting revision of a previously stored closed bar is surfaced as an error rather than silently overwritten. The fetch window overlaps the latest stored bar so a broker revision of the most recent candle is detectable.
+The adapter treats None from MT5 as an API failure, not as an empty market. Bars are validated before storage. SQLite uses WAL and FULL synchronous mode, account-scoped keys, a unique series/time key and immutable payload hashes. A conflicting revision of a previously stored closed bar is surfaced as an error rather than silently overwritten. The fetch window overlaps the latest stored bar so a broker revision of the most recent candle is detectable. Capture time is observation metadata and is excluded from the immutable content fingerprint; changed OHLC/spread/volume still raises a conflict.
 
 ## Replay contract
 
@@ -12,9 +12,9 @@ The adapter treats None from MT5 as an API failure, not as an empty market. Bars
 
 ## Analysis modules
 
-- 'price_action.py': confirmed swing highs/lows only appear after the configured right-side confirmation bars. It reports HH/HL or LH/LL structure and BOS/CHoCH-style close breaks; it does not backdate confirmation.
+- 'price_action.py': confirmed swing highs/lows only appear after the configured right-side confirmation bars. It reports HH/HL or LH/LL structure and BOS/CHoCH-style close breaks. A swing is timestamped at the close of its final right-side confirmation bar, not that bar's open.
 - 'technical.py': RSI, MACD, ATR, Bollinger Bands and Stochastic from closed OHLC. Indicator periods are explicit and insufficient history is reported.
-- 'regime.py': trend/range/breakout/high-volatility/transition/uncertain classification using Wilder-smoothed ADX, efficiency ratio, ATR fraction and ATR expansion. Thresholds are explicit and must be calibrated per instrument/timeframe; the engine is 'NOT_CONFIGURED' when no series calibration is supplied.
+- 'regime.py': trend/range/breakout/high-volatility/transition/uncertain classification using Wilder-smoothed ADX, efficiency ratio, ATR fraction and ATR expansion. Thresholds are explicit and must be calibrated per instrument/timeframe; the engine is 'NOT_CONFIGURED' when no series calibration is supplied. Runtime snapshots include these analysis reports; no calibration is silently invented.
 
 ## Windows configuration
 
