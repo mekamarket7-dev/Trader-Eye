@@ -15,6 +15,13 @@ class PolicyCacheError(RuntimeError):
     """Raised when no trustworthy, current cached policy is available."""
 
 
+def _require_utc(value: datetime) -> None:
+    if value.tzinfo is None or value.utcoffset() is None:
+        raise PolicyCacheError("clock must be timezone-aware")
+    if value.utcoffset() != timezone.utc.utcoffset(value):
+        raise PolicyCacheError("clock must be normalized to UTC")
+
+
 class LocalPolicyCache:
     def __init__(self, path: Path, signing_secret: bytes) -> None:
         if len(signing_secret) < 32:
@@ -24,17 +31,24 @@ class LocalPolicyCache:
 
     def install(self, envelope: dict[str, Any], now_utc: datetime | None = None) -> RiskPolicy:
         now = now_utc or datetime.now(timezone.utc)
+        _require_utc(now)
         policy = verify_policy_envelope(envelope, self._secret)
-        if now.tzinfo is None or now.utcoffset() is None:
-            raise PolicyCacheError("installation clock must be timezone-aware")
         if not policy.issued_at_utc <= now < policy.expires_at_utc:
             raise PolicyCacheError("refusing expired or not-yet-valid policy")
-        current = self.load(now_utc=now, allow_missing=True)
-        if current is not None:
+
+        # Verify the previous signature and version even when its validity window has
+        # elapsed; otherwise expiry would accidentally permit a signed rollback.
+        if self._path.exists():
+            try:
+                existing_envelope = json.loads(self._path.read_text(encoding="utf-8"))
+                current = verify_policy_envelope(existing_envelope, self._secret)
+            except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
+                raise PolicyCacheError("existing policy cache is corrupt; manual recovery required") from exc
             if policy.account_login != current.account_login or policy.broker_server != current.broker_server:
                 raise PolicyCacheError("policy account binding cannot change in-place")
             if policy.version <= current.version:
                 raise PolicyCacheError("policy rollback or duplicate version rejected")
+
         self._path.parent.mkdir(parents=True, exist_ok=True)
         data = json.dumps(envelope, sort_keys=True, separators=(",", ":")).encode("utf-8")
         fd, temporary = tempfile.mkstemp(prefix=f".{self._path.name}.", dir=self._path.parent)
@@ -59,6 +73,7 @@ class LocalPolicyCache:
         allow_missing: bool = False,
     ) -> RiskPolicy | None:
         now = now_utc or datetime.now(timezone.utc)
+        _require_utc(now)
         if not self._path.exists():
             if allow_missing:
                 return None
@@ -68,8 +83,6 @@ class LocalPolicyCache:
             policy = verify_policy_envelope(envelope, self._secret)
         except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
             raise PolicyCacheError("cached policy is invalid; SAFE_HOLD required") from exc
-        if now.tzinfo is None or now.utcoffset() is None:
-            raise PolicyCacheError("clock must be timezone-aware")
         if not policy.issued_at_utc <= now < policy.expires_at_utc:
             raise PolicyCacheError("cached policy is expired or not yet valid; SAFE_HOLD required")
         return policy

@@ -24,12 +24,16 @@ class TradeProposal:
     current_drawdown_fraction: Decimal
 
     def __post_init__(self) -> None:
-        if self.side not in {"BUY", "SELL"}:
-            raise ValueError("side must be BUY or SELL")
+        if not self.symbol.strip() or self.side not in {"BUY", "SELL"}:
+            raise ValueError("symbol and BUY/SELL side are required")
         for name in ("entry_price", "stop_loss", "margin_required_per_lot"):
             value = getattr(self, name)
             if not value.is_finite() or value <= 0:
                 raise ValueError(f"{name} must be finite and positive")
+        for name in ("daily_loss_fraction", "current_drawdown_fraction"):
+            value = getattr(self, name)
+            if not value.is_finite() or value < 0 or value > 1:
+                raise ValueError(f"{name} must be in [0, 1]")
         if self.observed_at_utc.tzinfo is None or self.observed_at_utc.utcoffset() is None:
             raise ValueError("observed_at_utc must be timezone-aware")
         if self.open_positions < 0:
@@ -47,9 +51,7 @@ class RiskAssessment:
 def _reject(policy: RiskPolicy, code: str) -> RiskAssessment:
     return RiskAssessment(
         RiskDecision(RiskVerdict.REJECT, (code,), str(policy.version)),
-        Decimal("0"),
-        Decimal("0"),
-        Decimal("0"),
+        Decimal("0"), Decimal("0"), Decimal("0"),
     )
 
 
@@ -60,11 +62,15 @@ def assess_trade(
     symbol_spec: SymbolSpec,
     proposal: TradeProposal,
     now_utc: datetime | None = None,
+    max_market_data_age_seconds: int = 5,
 ) -> RiskAssessment:
-    """Assess a proposed trade. No network, broker, model, or order side effects."""
+    """Assess a proposal without network, model, broker or order side effects."""
     now = now_utc or datetime.now(timezone.utc)
-    if now.tzinfo is None or now.utcoffset() is None or now.utcoffset() != timezone.utc.utcoffset(now):
+    if (now.tzinfo is None or now.utcoffset() is None
+            or now.utcoffset() != timezone.utc.utcoffset(now)):
         return _reject(policy, "CLOCK_NOT_UTC")
+    if max_market_data_age_seconds <= 0:
+        return _reject(policy, "INVALID_DATA_AGE_LIMIT")
     if policy.kill_switch:
         return _reject(policy, "KILL_SWITCH_ACTIVE")
     if account.login != policy.account_login or account.server != policy.broker_server:
@@ -85,10 +91,16 @@ def assess_trade(
         return _reject(policy, "ACCOUNT_CAPACITY_UNAVAILABLE")
     if symbol_spec.tick_value <= 0 or symbol_spec.tick_size <= 0:
         return _reject(policy, "SYMBOL_TICK_VALUE_UNAVAILABLE")
-    if proposal.observed_at_utc > now or (now - quote.captured_at_utc).total_seconds() > 5:
-        return _reject(policy, "MARKET_DATA_STALE")
-    if quote.captured_at_utc > now:
-        return _reject(policy, "MARKET_DATA_FROM_FUTURE")
+    age = (now - quote.captured_at_utc).total_seconds()
+    if age < 0 or age > max_market_data_age_seconds:
+        return _reject(policy, "MARKET_DATA_STALE_OR_FUTURE")
+    account_age = (now - account.captured_at_utc).total_seconds()
+    spec_age = (now - symbol_spec.captured_at_utc).total_seconds()
+    if min(account_age, spec_age) < 0 or max(account_age, spec_age) > 30:
+        return _reject(policy, "ACCOUNT_OR_SYMBOL_SPEC_STALE")
+    proposal_age = (now - proposal.observed_at_utc).total_seconds()
+    if proposal_age < 0 or proposal_age > max_market_data_age_seconds:
+        return _reject(policy, "TRADE_PROPOSAL_STALE")
     spread_points = (quote.ask - quote.bid) / symbol_spec.point
     if spread_points > policy.max_spread_points:
         return _reject(policy, "SPREAD_LIMIT")
@@ -96,8 +108,6 @@ def assess_trade(
         return _reject(policy, "INVALID_BUY_STOP")
     if proposal.side == "SELL" and not proposal.stop_loss > proposal.entry_price:
         return _reject(policy, "INVALID_SELL_STOP")
-    if proposal.margin_required_per_lot <= 0:
-        return _reject(policy, "MARGIN_MODEL_UNAVAILABLE")
 
     stop_distance = abs(proposal.entry_price - proposal.stop_loss)
     loss_per_lot = (stop_distance / symbol_spec.tick_size) * symbol_spec.tick_value
@@ -118,7 +128,5 @@ def assess_trade(
         return _reject(policy, "RISK_BUDGET_EXCEEDED")
     return RiskAssessment(
         RiskDecision(RiskVerdict.APPROVE, (), str(policy.version)),
-        volume,
-        loss,
-        margin,
+        volume, loss, margin,
     )
