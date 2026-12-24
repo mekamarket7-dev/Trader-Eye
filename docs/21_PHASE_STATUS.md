@@ -2,7 +2,7 @@
 
 آخر تحديث: 2026-12-24  
 الفرع المعتمد: `main` فقط  
-آخر إصدار اجتاز بوابات CI/Package/Security: `2fbf8e1e9d2dcd78973ed2fd80fee216463e4290`
+آخر إصدار اجتاز بوابات CI/Package/Security: `1d046aa55a9a3295fbe79c510f147d9046d2b90c`
 
 ## الترتيب التنفيذي المعتمد
 
@@ -24,8 +24,9 @@
 
 - المستودع: `mekamarket7-dev/Trader-Eye`
 - الفرع: `main`
-- آخر commit اجتاز جميع البوابات: `2fbf8e1e9d2dcd78973ed2fd80fee216463e4290`
-- GitHub CI: Ruff passed، mypy بلا أخطاء في 39 ملف مصدر، و202 اختبار ناجح؛ كما نجح بناء التوزيعات وصورة Cloud Core.
+- آخر commit اجتاز جميع البوابات: `1d046aa55a9a3295fbe79c510f147d9046d2b90c`
+- GitHub CI: Ruff passed، mypy بلا أخطاء في 39 ملف مصدر، و213 اختبارًا ناجحًا؛ كما نجح بناء التوزيعات وصورة Cloud Core.
+- Package Check: success، وSecurity: success على نفس SHA.
 - Package Check: success.
 - Security: success، بما يشمل dependency audit وsecret scan.
 - لا يعني نجاح CI أن MT5 أو Windows أو Supabase runtime قد تم تشغيلهم فعليًا.
@@ -46,7 +47,7 @@
 ## Cloud Core وSupabase
 
 - Supabase project: `sbgrzhvgahyxrsbthrid`، الحالة `ACTIVE_HEALTHY`، المنطقة `eu-west-1`.
-- 12 migration منشورة، وآخرها `20261224195952_add_remaining_open_risk_capacity`؛ تم إنشاء `trader_eye_runtime` كـNOLOGIN template مع عضوية backend verified. توجد 16 جدولًا في schema خاص `trader_eye`; RLS enabled على الجداول الـ16، ولا توجد بيانات تشغيلية حتى آخر فحص.
+- 12 migration منشورة، وآخرها `20261224195952_add_remaining_open_risk_capacity`؛ تم إنشاء `trader_eye_runtime` كـNOLOGIN template مع عضوية backend verified. فحص SQL مباشر أكد أن `trader_eye_backend` و`trader_eye_runtime` كلاهما NOLOGIN حاليًا، وأن runtime عضو في backend. توجد 16 جدولًا في schema خاص `trader_eye`; RLS enabled على الجداول الـ16، مع 26 سياسة RLS مقيدة بدور backend فقط، ولا توجد بيانات تشغيلية حتى آخر فحص. فحوص Supabase security/performance/health لم تعرض issues بدرجة warning أو أعلى.
 - schema غير مكشوف عبر PostgREST. `anon` و`authenticated` لا يملكان schema usage.
 - مجموعة `trader_eye_backend` هي NOLOGIN، ليست superuser، لا تتجاوز RLS، ولا تملك DELETE أو DDL أو صلاحية تنفيذ أوامر وسيط. تم التحقق من column grants مباشرة: يسمح بتحديث حقول الحالة المصرح بها فقط ويرفض تحديث account login وposition stop وorder ticket وagent identity؛ ولا يوجد table-wide UPDATE.
 - Cloud Core يستخدم direct PostgreSQL TLS عبر `TRADER_EYE_DATABASE_URL` وليس service-role API key. HMAC ingress يربط كل agent بـ broker login/server/currency، ويتحقق من timestamp window وbody signature وmonotonic request sequence. API يتحقق من HMAC وحدود الجسم قبل تحليل JSON. readiness يفحص أن runtime هو LOGIN+INHERIT وعضو في `trader_eye_backend`، إضافة إلى column-level UPDATE grants المطلوبة، ويرفض table-wide UPDATE وأي تعديل لحقول هوية الحساب/الأمر/الوكيل.
@@ -73,3 +74,12 @@
 - لا تُفعّل `TRADER_EYE_HISTORY_COVERAGE_CONFIRMED=true` إلا بعد تحقق يدوي من تاريخ الحساب بالكامل.
 - لا يوجد Demo أو Live execution. لا توجد صلاحية للتداول الحقيقي، ولا يتم الانتقال إلى Live تلقائيًا.
 - كل المستندات والخطط تصف التصميم؛ الإثبات هو الاختبار أو التشغيل الفعلي فقط.
+
+
+## تحقق تنفيذي حديث — 2026-12-24
+
+- على SHA `1d046aa55a9a3295fbe79c510f147d9046d2b90c`: CI وPackage Check وSecurity جميعها `success`.
+- سجل CI يثبت `213 passed`، وRuff بلا مخالفات، وmypy بلا أخطاء في 39 ملف مصدر.
+- Supabase project `sbgrzhvgahyxrsbthrid` حالته `ACTIVE_HEALTHY`. فحص مباشر أظهر 16 جدولًا، RLS enabled على 16، و26 policy موجهة إلى `trader_eye_backend`. لا توجد بيانات تشغيلية بعد.
+- الدوران `trader_eye_backend` و`trader_eye_runtime` ما زالا `NOLOGIN`; هذا مقصود حتى يتم provision آمن لكلمة مرور/secret خارج المحادثة. لذلك لم ينفذ authenticated Cloud Core write/read أو replay smoke test.
+- لا يمكن إغلاق Account Risk Ledger qualification دون MT5 terminal وحساب وسيط فعلي لتأكيد loss-side tick value وmargin semantics، واختبار cost/gap/correlation model على خصائص العقود الحقيقية. لا يتم تخمين هذه القيم أو تحويلها إلى defaults.
