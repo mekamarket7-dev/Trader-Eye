@@ -205,7 +205,7 @@ def reconcile_broker_state(
             "Multiple local intents generated the same broker magic number.",
         )
 
-    tagged_order_keys: dict[int, set[str]] = {}
+    tagged_order_keys: dict[str, set[str]] = {}
     for broker_order in (*active_orders, *historical_orders):
         candidate_keys = (
             magic_to_keys.get(broker_order.magic, [])
@@ -227,7 +227,19 @@ def reconcile_broker_state(
                 continue
         else:
             matching_keys = set(candidate_keys)
-        tagged_order_keys[broker_order.ticket] = matching_keys
+        ticket_key = str(broker_order.ticket)
+        tagged_order_keys[ticket_key] = matching_keys
+        ticket_intent = intents_by_order.get(ticket_key)
+        if (
+            ticket_intent is not None
+            and matching_keys
+            and ticket_intent.idempotency_key not in matching_keys
+        ):
+            issue(
+                BrokerReconciliationCode.BROKER_INTENT_TAG_MISMATCH,
+                BrokerReconciliationSeverity.CRITICAL, "ORDER", ticket_key,
+                "Broker order ticket maps to one intent but its magic/comment tag maps to another.",
+            )
 
     tagged_deal_keys: dict[int, set[str]] = {}
     for broker_deal in deals:
@@ -239,6 +251,11 @@ def reconcile_broker_state(
         if keys:
             tagged_deal_keys[broker_deal.ticket] = set(keys)
 
+    tagged_intent_keys = {
+        key
+        for keys in (*tagged_order_keys.values(), *tagged_deal_keys.values())
+        for key in keys
+    }
     broker_order_evidence = set(all_order_ids)
     broker_order_evidence.update(
         str(deal.order_ticket) for deal in deals
@@ -254,28 +271,24 @@ def reconcile_broker_state(
     }
     for intent in intents:
         intent_order_id = str(intent.broker_order_id) if intent.broker_order_id else None
-        has_tag_evidence = (
-            intent.idempotency_key in tagged_deal_keys.values()
-            if False else False
-        )
-        has_tag_evidence = any(
-            intent.idempotency_key in keys
-            for keys in tagged_order_keys.values()
-        ) or any(
-            intent.idempotency_key in keys
-            for keys in tagged_deal_keys.values()
-        )
+        has_tag_evidence = intent.idempotency_key in tagged_intent_keys
         has_ticket_evidence = (
             intent_order_id is not None and intent_order_id in broker_order_evidence
         )
         has_broker_evidence = has_ticket_evidence or has_tag_evidence
 
         if intent.state is ExecutionState.PREPARED:
-            if intent_order_id is not None or has_tag_evidence:
+            if has_broker_evidence:
                 issue(
                     BrokerReconciliationCode.PREPARED_INTENT_HAS_BROKER_EVIDENCE,
                     BrokerReconciliationSeverity.CRITICAL, "INTENT", intent.idempotency_key,
                     "A PREPARED intent has broker evidence despite never entering submission.",
+                )
+            elif intent_order_id is not None:
+                issue(
+                    BrokerReconciliationCode.INTENT_SUBMISSION_UNRESOLVED,
+                    BrokerReconciliationSeverity.CRITICAL, "INTENT", intent.idempotency_key,
+                    "A PREPARED intent unexpectedly contains an unverified broker order ticket.",
                 )
             continue
         if intent.state is ExecutionState.REJECTED_BY_BROKER:
