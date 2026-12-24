@@ -9,6 +9,7 @@ from trader_eye_reconciliation.broker_reconciliation import (
     reconcile_broker_state,
 )
 from trader_eye_reconciliation.execution_state import ExecutionIntent, ExecutionState
+from trader_eye_reconciliation.intent_tag import build_broker_intent_tag
 
 
 NOW = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
@@ -28,21 +29,21 @@ def position(ticket=101):
     )
 
 
-def order(ticket=201):
+def order(ticket=201, magic=0, comment=""):
     return OrderSnapshot(
         ticket, "EURUSD", "BUY_LIMIT", Decimal("0.10"), Decimal("0.10"),
-        Decimal("1.0900"), Decimal("1.0850"), Decimal("1.1000"), NOW,
+        Decimal("1.0900"), Decimal("1.0850"), Decimal("1.1000"), NOW, magic, comment,
     )
 
 
 def deal(
     ticket=301, order_ticket=201, position_id=101, deal_type="0",
-    entry_type="0", symbol="EURUSD",
+    entry_type="0", symbol="EURUSD", magic=0,
 ):
     return DealSnapshot(
         ticket, order_ticket, position_id, symbol, deal_type, entry_type,
         Decimal("0.10"), Decimal("1.1000"), Decimal("-0.05"), Decimal("0"),
-        Decimal("2"), Decimal("0"), NOW, int(NOW.timestamp() * 1000), 0, 0,
+        Decimal("2"), Decimal("0"), NOW, int(NOW.timestamp() * 1000), magic, 0,
     )
 
 
@@ -196,3 +197,65 @@ def test_nontrading_cost_with_position_id_does_not_corrupt_position_origin_link(
     report = reconcile(deals=(deal(), commission))
     assert report.status is BrokerReconciliationStatus.CONSISTENT
     assert report.issues == ()
+
+
+
+def test_broker_intent_tag_is_stable_account_scoped_and_comment_fits_mt5():
+    first = build_broker_intent_tag(123456, "Demo-Server", "intent-1")
+    repeated = build_broker_intent_tag(123456, "Demo-Server", "intent-1")
+    other_account = build_broker_intent_tag(654321, "Demo-Server", "intent-1")
+    assert first == repeated
+    assert first.magic > 0
+    assert first.magic != other_account.magic
+    assert len(first.comment) <= 31
+    assert first.comment.startswith("TE1-")
+
+
+def test_unknown_submission_without_ticket_is_recovered_by_broker_intent_tag():
+    tag = build_broker_intent_tag(123456, "Demo-Server", "intent-1")
+    unknown = intent(ExecutionState.SUBMISSION_UNKNOWN, None)
+    report = reconcile(
+        positions=(),
+        active_orders=(order(201, tag.magic, tag.comment),),
+        historical_orders=(),
+        deals=(deal(magic=tag.magic),),
+        intents=(unknown,),
+    )
+    codes = {item.code for item in report.issues}
+    assert report.status is BrokerReconciliationStatus.SAFE_HOLD
+    assert report.matched_intent_keys == ("intent-1",)
+    assert BrokerReconciliationCode.INTENT_EVIDENCE_FOUND_NEEDS_STATE_ADVANCE in codes
+    assert BrokerReconciliationCode.INTENT_SUBMISSION_UNRESOLVED not in codes
+    assert BrokerReconciliationCode.UNMATCHED_BROKER_ORDER not in codes
+    assert BrokerReconciliationCode.UNMATCHED_BROKER_DEAL not in codes
+
+
+def test_magic_match_with_a_conflicting_nonempty_comment_fails_closed():
+    tag = build_broker_intent_tag(123456, "Demo-Server", "intent-1")
+    report = reconcile(
+        positions=(),
+        active_orders=(order(201, tag.magic, "MANUAL-ORDER"),),
+        historical_orders=(),
+        deals=(),
+        intents=(intent(ExecutionState.SUBMISSION_UNKNOWN, None),),
+    )
+    codes = {item.code for item in report.issues}
+    assert report.status is BrokerReconciliationStatus.SAFE_HOLD
+    assert BrokerReconciliationCode.BROKER_INTENT_TAG_MISMATCH in codes
+    assert BrokerReconciliationCode.UNMATCHED_BROKER_ORDER in codes
+
+
+def test_open_position_origin_can_be_proven_by_intent_magic_when_ticket_is_unknown():
+    tag = build_broker_intent_tag(123456, "Demo-Server", "intent-1")
+    report = reconcile(
+        active_orders=(),
+        historical_orders=(),
+        deals=(deal(order_ticket=999, magic=tag.magic),),
+        intents=(intent(ExecutionState.SUBMISSION_UNKNOWN, None),),
+    )
+    assert report.status is BrokerReconciliationStatus.SAFE_HOLD
+    assert report.matched_intent_keys == ("intent-1",)
+    assert not any(
+        item.code is BrokerReconciliationCode.POSITION_FROM_UNMATCHED_DEAL
+        for item in report.issues
+    )

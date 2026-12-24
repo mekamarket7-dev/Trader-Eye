@@ -79,3 +79,22 @@ intent, and its symbol must equal the position symbol. Closing-only deals and
 cross-symbol links produce SAFE_HOLD. Non-trading commission/fee rows are not
 used as position-origin evidence, even if the broker associates them with a
 position identifier.
+
+
+## Broker-side intent tag
+
+The reconciliation package now exposes
+`build_broker_intent_tag(account_login, broker_server, idempotency_key)`.
+It derives an account-scoped positive 63-bit MT5 `magic` value and a
+28-character `TE1-...` comment tag from SHA-256. Active and historical order
+snapshots preserve both fields; trade deals preserve MT5 magic. Reconciliation
+can use this evidence when the broker accepted an order but the local process
+lost the response and never persisted its ticket.
+
+A matching tag is evidence, not an automatic state transition. The report
+marks a `SUBMISSION_UNKNOWN` intent as
+`INTENT_EVIDENCE_FOUND_NEEDS_STATE_ADVANCE`; a guarded operator/state-machine
+transition must still attach the broker ticket. Conflicting non-empty comments,
+duplicate local magic values, or a deal ticket/magic contradiction fail closed.
+Non-trading cost rows are never used as tag evidence. This tag must be included
+by the future MT5 submission adapter before Demo Execution can be enabled.
