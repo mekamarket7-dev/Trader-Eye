@@ -2,7 +2,7 @@ import base64
 import hashlib
 import hmac
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -121,3 +121,100 @@ def test_agent_key_decoder_requires_valid_base64_and_minimum_length():
         CloudSnapshotSender.secret_from_base64("not-base64!")
     with pytest.raises(ValueError, match="32 bytes"):
         CloudSnapshotSender.secret_from_base64(base64.b64encode(b"short").decode())
+
+
+
+def test_windows_sender_round_trips_signed_snapshot_through_cloud_ingress(tmp_path, monkeypatch):
+    repository_calls = []
+
+    class Repository:
+        def sync_snapshot(self, **kwargs):
+            repository_calls.append(kwargs)
+            return BrokerSyncResult("account-uuid", True, 0, 0, 0, 0, 0, 0, 0, False)
+
+    service = CloudIngestionService(
+        Repository(),
+        AgentKeyring({
+            "agent-a": AgentCredential(SECRET, 123456, "Demo-Server", "USD"),
+        }),
+    )
+
+    class InProcessResponse:
+        status = 200
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return None
+
+        def read(self, limit):
+            assert limit == 64_000
+            return b'{"account_id":"account-uuid"}'
+
+    class InProcessIngress:
+        def open(self, request, timeout):
+            assert timeout == 10.0
+            headers = {key.lower(): value for key, value in request.header_items()}
+            auth = AgentAuthHeaders(
+                agent_id=headers["x-trader-eye-agent-id"],
+                timestamp_epoch=int(headers["x-trader-eye-timestamp"]),
+                nonce=headers["x-trader-eye-nonce"],
+                sequence=int(headers["x-trader-eye-sequence"]),
+                signature=headers["x-trader-eye-signature"],
+            )
+            service.ingest_raw(
+                headers=auth,
+                raw_body=request.data,
+                now_epoch=1_000,
+            )
+            return InProcessResponse()
+
+    monkeypatch.setattr(cloud_client, "build_opener", lambda *_args: InProcessIngress())
+    monkeypatch.setattr(cloud_client.time, "time", lambda: 1_000)
+    monkeypatch.setattr(cloud_client.secrets, "token_hex", lambda _: "b" * 32)
+
+    captured = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
+    local_snapshot = {
+        "account": {
+            "login": 123456,
+            "server": "Demo-Server",
+            "currency": "USD",
+            "balance": "10000",
+            "equity": "10000",
+            "margin": "0",
+            "margin_free": "10000",
+            "leverage": 100,
+            "captured_at_utc": captured.isoformat(),
+        },
+        "symbols": {},
+        "quotes": {},
+        "positions": [],
+        "orders": [],
+        "deals": [],
+        "historical_orders": [],
+        "captured_at_utc": (captured + timedelta(seconds=1)).isoformat(),
+        "history_complete": False,
+        "positions_complete": True,
+        "account_risk_state": None,
+        "account_risk_state_status": "SAFE_HOLD",
+        "account_risk_state_error": "BROKER_HISTORY_INCOMPLETE",
+    }
+
+    with SQLiteRequestSequenceStore(tmp_path / "seq.sqlite3") as store:
+        sender = CloudSnapshotSender(
+            base_url="https://cloud.example",
+            agent_id="agent-a",
+            hmac_secret=SECRET,
+            sequence_store=store,
+        )
+        receipt = sender.send(build_cloud_snapshot_payload(local_snapshot))
+
+    assert receipt.sequence == 1
+    assert receipt.response_body["account_id"] == "account-uuid"
+    assert len(repository_calls) == 1
+    assert repository_calls[0]["account"].login == 123456
+    assert repository_calls[0]["history_complete"] is False
+    assert repository_calls[0]["positions_complete"] is True
+    assert repository_calls[0]["account_risk_state_status"] == "SAFE_HOLD"
+    assert repository_calls[0]["account_risk_state_error"] == "BROKER_HISTORY_INCOMPLETE"
