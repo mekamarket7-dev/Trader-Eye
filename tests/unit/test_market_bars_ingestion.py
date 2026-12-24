@@ -1,11 +1,10 @@
 from datetime import datetime, timezone
-from decimal import Decimal
 import json
 
 import pytest
 
 from trader_eye_cloud_core.ingestion import (
-    AgentAuthHeaders, AgentCredential, AgentKeyring, CloudIngestionService,
+    AgentCredential, AgentKeyring, CloudIngestionService,
     sign_agent_request,
 )
 from trader_eye_cloud_core.market_bars import CloudMarketBarsIngestionService
