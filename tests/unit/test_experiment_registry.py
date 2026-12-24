@@ -58,3 +58,15 @@ def test_experiment_record_rejects_invalid_hash_and_time_order():
             "run", "strategy", "v1", "a" * 64, "b" * 64, "c" * 40, "d" * 64,
             NOW + timedelta(minutes=1), NOW, "REJECTED", {},
         )
+
+
+def test_experiment_registry_detects_modified_persisted_metrics(tmp_path):
+    with SQLiteExperimentRegistry(tmp_path / "tampered.sqlite3") as registry:
+        registry.record(record())
+        registry._db.execute(
+            "UPDATE strategy_experiments SET metrics_json=? WHERE run_id=?",
+            ('{"net_expectancy":"999"}', "run-001"),
+        )
+        registry._db.commit()
+        with pytest.raises(ExperimentConflict, match="hash does not match"):
+            registry.get("run-001")
