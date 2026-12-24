@@ -61,7 +61,8 @@ def test_backtest_enters_next_bar_and_uses_stop_first_when_both_levels_touch():
 def test_backtest_models_gap_through_stop_at_adverse_open():
     bars = (
         bar(0, "1.100", "1.105", "1.099", "1.103"),
-        bar(1, "1.080", "1.110", "1.075", "1.090"),
+        bar(1, "1.104", "1.110", "1.100", "1.108"),
+        bar(2, "1.080", "1.110", "1.075", "1.090"),
     )
     report = run_bar_backtest(
         bars, (signal(bars[0].close_time_utc),), costs=costs()
