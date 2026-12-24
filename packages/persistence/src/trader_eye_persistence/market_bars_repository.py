@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from decimal import Decimal
-from typing import Any, Callable, Mapping
+from typing import Callable
 
 from trader_eye_domain.market_data import OHLCBar
 from trader_eye_persistence.postgres_repository import (
