@@ -76,6 +76,14 @@ def main() -> int:
     cloud_url = os.getenv("TRADER_EYE_CLOUD_URL", "").strip()
     agent_id = os.getenv("TRADER_EYE_AGENT_ID", "").strip()
     encoded_key = os.getenv("TRADER_EYE_AGENT_HMAC_KEY_B64", "").strip()
+    if cloud_url and not encoded_key:
+        try:
+            from trader_eye_agent.secret_store import get_secret
+
+            encoded_key = get_secret("cloud-agent-hmac") or ""
+        except RuntimeError as exc:
+            print(f"Cloud Agent credential store is unavailable: {exc}", file=sys.stderr)
+            return 4
     if cloud_url and (not agent_id or not encoded_key):
         print("Cloud Core URL is set but agent identity/HMAC key is missing.", file=sys.stderr)
         return 4

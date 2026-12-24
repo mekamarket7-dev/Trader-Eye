@@ -23,7 +23,7 @@ On the Windows machine where the MetaTrader 5 desktop terminal is installed and 
 py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-python -m pip install -e ".[mt5,policy]"
+python -m pip install -e ".[mt5,policy,windows-secrets]"
 $env:TRADER_EYE_MODE = "READ_ONLY"
 $env:TRADER_EYE_SYMBOLS = "EURUSD,GBPUSD"
 $env:TRADER_EYE_JOURNAL = ".\runtime\agent-journal.sqlite3"
