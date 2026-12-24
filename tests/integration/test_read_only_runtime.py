@@ -9,6 +9,7 @@ from decimal import Decimal
 from trader_eye_agent.local_state.policy_cache import LocalPolicyCache
 from trader_eye_agent.runtime import ReadOnlyAgentRuntime
 from trader_eye_domain.history import DealSnapshot, HistoricalOrderSnapshot
+from trader_eye_domain.market_data import BarTimeframe, OHLCBar
 from trader_eye_domain.models import (
     AccountSnapshot,
     OrderSnapshot,
@@ -17,6 +18,7 @@ from trader_eye_domain.models import (
     SymbolSpec,
     SystemState,
 )
+from trader_eye_persistence.bar_store import SQLiteOHLCBarStore
 from trader_eye_persistence.history_store import SQLiteBrokerHistoryStore
 from trader_eye_persistence.risk_day_state import SQLiteRiskDayStateStore
 from trader_eye_persistence.sqlite_journal import JournalIntegrityError, SQLiteEventJournal
@@ -35,6 +37,7 @@ class FakeBroker:
         self.historical_orders = ()
         self.historical_deals = ()
         self.history_windows = []
+        self.bar_history_calls = []
         self.account_time = None
         self.current_positions = (
             PositionSnapshot(
@@ -85,6 +88,18 @@ class FakeBroker:
         if self.fail_deal_history:
             raise RuntimeError("history unavailable")
         return self.historical_deals
+
+    def history_bars(self, symbol, timeframe, start_utc, end_utc):
+        self.bar_history_calls.append((symbol, timeframe, start_utc, end_utc))
+        opened = end_utc.replace(second=0, microsecond=0) - timedelta(minutes=10)
+        opened = opened.replace(minute=(opened.minute // 5) * 5)
+        captured = datetime.now(timezone.utc)
+        return (
+            OHLCBar(
+                symbol, timeframe, opened, Decimal("1.1"), Decimal("1.11"),
+                Decimal("1.09"), Decimal("1.105"), 100, 10, 0, captured,
+            ),
+        )
 
     def close(self) -> None:
         self.closed = True
@@ -511,3 +526,26 @@ def test_runtime_rejects_policy_excessive_spread_before_risk_state_can_be_ready(
     assert "EURUSD:SPREAD_LIMIT_EXCEEDED" in (
         snapshot["account_risk_state"]["reason_codes"]
     )
+
+
+
+def test_runtime_ingests_and_replays_broker_ohlc_into_durable_store(tmp_path):
+    broker = FakeBroker()
+    start = datetime.now(timezone.utc) - timedelta(days=1)
+    with (
+        SQLiteEventJournal(tmp_path / "journal.sqlite3") as journal,
+        SQLiteOHLCBarStore(tmp_path / "bars.sqlite3") as bar_store,
+    ):
+        runtime = ReadOnlyAgentRuntime(
+            broker, journal, ("EURUSD",), bar_store=bar_store,
+            bar_timeframes=(BarTimeframe.M5,), bar_history_start_utc=start,
+        )
+        snapshot = runtime.capture_once()
+        assert snapshot["bar_history_status"] == "READY"
+        assert snapshot["bar_history"]["EURUSD:M5"]["bar_count"] == 1
+        assert broker.bar_history_calls[0][0:2] == ("EURUSD", BarTimeframe.M5)
+        loaded = bar_store.load(
+            "Demo|123", "EURUSD", BarTimeframe.M5, start, datetime.now(timezone.utc)
+        )
+        assert len(loaded) == 1
+        assert journal.verify_integrity() >= 9

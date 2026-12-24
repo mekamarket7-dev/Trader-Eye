@@ -1,13 +1,15 @@
 """Read-only snapshot runtime with local observation and reconciliation."""
 
 from dataclasses import asdict
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any, cast
 
 from trader_eye_agent.broker import ReadOnlyBroker
 from trader_eye_agent.local_state.policy_cache import LocalPolicyCache, PolicyCacheError
 from trader_eye_domain.models import PositionSnapshot, SystemState
+from trader_eye_domain.market_data import BarTimeframe
+from trader_eye_domain.replay import replay_bars
 from trader_eye_risk.policy import RiskPolicy
 from trader_eye_risk.market_data_quality import evaluate_market_data_quality
 from trader_eye_risk.ledger import (
@@ -17,6 +19,7 @@ from trader_eye_risk.ledger import (
     calculate_account_risk_state,
     safe_hold_account_risk_state,
 )
+from trader_eye_persistence.bar_store import BarHistoryConflict, SQLiteOHLCBarStore
 from trader_eye_persistence.history_store import (
     BrokerHistoryConflict,
     SQLiteBrokerHistoryStore,
@@ -81,6 +84,9 @@ class ReadOnlyAgentRuntime:
         history_start_utc: datetime | None = None,
         history_coverage_confirmed: bool = False,
         history_refresh_interval_seconds: int = 60,
+        bar_store: SQLiteOHLCBarStore | None = None,
+        bar_timeframes: tuple[BarTimeframe, ...] = (),
+        bar_history_start_utc: datetime | None = None,
     ) -> None:
         normalized = tuple(dict.fromkeys(symbol.strip() for symbol in symbols if symbol.strip()))
         if not normalized:
@@ -111,6 +117,21 @@ class ReadOnlyAgentRuntime:
         self._history_refresh_interval_seconds = history_refresh_interval_seconds
         self._history_cache: tuple[tuple[Any, ...], tuple[Any, ...]] | None = None
         self._history_cache_at: datetime | None = None
+        normalized_timeframes = tuple(dict.fromkeys(bar_timeframes))
+        if any(not isinstance(item, BarTimeframe) for item in normalized_timeframes):
+            raise ValueError("bar_timeframes must contain BarTimeframe values")
+        if normalized_timeframes and bar_store is None:
+            raise ValueError("bar_store is required when bar history is enabled")
+        if bar_history_start_utc is not None and (
+            bar_history_start_utc.tzinfo is None
+            or bar_history_start_utc.utcoffset() != timezone.utc.utcoffset(bar_history_start_utc)
+        ):
+            raise ValueError("bar_history_start_utc must be normalized to UTC")
+        self._bar_store = bar_store
+        self._bar_timeframes = normalized_timeframes
+        self._bar_history_start_utc = (
+            bar_history_start_utc or datetime.now(timezone.utc) - timedelta(days=30)
+        )
         self.state = SystemState.STARTING
 
     def capture_once(self) -> dict[str, Any]:
@@ -397,6 +418,62 @@ class ReadOnlyAgentRuntime:
                 positions_complete=True,
             )
 
+
+            bar_history: dict[str, Any] = {}
+            bar_history_errors: dict[str, str] = {}
+            if self._bar_store is not None and self._bar_timeframes:
+                account_key = f"{account.server}|{account.login}"
+                for symbol in self._symbols:
+                    for timeframe in self._bar_timeframes:
+                        key = f"{symbol}:{timeframe.value}"
+                        try:
+                            latest = self._bar_store.latest_open_time(
+                                account_key, symbol, timeframe
+                            )
+                            fetch_start = (
+                                latest + timeframe.duration
+                                if latest is not None else self._bar_history_start_utc
+                            )
+                            if fetch_start < history_now:
+                                bars = self._broker.history_bars(
+                                    symbol, timeframe, fetch_start, history_now
+                                )
+                                sync = self._bar_store.sync(account_key, bars)
+                            else:
+                                sync = {"received": 0, "inserted": 0, "unchanged": 0}
+                            stored = self._bar_store.load(
+                                account_key, symbol, timeframe,
+                                self._bar_history_start_utc, history_now,
+                            )
+                            replay = replay_bars(stored)
+                            gaps = tuple(frame.gap_before for frame in replay if frame.gap_before)
+                            bar_history[key] = {
+                                "status": "READY" if stored else "NO_DATA",
+                                "bar_count": len(stored),
+                                "gap_count": len(gaps),
+                                "unclassified_session_gaps": [
+                                    {
+                                        "previous_open_time_utc": gap.previous_open_time_utc.isoformat(),
+                                        "next_open_time_utc": gap.next_open_time_utc.isoformat(),
+                                        "missing_intervals": gap.missing_intervals,
+                                    }
+                                    for gap in gaps
+                                ],
+                                "last_bar_open_time_utc": (
+                                    stored[-1].open_time_utc.isoformat() if stored else None
+                                ),
+                                "sync": sync,
+                            }
+                        except Exception as exc:
+                            bar_history_errors[key] = type(exc).__name__
+                            bar_history[key] = {"status": "INCOMPLETE", "bar_count": 0}
+            bar_history_status = (
+                "DISABLED" if not self._bar_timeframes else
+                "INCOMPLETE" if bar_history_errors else
+                "READY" if any(item.get("bar_count", 0) for item in bar_history.values())
+                else "NO_DATA"
+            )
+
             snapshot = {
                 "account": asdict(account),
                 "symbols": {key: asdict(value) for key, value in specs.items()},
@@ -425,6 +502,9 @@ class ReadOnlyAgentRuntime:
                 "risk_day_state": risk_day_state,
                 "risk_day_state_error": risk_day_state_error,
                 "market_data_quality": asdict(market_data_quality_report),
+                "bar_history": bar_history,
+                "bar_history_errors": bar_history_errors,
+                "bar_history_status": bar_history_status,
                 "market_data_quality_status": market_data_quality_report.status.value,
                 "account_risk_state": (
                     asdict(account_risk_state) if account_risk_state is not None else None
@@ -454,6 +534,14 @@ class ReadOnlyAgentRuntime:
             self._journal.append(
                 "POSITION_OBSERVATIONS",
                 {"observations": _json_value([asdict(item) for item in observations])},
+            )
+            self._journal.append(
+                "OHLC_HISTORY_SYNC",
+                {
+                    "status": bar_history_status,
+                    "series": _json_value(bar_history),
+                    "errors": bar_history_errors,
+                },
             )
             self._journal.append(
                 "MARKET_DATA_QUALITY",

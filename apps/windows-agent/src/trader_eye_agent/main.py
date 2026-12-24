@@ -7,7 +7,7 @@ import os
 import signal
 import sys
 import threading
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -20,7 +20,9 @@ from trader_eye_agent.cloud_client import (
 from trader_eye_agent.local_state.policy_cache import LocalPolicyCache
 from trader_eye_agent.mt5.adapter import MetaTrader5ReadOnlyAdapter
 from trader_eye_agent.runtime import ReadOnlyAgentRuntime
+from trader_eye_domain.market_data import BarTimeframe
 from trader_eye_agent.supervisor import run_supervised
+from trader_eye_persistence.bar_store import SQLiteOHLCBarStore
 from trader_eye_persistence.history_store import SQLiteBrokerHistoryStore
 from trader_eye_persistence.risk_day_state import SQLiteRiskDayStateStore
 from trader_eye_persistence.sqlite_journal import SQLiteEventJournal
@@ -62,6 +64,22 @@ def main() -> int:
         os.getenv("TRADER_EYE_HISTORY_COVERAGE_CONFIRMED", "false").strip().lower() == "true"
     )
     history_refresh_seconds = int(os.getenv("TRADER_EYE_HISTORY_REFRESH_SECONDS", "60"))
+    raw_bar_timeframes = os.getenv("TRADER_EYE_BAR_TIMEFRAMES", "M5,M15,H1")
+    try:
+        bar_timeframes = tuple(
+            BarTimeframe(item.strip().upper())
+            for item in raw_bar_timeframes.split(",") if item.strip()
+        )
+        bar_history_days = int(os.getenv("TRADER_EYE_BAR_HISTORY_DAYS", "30"))
+        if not 1 <= bar_history_days <= 365:
+            raise ValueError("TRADER_EYE_BAR_HISTORY_DAYS must be between 1 and 365")
+    except ValueError as exc:
+        print(f"Invalid OHLC history configuration: {exc}", file=sys.stderr)
+        return 6
+    bar_history_start = datetime.now(timezone.utc) - timedelta(days=bar_history_days)
+    bar_store_path = Path(
+        os.getenv("TRADER_EYE_BAR_HISTORY_DB", "runtime/ohlc-bars.sqlite3")
+    )
     raw_policy_key = os.getenv("TRADER_EYE_POLICY_VERIFY_KEY_B64", "").strip()
     policy_cache = None
     if raw_policy_key:
@@ -109,6 +127,7 @@ def main() -> int:
             ExecutionStateStore(execution_state_path) as execution_state_store,
             SQLiteRiskDayStateStore(risk_state_path) as risk_day_state_store,
             SQLiteBrokerHistoryStore(history_store_path) as history_store,
+            SQLiteOHLCBarStore(bar_store_path) as bar_store,
         ):
             runtime = ReadOnlyAgentRuntime(
                 MetaTrader5ReadOnlyAdapter(), journal, symbols, execution_state_store,
@@ -118,6 +137,9 @@ def main() -> int:
                 history_start_utc=history_start,
                 history_coverage_confirmed=history_confirmed,
                 history_refresh_interval_seconds=history_refresh_seconds,
+                bar_store=bar_store,
+                bar_timeframes=bar_timeframes,
+                bar_history_start_utc=bar_history_start,
             )
             sender: CloudSnapshotSender | None = None
 

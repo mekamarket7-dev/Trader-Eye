@@ -96,6 +96,18 @@ class SQLiteOHLCBarStore:
                 raise
         return {"received": len(unique), "inserted": inserted, "unchanged": unchanged}
 
+    def latest_open_time(
+        self, account_key: str, symbol: str, timeframe: BarTimeframe,
+    ) -> datetime | None:
+        key = self._account_key(account_key)
+        with self._lock:
+            row = self._db.execute(
+                "SELECT open_time_utc FROM ohlc_bars WHERE account_key=? AND symbol=? "
+                "AND timeframe=? ORDER BY open_time_utc DESC LIMIT 1",
+                (key, symbol.upper(), timeframe.value),
+            ).fetchone()
+        return datetime.fromisoformat(str(row["open_time_utc"])) if row else None
+
     def load(
         self, account_key: str, symbol: str, timeframe: BarTimeframe,
         start_utc: datetime, end_utc: datetime,
