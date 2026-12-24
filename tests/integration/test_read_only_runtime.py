@@ -216,3 +216,14 @@ def test_open_position_older_than_operator_attested_history_start_blocks_complet
         snapshot = runtime.capture_once()
         assert snapshot["history_complete"] is False
         assert snapshot["history_errors"]["coverage"] == "duplicate_or_out_of_window_broker_history"
+
+
+def test_runtime_reuses_recent_history_snapshot_instead_of_refetching_each_cycle(tmp_path):
+    broker = FakeBroker()
+    with SQLiteEventJournal(tmp_path / "journal.sqlite3") as journal:
+        runtime = ReadOnlyAgentRuntime(
+            broker, journal, ("EURUSD",), history_refresh_interval_seconds=60
+        )
+        runtime.capture_once()
+        runtime.capture_once()
+        assert len(broker.history_windows) == 2

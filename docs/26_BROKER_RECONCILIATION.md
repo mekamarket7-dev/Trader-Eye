@@ -38,3 +38,10 @@ The store is local to one account/agent in the current single-owner deployment. 
 - Broker-specific ticket semantics, deal-type mappings and position/deal linkage must be verified against the actual MT5 account before Demo execution.
 
 This reconciliation layer is a safety gate, not an execution adapter. Demo and live order submission remain disabled.
+
+
+## Supervised runtime and history refresh
+
+The Windows Agent entry point now runs a foreground supervisor until SIGINT/SIGTERM, with a configurable capture interval (default 15 seconds), bounded exponential retry backoff (default maximum 60 seconds), graceful stop and local journal preservation. The most recent successfully retrieved broker history is cached in memory and refreshed at a separate interval (default 60 seconds), while account, current positions, active orders, symbol specifications and quotes are refreshed every cycle. A history refresh error revokes `history_complete` until a successful refresh; stale history is never silently treated as complete.
+
+This is a supervised foreground process, not yet a registered Windows Service or Task Scheduler deployment. Watchdog/auto-start installation, process crash/reboot drills, Windows Credential Manager integration and actual MT5 terminal qualification remain open.

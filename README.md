@@ -28,15 +28,20 @@ $env:TRADER_EYE_MODE = "READ_ONLY"
 $env:TRADER_EYE_SYMBOLS = "EURUSD,GBPUSD"
 $env:TRADER_EYE_JOURNAL = ".\runtime\agent-journal.sqlite3"
 $env:TRADER_EYE_EXECUTION_STATE_DB = ".\runtime\execution-state.sqlite3"
-# Optional Cloud Core sync; provision the key via Windows protected secret storage.
+# Optional Cloud Core sync; inject the key securely at process launch. Credential Manager integration is pending.
 $env:TRADER_EYE_CLOUD_URL = "https://your-cloud-host"
 $env:TRADER_EYE_AGENT_ID = "owner-windows-01"
 $env:TRADER_EYE_AGENT_HMAC_KEY_B64 = "<provisioned-base64-key>"
 $env:TRADER_EYE_SEQUENCE_DB = ".\runtime\agent-sequence.sqlite3"
+$env:TRADER_EYE_AGENT_INTERVAL_SECONDS = "15"
+$env:TRADER_EYE_HISTORY_REFRESH_SECONDS = "60"
+# Only after manually verifying the terminal's full "All History" range:
+# $env:TRADER_EYE_HISTORY_START_UTC = "2020-01-01T00:00:00Z"
+# $env:TRADER_EYE_HISTORY_COVERAGE_CONFIRMED = "true"
 python -m trader_eye_agent.main
 ```
 
-The terminal must already be installed and connected. The adapter never logs in with credentials; it attaches to the locally running terminal session. Do not put broker passwords in environment files.
+The Agent runs as a supervised foreground process, captures read-only snapshots every 15 seconds by default, and retries failures with bounded exponential backoff. Press Ctrl+C to stop it cleanly. It refreshes broker history every 60 seconds by default; current account/position/order/quote snapshots are refreshed each cycle. Full-history attestation is opt-in and must only be enabled after verifying "All History" and the earliest available account record in MT5. A first run outside the UTC risk-day boundary remains SAFE_HOLD for risk authorization. The terminal must already be installed and connected. The adapter never logs in with credentials; it attaches to the locally running terminal session. Do not put broker passwords in environment files.
 
 ## Trusted Cloud Core → Supabase persistence
 

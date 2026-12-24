@@ -64,6 +64,7 @@ class ReadOnlyAgentRuntime:
         risk_day_state_store: SQLiteRiskDayStateStore | None = None,
         history_start_utc: datetime | None = None,
         history_coverage_confirmed: bool = False,
+        history_refresh_interval_seconds: int = 60,
     ) -> None:
         normalized = tuple(dict.fromkeys(symbol.strip() for symbol in symbols if symbol.strip()))
         if not normalized:
@@ -82,8 +83,13 @@ class ReadOnlyAgentRuntime:
             raise ValueError("history_coverage_confirmed must be a boolean")
         if history_coverage_confirmed and history_start_utc is None:
             raise ValueError("full-history confirmation requires TRADER_EYE_HISTORY_START_UTC")
+        if not 1 <= history_refresh_interval_seconds <= 3600:
+            raise ValueError("history_refresh_interval_seconds must be between 1 and 3600")
         self._history_start_utc = history_start_utc
         self._history_coverage_confirmed = history_coverage_confirmed
+        self._history_refresh_interval_seconds = history_refresh_interval_seconds
+        self._history_cache: tuple[tuple[Any, ...], tuple[Any, ...]] | None = None
+        self._history_cache_at: datetime | None = None
         self.state = SystemState.STARTING
 
     def capture_once(self) -> dict[str, Any]:
@@ -109,23 +115,39 @@ class ReadOnlyAgentRuntime:
                 self._execution_state_store.list_all()
                 if self._execution_state_store is not None else ()
             )
-            history_end = datetime.now(timezone.utc)
-            history_start = self._history_start_utc or history_end.replace(
+            history_now = datetime.now(timezone.utc)
+            history_start = self._history_start_utc or history_now.replace(
                 hour=0, minute=0, second=0, microsecond=0
             )
-            if history_start >= history_end:
+            if history_start >= history_now:
                 raise ValueError("configured broker history start must precede the current time")
             history_errors: dict[str, str] = {}
-            try:
-                historical_orders = self._broker.history_orders(history_start, history_end)
-            except Exception as exc:
-                historical_orders = ()
-                history_errors["orders"] = type(exc).__name__
-            try:
-                deals = self._broker.history_deals(history_start, history_end)
-            except Exception as exc:
-                deals = ()
-                history_errors["deals"] = type(exc).__name__
+            refresh_history = (
+                self._history_cache is None
+                or self._history_cache_at is None
+                or (history_now - self._history_cache_at).total_seconds()
+                >= self._history_refresh_interval_seconds
+            )
+            if refresh_history:
+                try:
+                    historical_orders = self._broker.history_orders(history_start, history_now)
+                except Exception as exc:
+                    historical_orders = ()
+                    history_errors["orders"] = type(exc).__name__
+                try:
+                    deals = self._broker.history_deals(history_start, history_now)
+                except Exception as exc:
+                    deals = ()
+                    history_errors["deals"] = type(exc).__name__
+                if not history_errors:
+                    self._history_cache = (historical_orders, deals)
+                    self._history_cache_at = history_now
+                else:
+                    self._history_cache = None
+                    self._history_cache_at = None
+            else:
+                historical_orders, deals = self._history_cache
+            history_end = self._history_cache_at or history_now
 
             unique_deal_tickets = len({deal.ticket for deal in deals}) == len(deals)
             unique_order_tickets = (
