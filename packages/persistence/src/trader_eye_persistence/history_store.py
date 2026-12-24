@@ -55,10 +55,6 @@ def _canonical(record: HistoricalOrderSnapshot | DealSnapshot) -> tuple[str, str
     return payload, hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
-def _now() -> str:
-    return datetime.now(timezone.utc).isoformat()
-
-
 class SQLiteBrokerHistoryStore:
     """SQLite WAL-backed historical order/deal store, partitioned by account key."""
 
@@ -164,14 +160,14 @@ class SQLiteBrokerHistoryStore:
                             "VALUES (?,?,?,?,?,?)",
                             (key, ticket, payload, digest, observed_text, observed_text),
                         )
-                        inserted_orders += 1
-                    elif str(existing["payload_hash"]) != digest:
                         self._db.execute(
-                            "INSERT OR IGNORE INTO broker_history_order_observations "
+                            "INSERT INTO broker_history_order_observations "
                             "(account_key,ticket,payload_hash,observed_at_utc,payload_json) "
                             "VALUES (?,?,?,?,?)",
-                            (key, ticket, str(existing["payload_hash"]), observed_text, ""),
+                            (key, ticket, digest, observed_text, payload),
                         )
+                        inserted_orders += 1
+                    elif str(existing["payload_hash"]) != digest:
                         self._db.execute(
                             "INSERT OR IGNORE INTO broker_history_order_observations "
                             "(account_key,ticket,payload_hash,observed_at_utc,payload_json) "
@@ -246,8 +242,7 @@ class SQLiteBrokerHistoryStore:
         with self._lock:
             rows = self._db.execute(
                 "SELECT payload_json FROM broker_history_order_observations "
-                "WHERE account_key=? AND ticket=? AND payload_json <> '' "
-                "ORDER BY observed_at_utc, payload_hash",
+                "WHERE account_key=? AND ticket=? ORDER BY observed_at_utc,payload_hash",
                 (key, ticket),
             ).fetchall()
         return tuple(json.loads(str(row["payload_json"])) for row in rows)

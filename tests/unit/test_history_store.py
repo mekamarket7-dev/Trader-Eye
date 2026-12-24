@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import datetime, timezone
 from decimal import Decimal
 
@@ -45,26 +46,21 @@ def test_history_sync_is_idempotent_and_account_scoped(tmp_path):
         assert len(store.deals("broker|server|123")) == 1
 
 
-def test_changed_historical_order_retains_new_observation(tmp_path):
+def test_changed_historical_order_retains_every_distinct_observation(tmp_path):
     with SQLiteBrokerHistoryStore(tmp_path / "history.sqlite3") as store:
         store.sync("account-a", (_order(),), ())
         changed = store.sync("account-a", (_order(state="5"),), ())
         assert changed.orders_changed == 1
         assert store.orders("account-a")[0]["state"] == "5"
         observations = store.order_observations("account-a", 100)
-        assert len(observations) == 1
-        assert observations[0]["state"] == "5"
+        assert len(observations) == 2
+        assert {row["state"] for row in observations} == {"4", "5"}
 
 
 def test_conflicting_immutable_deal_rolls_back_entire_sync(tmp_path):
     with SQLiteBrokerHistoryStore(tmp_path / "history.sqlite3") as store:
         store.sync("account-a", (_order(),), (_deal(),))
-        changed_deal = DealSnapshot(
-            **{
-                **_deal().__dict__,
-                "profit": Decimal("99"),
-            }
-        )
+        changed_deal = replace(_deal(), profit=Decimal("99"))
         with pytest.raises(BrokerHistoryConflict):
             store.sync("account-a", (_order(state="5"),), (changed_deal,))
         assert store.orders("account-a")[0]["state"] == "4"
@@ -74,6 +70,4 @@ def test_conflicting_immutable_deal_rolls_back_entire_sync(tmp_path):
 def test_conflicting_duplicate_ticket_in_same_response_is_rejected(tmp_path):
     with SQLiteBrokerHistoryStore(tmp_path / "history.sqlite3") as store:
         with pytest.raises(BrokerHistoryConflict):
-            store.sync("account-a", (), (_deal(), _deal().__class__(
-                **{**_deal().__dict__, "profit": Decimal("3")}
-            )))
+            store.sync("account-a", (), (_deal(), replace(_deal(), profit=Decimal("3"))))
