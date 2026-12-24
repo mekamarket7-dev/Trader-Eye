@@ -2,7 +2,7 @@
 
 | User-approved order | Workstream | Status | Closure evidence still required |
 |---:|---|---|---|
-| 1 | Account Risk Ledger | IN_PROGRESS — deterministic calculator hardened; 18 focused tests; broker-deal persistence adapter added | Durable day-open/high-water-mark lifecycle, broker tick-value/currency qualification, portfolio correlation/concentration, cost buffers and final Risk Authority binding |
+| 1 | Account Risk Ledger | IN_PROGRESS — deterministic calculator hardened; durable UTC risk-day/high-water-mark store added with 9 tests; broker-deal persistence adapter added | Durable day-open/high-water-mark lifecycle, broker tick-value/currency qualification, portfolio correlation/concentration, cost buffers and final Risk Authority binding |
 | 2 | Cloud Core ↔ Supabase | IN_PROGRESS — private PostgreSQL adapter, restricted role, backend-only RLS, HMAC ingress, atomic replay sequence and Windows Agent HTTPS sender implemented | Provision runtime LOGIN/HMAC secrets; deploy Cloud Core; run authenticated database and actual Windows/MT5 end-to-end smoke tests |
 | 3 | Broker Reconciliation | IN_PROGRESS — account-scoped broker order/deal/position-to-intent engine, local intent enumeration, durable journal reporting and MT5 position-identifier correlation added | Independently verify full broker history coverage; correlate unknown submissions using a broker-side intent tag; persist/synchronize intents/events; run actual-account reconciliation drills |
 | 4 | Windows Agent continuity and recovery | IN_PROGRESS — local journal, policy cache, read-only snapshot capture, history observations and durable outbound sequence counter exist | Convert one-shot runtime to supervised service; watchdog, reconnect/backoff, sleep-resume/crash drills, Windows Credential Manager integration and actual MT5 qualification |
@@ -27,7 +27,7 @@
 
 ## Account Risk Ledger increment
 
-- The deterministic calculator computes cash-flow-adjusted daily PnL, daily loss, drawdown, current margin utilization, aggregate open-position stop risk, remaining daily risk capacity and dynamic new-trade cash budget.
+- The deterministic calculator computes cash-flow-adjusted daily PnL, daily loss, drawdown, current margin utilization, aggregate open-position stop risk, remaining daily risk capacity and dynamic new-trade cash budget. A separate SQLite WAL risk-day state store now persists opening anchors and cash-flow-adjusted high-water marks, invalidating continuity after missed sampling windows.
 - Open-position stop risk is measured from current executable liquidation quote (Bid for BUY, Ask for SELL), not the entry price.
 - Freshness gates cover account, position snapshot, symbol specification and quote. Missing/stale evidence, missing quotes, duplicate position/deal IDs, unprotected/breached stops, incomplete history, wrong currency, unknown non-zero deal components, max position count, margin limit, policy mismatch and kill switch fail closed.
 - `tests/unit/test_risk_ledger.py` contains 18 focused tests for calculation and fail-closed behavior.

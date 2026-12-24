@@ -13,6 +13,13 @@ from trader_eye_persistence.postgres_repository import (
     PostgresBrokerSnapshotRepository,
     ReplayDetected,
 )
+from trader_eye_persistence.risk_day_state import (
+    RiskDayState,
+    RiskDayStateIntegrityError,
+    RiskDayStateOutOfOrder,
+    RiskDayStateUnavailable,
+    SQLiteRiskDayStateStore,
+)
 from trader_eye_persistence.sqlite_journal import (
     JournalIntegrityError,
     JournalRecord,
@@ -23,6 +30,11 @@ __all__ = [
     "BrokerHistoryConflict",
     "HistorySyncResult",
     "SQLiteBrokerHistoryStore",
+    "RiskDayState",
+    "RiskDayStateIntegrityError",
+    "RiskDayStateOutOfOrder",
+    "RiskDayStateUnavailable",
+    "SQLiteRiskDayStateStore",
     "AccountIdentityConflict",
     "BrokerSyncResult",
     "OutOfOrderSnapshot",

@@ -62,7 +62,7 @@ this must be confirmed against the actual broker and instrument.
 
 ## Still outstanding
 
-- Durable day-open equity and cash-flow-adjusted high-water-mark lifecycle across restarts.
+- Wire `SQLiteRiskDayStateStore` into a supervised Windows Agent that captures at least every 60 seconds and around UTC midnight; feed it independently verified complete lifetime cash-flow history and pass its anchor/high-water-mark validity into the ledger.
 - Reconciliation of every deal to orders, positions and execution intents.
 - Currency conversion where tick value is not supplied in deposit currency.
 - Correlation, concentration, notional exposure and cross-asset portfolio limits.
@@ -72,3 +72,12 @@ this must be confirmed against the actual broker and instrument.
 
 This module does not enable order submission or change the repository's
 `READ_ONLY` default.
+
+
+## Durable risk-day state implementation
+
+`SQLiteRiskDayStateStore` stores account-scoped UTC day anchors and cash-flow-adjusted equity high-water marks in a local SQLite WAL database. Account keys are SHA-256 hashed before persistence. The first anchor and each day rollover require a snapshot within the configured midnight window; an intraday startup cannot invent the missing opening equity. The actual anchor timestamp is passed to the ledger as `day_start_utc`.
+
+The high-water mark is adjusted by the change in cumulative lifetime cash flows (deposits increase it; withdrawals reduce it), then compared with current equity. A sampling gap beyond the configured interval, a missed midnight close, or a non-contiguous day permanently invalidates the high-water mark in this implementation. The ledger accepts `high_watermark_valid=False` only to return `SAFE_HOLD` with `HIGH_WATERMARK_CONTINUITY_LOST`.
+
+Nine focused tests cover initial anchor qualification, deposits/withdrawals, restart persistence, UTC rollover, missed sampling, missed rollover, currency mismatch, timestamp conflicts and account isolation. This is a tested persistence primitive, not yet a production-integrated risk ledger: the Windows Agent still needs a supervised capture loop and independently verified complete lifetime deal history before it can call the store.
