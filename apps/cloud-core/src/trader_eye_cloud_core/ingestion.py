@@ -277,6 +277,9 @@ def decode_snapshot_payload(payload: object) -> BrokerSnapshotPayload:
         take_profit=_decimal(x["take_profit"], "position.take_profit"),
         profit=_decimal(x["profit"], "position.profit"),
         time_utc=_datetime(x["time_utc"], "position.time_utc"),
+        position_identifier=(
+            int(x["position_identifier"]) if x.get("position_identifier") is not None else None
+        ),
     ) for x in payload["positions"])
     orders = tuple(OrderSnapshot(
         ticket=int(x["ticket"]), symbol=str(x["symbol"]), order_type=str(x["order_type"]),
