@@ -393,3 +393,33 @@ def test_policy_symbol_open_risk_cap_is_bounded_by_per_trade_and_total_caps():
         policy(max_symbol_open_risk_fraction=Decimal("0.005"))
     with pytest.raises(ValueError, match="cannot exceed max_total_open_risk_fraction"):
         policy(max_symbol_open_risk_fraction=Decimal("0.03"))
+
+
+
+def test_ledger_rejects_non_boolean_evidence_completeness_flags():
+    with pytest.raises(ValueError, match="must be booleans"):
+        calculate_account_risk_state(**risk_args(history_complete=1))
+    with pytest.raises(ValueError, match="must be booleans"):
+        calculate_account_risk_state(**risk_args(positions_complete="yes"))
+
+
+def test_ledger_rejects_non_integer_evidence_age_limits():
+    with pytest.raises(ValueError, match="positive integers"):
+        calculate_account_risk_state(**risk_args(max_quote_age_seconds=True))
+    with pytest.raises(ValueError, match="positive integers"):
+        calculate_account_risk_state(**risk_args(max_account_snapshot_age_seconds=1.5))
+
+
+def test_high_watermark_below_day_open_equity_fails_closed():
+    state = calculate(
+        day_open_equity=Decimal("10000"),
+        cashflow_adjusted_high_watermark_equity=Decimal("9500"),
+    )
+    assert state.status is RiskLedgerStatus.SAFE_HOLD
+    assert "HIGH_WATERMARK_BELOW_DAY_OPEN_EQUITY" in state.reason_codes
+    assert state.new_trade_risk_budget == Decimal("0")
+
+
+def test_ledger_requires_decimal_equity_anchors():
+    with pytest.raises(ValueError, match="finite positive Decimal"):
+        calculate_account_risk_state(**risk_args(day_open_equity=10000))  # type: ignore[arg-type]

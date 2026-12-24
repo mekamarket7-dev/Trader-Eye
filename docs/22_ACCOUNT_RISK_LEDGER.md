@@ -207,3 +207,13 @@ a READY state.
 This is a deterministic instrument-concentration control, not a statistical
 correlation model. Cross-symbol/currency correlation, gap risk and execution
 cost buffers remain separate qualification work.
+
+
+## Additional input-integrity gates
+
+The ledger now validates completeness flags as actual booleans (not truthy
+integers/strings), evidence-age limits as positive integers, and equity anchors
+as finite positive Decimals. It also rejects an internally inconsistent
+cash-flow-adjusted high-water mark below the verified risk-day opening equity.
+These checks prevent malformed callers or corrupted persisted state from
+producing a READY budget. Regression tests cover each case.

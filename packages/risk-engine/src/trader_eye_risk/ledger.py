@@ -177,10 +177,18 @@ def calculate_account_risk_state(
         raise ValueError(
             "day_start_utc must be a UTC anchor no later than now on the current UTC date"
         )
+    if type(history_complete) is not bool or type(positions_complete) is not bool:
+        raise ValueError("history_complete and positions_complete must be booleans")
     if type(high_watermark_valid) is not bool:
         raise ValueError("high_watermark_valid must be a boolean")
-    if not day_open_equity.is_finite() or day_open_equity <= 0:
-        raise ValueError("day_open_equity must be finite and positive")
+    if not isinstance(day_open_equity, Decimal) or not day_open_equity.is_finite() or day_open_equity <= 0:
+        raise ValueError("day_open_equity must be a finite positive Decimal")
+    if (
+        not isinstance(cashflow_adjusted_high_watermark_equity, Decimal)
+        or not cashflow_adjusted_high_watermark_equity.is_finite()
+        or cashflow_adjusted_high_watermark_equity <= 0
+    ):
+        raise ValueError("cashflow-adjusted high-water mark must be a finite positive Decimal")
     if (
         not cashflow_adjusted_high_watermark_equity.is_finite()
         or cashflow_adjusted_high_watermark_equity <= 0
@@ -192,8 +200,8 @@ def calculate_account_risk_state(
         max_symbol_spec_age_seconds,
         max_quote_age_seconds,
     )
-    if any(limit <= 0 for limit in age_limits):
-        raise ValueError("all evidence age limits must be positive")
+    if any(type(limit) is not int or limit <= 0 for limit in age_limits):
+        raise ValueError("all evidence age limits must be positive integers")
 
     reasons: list[str] = []
     if account.login != policy.account_login or account.server != policy.broker_server:
@@ -216,6 +224,8 @@ def calculate_account_risk_state(
         reasons.append("BROKER_POSITIONS_INCOMPLETE")
     if not high_watermark_valid:
         reasons.append("HIGH_WATERMARK_CONTINUITY_LOST")
+    if cashflow_adjusted_high_watermark_equity < day_open_equity:
+        reasons.append("HIGH_WATERMARK_BELOW_DAY_OPEN_EQUITY")
     if len({position.ticket for position in positions}) != len(positions):
         reasons.append("DUPLICATE_OPEN_POSITION_TICKET")
     if pending_orders:
