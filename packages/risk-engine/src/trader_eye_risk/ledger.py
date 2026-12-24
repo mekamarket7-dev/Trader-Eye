@@ -48,6 +48,8 @@ class RiskLedgerStatus(StrEnum):
 @dataclass(frozen=True, slots=True)
 class AccountRiskState:
     status: RiskLedgerStatus
+    policy_id: str
+    policy_version: int
     reason_codes: tuple[str, ...]
     account_currency: str
     equity: Decimal
@@ -76,6 +78,7 @@ def _safe_hold(
     now: datetime,
     reasons: list[str],
     positions_count: int,
+    policy: RiskPolicy,
 ) -> AccountRiskState:
     zero = Decimal("0")
     margin_utilization = (
@@ -83,6 +86,8 @@ def _safe_hold(
     )
     return AccountRiskState(
         status=RiskLedgerStatus.SAFE_HOLD,
+        policy_id=policy.policy_id,
+        policy_version=policy.version,
         reason_codes=tuple(dict.fromkeys(reasons)),
         account_currency=account.currency,
         equity=account.equity,
@@ -239,7 +244,7 @@ def calculate_account_risk_state(
         open_risk += distance_ticks * spec.tick_value * position.volume
 
     if reasons:
-        return _safe_hold(account, now, reasons, len(positions))
+        return _safe_hold(account, now, reasons, len(positions), policy)
 
     daily_net_pnl = account.equity - day_open_equity - cash_flows
     daily_loss_amount = max(Decimal("0"), -daily_net_pnl)
@@ -264,6 +269,8 @@ def calculate_account_risk_state(
     status = RiskLedgerStatus.SAFE_HOLD if reasons else RiskLedgerStatus.READY
     return AccountRiskState(
         status=status,
+        policy_id=policy.policy_id,
+        policy_version=policy.version,
         reason_codes=tuple(reasons),
         account_currency=account.currency,
         equity=account.equity,

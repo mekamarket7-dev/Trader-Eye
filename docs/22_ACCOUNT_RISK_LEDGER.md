@@ -98,3 +98,12 @@ When required evidence is missing or stale, the ledger returns `null` for risk m
 ## MT5 stop-loss valuation
 
 The Windows adapter now reads `trade_tick_value_loss`, not the generic `trade_tick_value`, for stop-loss exposure and sizing. If the connected terminal/broker does not expose a positive loss-side tick value, the domain snapshot records zero and the risk ledger rejects the open-position valuation with `OPEN_POSITION_TICK_VALUE_UNAVAILABLE`. This is intentionally fail-closed. The value's deposit-currency semantics and contract specifications still require qualification against the actual broker account and symbol.
+
+
+## Risk Authority pre-trade binding
+
+The deterministic pre-trade assessor now requires an `AccountRiskState` produced by the account ledger. The state carries the exact `policy_id` and `policy_version`; assessment rejects a different policy, stale ledger calculation, mismatched account currency/equity/margin utilization, unavailable metrics, or a non-READY ledger. Daily-loss, drawdown, open-position count and remaining risk budget are read from the ledger, not from an AI-generated proposal.
+
+The proposal contains market/order parameters only. Approved volume is calculated from the ledger's remaining new-trade risk budget, loss-side tick value, stop distance and broker volume step. Projected margin includes existing margin plus proposed margin and is checked against equity. The entry must equal the current executable quote side (ask for BUY, bid for SELL). Any missing/invalid account-risk evidence returns `SAFE_HOLD`; it cannot be overridden by the model.
+
+This closes the deterministic calculation-to-assessment contract at unit level. It does not yet wire a signed policy cache and current ledger into the running Windows Agent, and no broker order submission has been implemented.

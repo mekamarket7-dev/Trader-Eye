@@ -1,4 +1,4 @@
-"""Deterministic, fail-closed pre-trade risk assessment."""
+"""Deterministic, fail-closed pre-trade assessment bound to the account risk ledger."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -8,6 +8,7 @@ from decimal import Decimal, ROUND_DOWN
 from trader_eye_domain.models import AccountSnapshot, QuoteSnapshot, SymbolSpec
 
 from .decision import RiskDecision, RiskVerdict
+from .ledger import AccountRiskState, RiskLedgerStatus
 from .policy import RiskPolicy
 
 
@@ -19,9 +20,6 @@ class TradeProposal:
     stop_loss: Decimal
     margin_required_per_lot: Decimal
     observed_at_utc: datetime
-    open_positions: int
-    daily_loss_fraction: Decimal
-    current_drawdown_fraction: Decimal
 
     def __post_init__(self) -> None:
         if not self.symbol.strip() or self.side not in {"BUY", "SELL"}:
@@ -30,14 +28,11 @@ class TradeProposal:
             value = getattr(self, name)
             if not value.is_finite() or value <= 0:
                 raise ValueError(f"{name} must be finite and positive")
-        for name in ("daily_loss_fraction", "current_drawdown_fraction"):
-            value = getattr(self, name)
-            if not value.is_finite() or value < 0 or value > 1:
-                raise ValueError(f"{name} must be in [0, 1]")
-        if self.observed_at_utc.tzinfo is None or self.observed_at_utc.utcoffset() is None:
-            raise ValueError("observed_at_utc must be timezone-aware")
-        if self.open_positions < 0:
-            raise ValueError("open_positions cannot be negative")
+        if (
+            self.observed_at_utc.tzinfo is None
+            or self.observed_at_utc.utcoffset() != timezone.utc.utcoffset(self.observed_at_utc)
+        ):
+            raise ValueError("observed_at_utc must be normalized to UTC")
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,19 +50,38 @@ def _reject(policy: RiskPolicy, code: str) -> RiskAssessment:
     )
 
 
+def _hold(policy: RiskPolicy, *codes: str) -> RiskAssessment:
+    reasons = tuple(dict.fromkeys(code for code in codes if code))
+    if not reasons:
+        reasons = ("RISK_EVIDENCE_UNAVAILABLE",)
+    return RiskAssessment(
+        RiskDecision(RiskVerdict.SAFE_HOLD, reasons, str(policy.version)),
+        Decimal("0"), Decimal("0"), Decimal("0"),
+    )
+
+
 def assess_trade(
     policy: RiskPolicy,
     account: AccountSnapshot,
     quote: QuoteSnapshot,
     symbol_spec: SymbolSpec,
+    account_risk_state: AccountRiskState,
     proposal: TradeProposal,
     now_utc: datetime | None = None,
     max_market_data_age_seconds: int = 5,
 ) -> RiskAssessment:
-    """Assess a proposal without network, model, broker or order side effects."""
+    """Assess a proposal using the exact policy-bound account ledger state.
+
+    The proposal contains market/order parameters only. Account loss, drawdown,
+    open-position count, margin usage and remaining risk capacity are taken from
+    the deterministic AccountRiskState, never from an AI-generated proposal.
+    """
     now = now_utc or datetime.now(timezone.utc)
-    if (now.tzinfo is None or now.utcoffset() is None
-            or now.utcoffset() != timezone.utc.utcoffset(now)):
+    if (
+        now.tzinfo is None
+        or now.utcoffset() is None
+        or now.utcoffset() != timezone.utc.utcoffset(now)
+    ):
         return _reject(policy, "CLOCK_NOT_UTC")
     if max_market_data_age_seconds <= 0:
         return _reject(policy, "INVALID_DATA_AGE_LIMIT")
@@ -79,49 +93,110 @@ def assess_trade(
         return _reject(policy, "POLICY_NOT_CURRENT")
     if proposal.symbol.upper() not in policy.allowed_symbols:
         return _reject(policy, "SYMBOL_NOT_ALLOWED")
+
+    if account_risk_state.status is not RiskLedgerStatus.READY:
+        return _hold(
+            policy, "ACCOUNT_RISK_LEDGER_NOT_READY", *account_risk_state.reason_codes
+        )
+    if (
+        account_risk_state.policy_id != policy.policy_id
+        or account_risk_state.policy_version != policy.version
+    ):
+        return _hold(policy, "ACCOUNT_RISK_POLICY_MISMATCH")
+    if (
+        account.equity <= 0
+        or account_risk_state.account_currency != account.currency
+        or account_risk_state.equity != account.equity
+        or account_risk_state.margin_utilization_fraction
+        != account.margin / account.equity
+    ):
+        return _hold(policy, "ACCOUNT_RISK_STATE_MISMATCH")
+    ledger_time = account_risk_state.calculated_at_utc
+    if (
+        ledger_time.tzinfo is None
+        or ledger_time.utcoffset() != timezone.utc.utcoffset(ledger_time)
+    ):
+        return _hold(policy, "ACCOUNT_RISK_LEDGER_TIME_INVALID")
+    ledger_age = (now - ledger_time).total_seconds()
+    if ledger_age < 0 or ledger_age > max_market_data_age_seconds:
+        return _hold(policy, "ACCOUNT_RISK_LEDGER_STALE_OR_FUTURE")
+    if (
+        not isinstance(account_risk_state.daily_loss_fraction, Decimal)
+        or not isinstance(account_risk_state.drawdown_fraction, Decimal)
+        or not account_risk_state.daily_loss_fraction.is_finite()
+        or not account_risk_state.drawdown_fraction.is_finite()
+    ):
+        return _hold(policy, "ACCOUNT_RISK_METRICS_UNAVAILABLE")
+    if (
+        account_risk_state.daily_loss_fraction < 0
+        or account_risk_state.daily_loss_fraction > 1
+        or account_risk_state.drawdown_fraction < 0
+        or account_risk_state.drawdown_fraction > 1
+        or not isinstance(account_risk_state.new_trade_risk_budget, Decimal)
+        or not account_risk_state.new_trade_risk_budget.is_finite()
+        or account_risk_state.new_trade_risk_budget < 0
+        or not isinstance(account_risk_state.margin_utilization_fraction, Decimal)
+        or not account_risk_state.margin_utilization_fraction.is_finite()
+        or account_risk_state.margin_utilization_fraction < 0
+    ):
+        return _hold(policy, "ACCOUNT_RISK_METRICS_INVALID")
+    if account_risk_state.open_positions >= policy.max_open_positions:
+        return _reject(policy, "MAX_OPEN_POSITIONS")
+    if account_risk_state.daily_loss_fraction >= policy.max_daily_loss_fraction:
+        return _reject(policy, "DAILY_LOSS_LIMIT")
+    if account_risk_state.drawdown_fraction >= policy.max_drawdown_fraction:
+        return _reject(policy, "DRAWDOWN_LIMIT")
+    risk_budget = account_risk_state.new_trade_risk_budget
+    if risk_budget <= 0:
+        return _hold(policy, "NO_REMAINING_RISK_CAPACITY")
+
     if quote.symbol != proposal.symbol or symbol_spec.symbol != proposal.symbol:
         return _reject(policy, "SYMBOL_DATA_MISMATCH")
-    if proposal.open_positions >= policy.max_open_positions:
-        return _reject(policy, "MAX_OPEN_POSITIONS")
-    if proposal.daily_loss_fraction >= policy.max_daily_loss_fraction:
-        return _reject(policy, "DAILY_LOSS_LIMIT")
-    if proposal.current_drawdown_fraction >= policy.max_drawdown_fraction:
-        return _reject(policy, "DRAWDOWN_LIMIT")
-    if account.equity <= 0 or account.margin_free <= 0:
-        return _reject(policy, "ACCOUNT_CAPACITY_UNAVAILABLE")
     if symbol_spec.tick_value <= 0 or symbol_spec.tick_size <= 0:
         return _reject(policy, "SYMBOL_TICK_VALUE_UNAVAILABLE")
-    age = (now - quote.captured_at_utc).total_seconds()
-    if age < 0 or age > max_market_data_age_seconds:
-        return _reject(policy, "MARKET_DATA_STALE_OR_FUTURE")
+    quote_age = (now - quote.captured_at_utc).total_seconds()
     account_age = (now - account.captured_at_utc).total_seconds()
     spec_age = (now - symbol_spec.captured_at_utc).total_seconds()
+    proposal_age = (now - proposal.observed_at_utc).total_seconds()
+    if quote_age < 0 or quote_age > max_market_data_age_seconds:
+        return _reject(policy, "MARKET_DATA_STALE_OR_FUTURE")
     if min(account_age, spec_age) < 0 or max(account_age, spec_age) > 30:
         return _reject(policy, "ACCOUNT_OR_SYMBOL_SPEC_STALE")
-    proposal_age = (now - proposal.observed_at_utc).total_seconds()
     if proposal_age < 0 or proposal_age > max_market_data_age_seconds:
         return _reject(policy, "TRADE_PROPOSAL_STALE")
+
     spread_points = (quote.ask - quote.bid) / symbol_spec.point
     if spread_points > policy.max_spread_points:
         return _reject(policy, "SPREAD_LIMIT")
+    expected_entry = quote.ask if proposal.side == "BUY" else quote.bid
+    if proposal.entry_price != expected_entry:
+        return _reject(policy, "ENTRY_PRICE_NOT_CURRENT")
     if proposal.side == "BUY" and not proposal.stop_loss < proposal.entry_price:
         return _reject(policy, "INVALID_BUY_STOP")
     if proposal.side == "SELL" and not proposal.stop_loss > proposal.entry_price:
         return _reject(policy, "INVALID_SELL_STOP")
+    if account.equity <= 0 or account.margin_free <= 0:
+        return _reject(policy, "ACCOUNT_CAPACITY_UNAVAILABLE")
 
     stop_distance = abs(proposal.entry_price - proposal.stop_loss)
     loss_per_lot = (stop_distance / symbol_spec.tick_size) * symbol_spec.tick_value
     if not loss_per_lot.is_finite() or loss_per_lot <= 0:
         return _reject(policy, "STOP_RISK_UNCALCULABLE")
-    risk_budget = account.equity * policy.risk_per_trade_fraction
+
     raw_volume = risk_budget / loss_per_lot
     step_units = (raw_volume / symbol_spec.volume_step).to_integral_value(rounding=ROUND_DOWN)
     volume = step_units * symbol_spec.volume_step
+    max_step_units = (
+        symbol_spec.volume_max / symbol_spec.volume_step
+    ).to_integral_value(rounding=ROUND_DOWN)
+    max_step_volume = max_step_units * symbol_spec.volume_step
+    volume = min(volume, max_step_volume)
     if volume < symbol_spec.volume_min:
         return _reject(policy, "MINIMUM_VOLUME_EXCEEDS_RISK_BUDGET")
-    volume = min(volume, symbol_spec.volume_max)
+
     margin = volume * proposal.margin_required_per_lot
-    if margin > account.margin_free * policy.max_margin_utilization_fraction:
+    projected_margin_utilization = (account.margin + margin) / account.equity
+    if projected_margin_utilization > policy.max_margin_utilization_fraction:
         return _reject(policy, "MARGIN_UTILIZATION_LIMIT")
     loss = volume * loss_per_lot
     if loss > risk_budget:

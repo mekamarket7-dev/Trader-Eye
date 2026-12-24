@@ -90,6 +90,8 @@ def calculate(**overrides):
 def test_dynamic_budget_uses_current_equity_and_daily_capacity():
     state = calculate(account=account("12000"), day_open_equity=Decimal("10000"))
     assert state.status is RiskLedgerStatus.READY
+    assert state.policy_id == "ledger-policy"
+    assert state.policy_version == 1
     assert state.new_trade_risk_budget == Decimal("120.00")
     assert state.daily_loss_fraction == Decimal("0")
 

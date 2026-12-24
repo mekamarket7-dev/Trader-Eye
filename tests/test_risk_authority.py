@@ -1,10 +1,14 @@
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
+import pytest
+
 from trader_eye_domain.models import AccountSnapshot, QuoteSnapshot, SymbolSpec
 from trader_eye_risk.assessment import TradeProposal, assess_trade
-from trader_eye_risk.policy import RiskPolicy
 from trader_eye_risk.decision import RiskVerdict
+from trader_eye_risk.ledger import AccountRiskState, RiskLedgerStatus
+from trader_eye_risk.policy import RiskPolicy
 
 
 NOW = datetime(2026, 12, 24, 10, 0, tzinfo=timezone.utc)
@@ -26,12 +30,12 @@ def make_policy(**overrides):
     return RiskPolicy(**values)
 
 
-def inputs():
+def inputs(margin="0"):
     account = AccountSnapshot(
         login=123456, server="Demo-Server", currency="USD",
         balance=Decimal("10000"), equity=Decimal("10000"),
-        margin=Decimal("0"), margin_free=Decimal("10000"), leverage=100,
-        captured_at_utc=NOW,
+        margin=Decimal(margin), margin_free=Decimal("10000") - Decimal(margin),
+        leverage=100, captured_at_utc=NOW,
     )
     quote = QuoteSnapshot(
         symbol="EURUSD", bid=Decimal("1.0999"), ask=Decimal("1.1000"),
@@ -47,71 +51,193 @@ def inputs():
     proposal = TradeProposal(
         symbol="EURUSD", side="BUY", entry_price=Decimal("1.1000"),
         stop_loss=Decimal("1.0950"), margin_required_per_lot=Decimal("1100"),
-        observed_at_utc=NOW, open_positions=0,
-        daily_loss_fraction=Decimal("0"), current_drawdown_fraction=Decimal("0"),
+        observed_at_utc=NOW,
     )
     return account, quote, spec, proposal
 
 
-def test_risk_engine_calculates_step_aligned_volume_within_budget():
-    account, quote, spec, proposal = inputs()
-    result = assess_trade(make_policy(), account, quote, spec, proposal, NOW)
+def ledger_state(policy=None, **overrides):
+    selected_policy = policy or make_policy()
+    values = {
+        "status": RiskLedgerStatus.READY,
+        "policy_id": selected_policy.policy_id,
+        "policy_version": selected_policy.version,
+        "reason_codes": (),
+        "account_currency": "USD",
+        "equity": Decimal("10000"),
+        "margin_utilization_fraction": Decimal("0"),
+        "daily_net_pnl": Decimal("0"),
+        "daily_loss_amount": Decimal("0"),
+        "daily_loss_fraction": Decimal("0"),
+        "drawdown_amount": Decimal("0"),
+        "drawdown_fraction": Decimal("0"),
+        "open_position_risk": Decimal("0"),
+        "remaining_daily_risk_capacity": Decimal("500"),
+        "new_trade_risk_budget": Decimal("100"),
+        "open_positions": 0,
+        "calculated_at_utc": NOW,
+    }
+    values.update(overrides)
+    return AccountRiskState(**values)
+
+
+def assess(*, policy=None, risk_state=None, margin="0", quote=None, spec=None, proposal=None, now=NOW):
+    selected_policy = policy or make_policy()
+    account, default_quote, default_spec, default_proposal = inputs(margin)
+    return assess_trade(
+        selected_policy,
+        account,
+        quote or default_quote,
+        spec or default_spec,
+        risk_state or ledger_state(selected_policy),
+        proposal or default_proposal,
+        now,
+    )
+
+
+def test_risk_engine_uses_policy_bound_ledger_budget_for_step_aligned_volume():
+    result = assess()
     assert result.decision.verdict is RiskVerdict.APPROVE
     assert result.approved_volume == Decimal("0.20")
-    assert result.estimated_loss_at_stop <= Decimal("100")
+    assert result.estimated_loss_at_stop == Decimal("100.00")
+    assert result.estimated_margin == Decimal("220.00")
+
+
+def test_remaining_account_risk_capacity_caps_proposed_volume():
+    result = assess(risk_state=ledger_state(new_trade_risk_budget=Decimal("50")))
+    assert result.decision.verdict is RiskVerdict.APPROVE
+    assert result.approved_volume == Decimal("0.10")
+    assert result.estimated_loss_at_stop == Decimal("50.00")
 
 
 def test_kill_switch_fails_closed():
-    account, quote, spec, proposal = inputs()
-    result = assess_trade(make_policy(kill_switch=True), account, quote, spec, proposal, NOW)
+    result = assess(policy=make_policy(kill_switch=True))
     assert result.decision.verdict is RiskVerdict.REJECT
     assert result.decision.reason_codes == ("KILL_SWITCH_ACTIVE",)
 
 
 def test_account_binding_mismatch_fails_closed():
-    account, quote, spec, proposal = inputs()
-    result = assess_trade(make_policy(account_login=999), account, quote, spec, proposal, NOW)
+    result = assess(policy=make_policy(account_login=999))
     assert result.decision.verdict is RiskVerdict.REJECT
     assert result.decision.reason_codes == ("ACCOUNT_POLICY_MISMATCH",)
 
 
 def test_stale_market_data_fails_closed():
-    account, quote, spec, proposal = inputs()
-    stale = QuoteSnapshot(
-        symbol=quote.symbol, bid=quote.bid, ask=quote.ask, time_msc=quote.time_msc,
-        captured_at_utc=NOW - timedelta(seconds=6),
-    )
-    result = assess_trade(make_policy(), account, stale, spec, proposal, NOW)
+    _, quote, _, _ = inputs()
+    stale = replace(quote, captured_at_utc=NOW - timedelta(seconds=6))
+    result = assess(quote=stale)
     assert result.decision.verdict is RiskVerdict.REJECT
     assert result.decision.reason_codes == ("MARKET_DATA_STALE_OR_FUTURE",)
 
 
 def test_spread_limit_fails_closed():
-    account, quote, spec, proposal = inputs()
-    wide = QuoteSnapshot(
-        symbol="EURUSD", bid=Decimal("1.0990"), ask=Decimal("1.1000"),
-        time_msc=quote.time_msc, captured_at_utc=NOW,
-    )
-    result = assess_trade(make_policy(), account, wide, spec, proposal, NOW)
+    _, quote, _, _ = inputs()
+    wide = replace(quote, bid=Decimal("1.0990"), ask=Decimal("1.1000"))
+    result = assess(quote=wide)
     assert result.decision.verdict is RiskVerdict.REJECT
     assert result.decision.reason_codes == ("SPREAD_LIMIT",)
 
 
-def test_non_finite_or_out_of_range_daily_loss_is_rejected_at_proposal_boundary():
-    import pytest
-    with pytest.raises(ValueError, match="daily_loss_fraction"):
-        TradeProposal(
-            symbol="EURUSD", side="BUY", entry_price=Decimal("1.1"),
-            stop_loss=Decimal("1.09"), margin_required_per_lot=Decimal("100"),
-            observed_at_utc=NOW, open_positions=0,
-            daily_loss_fraction=Decimal("NaN"), current_drawdown_fraction=Decimal("0"),
-        )
+def test_invalid_stop_direction_fails_closed():
+    _, _, _, proposal = inputs()
+    invalid = replace(proposal, stop_loss=Decimal("1.1010"))
+    result = assess(proposal=invalid)
+    assert result.decision.verdict is RiskVerdict.REJECT
+    assert result.decision.reason_codes == ("INVALID_BUY_STOP",)
 
 
 def test_stale_account_snapshot_fails_closed():
     account, quote, spec, proposal = inputs()
-    from dataclasses import replace
     stale_account = replace(account, captured_at_utc=NOW - timedelta(minutes=1))
-    result = assess_trade(make_policy(), stale_account, quote, spec, proposal, NOW)
+    result = assess_trade(
+        make_policy(), stale_account, quote, spec, ledger_state(), proposal, NOW
+    )
     assert result.decision.verdict is RiskVerdict.REJECT
     assert result.decision.reason_codes == ("ACCOUNT_OR_SYMBOL_SPEC_STALE",)
+
+
+def test_safe_hold_ledger_never_approves_a_trade():
+    state = ledger_state(
+        status=RiskLedgerStatus.SAFE_HOLD,
+        reason_codes=("BROKER_HISTORY_INCOMPLETE",),
+        new_trade_risk_budget=Decimal("0"),
+    )
+    result = assess(risk_state=state)
+    assert result.decision.verdict is RiskVerdict.SAFE_HOLD
+    assert "BROKER_HISTORY_INCOMPLETE" in result.decision.reason_codes
+    assert result.approved_volume == Decimal("0")
+
+
+def test_ledger_from_another_policy_version_fails_closed():
+    state = ledger_state(policy=make_policy(version=2))
+    result = assess(risk_state=state)
+    assert result.decision.verdict is RiskVerdict.SAFE_HOLD
+    assert result.decision.reason_codes == ("ACCOUNT_RISK_POLICY_MISMATCH",)
+
+
+def test_stale_account_risk_ledger_fails_closed():
+    state = ledger_state(calculated_at_utc=NOW - timedelta(seconds=6))
+    result = assess(risk_state=state)
+    assert result.decision.verdict is RiskVerdict.SAFE_HOLD
+    assert result.decision.reason_codes == ("ACCOUNT_RISK_LEDGER_STALE_OR_FUTURE",)
+
+
+def test_account_risk_ledger_equity_or_margin_mismatch_fails_closed():
+    state = ledger_state(margin_utilization_fraction=Decimal("0.02"))
+    result = assess(risk_state=state, margin="100")
+    assert result.decision.verdict is RiskVerdict.SAFE_HOLD
+    assert result.decision.reason_codes == ("ACCOUNT_RISK_STATE_MISMATCH",)
+
+
+def test_daily_loss_and_drawdown_limits_are_read_from_account_ledger():
+    daily_loss = assess(risk_state=ledger_state(daily_loss_fraction=Decimal("0.03")))
+    drawdown = assess(risk_state=ledger_state(drawdown_fraction=Decimal("0.10")))
+    assert daily_loss.decision.reason_codes == ("DAILY_LOSS_LIMIT",)
+    assert drawdown.decision.reason_codes == ("DRAWDOWN_LIMIT",)
+
+
+def test_open_position_limit_is_read_from_account_ledger():
+    result = assess(
+        policy=make_policy(max_open_positions=2),
+        risk_state=ledger_state(open_positions=2),
+    )
+    assert result.decision.reason_codes == ("MAX_OPEN_POSITIONS",)
+
+
+def test_projected_margin_includes_existing_margin_before_approval():
+    result = assess(
+        margin="4900",
+        risk_state=ledger_state(margin_utilization_fraction=Decimal("0.49")),
+    )
+    assert result.decision.verdict is RiskVerdict.REJECT
+    assert result.decision.reason_codes == ("MARGIN_UTILIZATION_LIMIT",)
+
+
+def test_entry_must_match_current_executable_quote_side():
+    _, _, _, proposal = inputs()
+    stale_entry = replace(proposal, entry_price=Decimal("1.0999"))
+    result = assess(proposal=stale_entry)
+    assert result.decision.verdict is RiskVerdict.REJECT
+    assert result.decision.reason_codes == ("ENTRY_PRICE_NOT_CURRENT",)
+
+
+def test_zero_remaining_risk_capacity_returns_safe_hold():
+    result = assess(risk_state=ledger_state(new_trade_risk_budget=Decimal("0")))
+    assert result.decision.verdict is RiskVerdict.SAFE_HOLD
+    assert result.decision.reason_codes == ("NO_REMAINING_RISK_CAPACITY",)
+
+
+def test_unavailable_ledger_metrics_return_safe_hold():
+    state = ledger_state(daily_loss_fraction=None)
+    result = assess(risk_state=state)
+    assert result.decision.verdict is RiskVerdict.SAFE_HOLD
+    assert result.decision.reason_codes == ("ACCOUNT_RISK_METRICS_UNAVAILABLE",)
+
+
+def test_trade_proposal_rejects_non_finite_or_non_positive_prices():
+    with pytest.raises(ValueError, match="entry_price"):
+        TradeProposal(
+            symbol="EURUSD", side="BUY", entry_price=Decimal("NaN"),
+            stop_loss=Decimal("1.09"), margin_required_per_lot=Decimal("100"),
+            observed_at_utc=NOW,
+        )
