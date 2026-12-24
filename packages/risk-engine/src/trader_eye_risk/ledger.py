@@ -119,6 +119,7 @@ def calculate_account_risk_state(
     max_positions_snapshot_age_seconds: int = 30,
     max_symbol_spec_age_seconds: int = 300,
     max_quote_age_seconds: int = 5,
+    high_watermark_valid: bool = True,
 ) -> AccountRiskState:
     """Calculate account risk capacity; incomplete or stale evidence fails closed.
 
@@ -174,6 +175,8 @@ def calculate_account_risk_state(
         reasons.append("BROKER_HISTORY_INCOMPLETE")
     if not positions_complete:
         reasons.append("BROKER_POSITIONS_INCOMPLETE")
+    if not high_watermark_valid:
+        reasons.append("HIGH_WATERMARK_CONTINUITY_LOST")
     if len({position.ticket for position in positions}) != len(positions):
         reasons.append("DUPLICATE_OPEN_POSITION_TICKET")
     if len(positions) >= policy.max_open_positions:
