@@ -346,3 +346,31 @@ def test_runtime_refuses_to_start_when_local_journal_hash_chain_is_tampered(tmp_
         )
         with pytest.raises(JournalIntegrityError, match="event hash mismatch"):
             ReadOnlyAgentRuntime(broker, journal, ("EURUSD",))
+
+
+
+def test_stale_cached_full_history_forces_safe_hold_until_refresh(tmp_path):
+    broker = FakeBroker()
+    history_start = datetime.now(timezone.utc) - timedelta(days=2)
+    with SQLiteEventJournal(tmp_path / "journal.sqlite3") as journal:
+        runtime = ReadOnlyAgentRuntime(
+            broker,
+            journal,
+            ("EURUSD",),
+            history_start_utc=history_start,
+            history_coverage_confirmed=True,
+            history_refresh_interval_seconds=120,
+        )
+        first = runtime.capture_once()
+        assert first["history_complete"] is True
+        assert first["history_fresh"] is True
+
+        runtime._history_cache_at = datetime.now(timezone.utc) - timedelta(seconds=61)
+        stale = runtime.capture_once()
+
+        assert stale["history_coverage_complete"] is True
+        assert stale["history_fresh"] is False
+        assert stale["history_complete"] is False
+        assert stale["history_coverage"] == "OPERATOR_ATTESTED_HISTORY_STALE"
+        assert stale["history_errors"]["freshness"] == "broker_history_stale"
+        assert stale["broker_reconciliation"]["status"] == "SAFE_HOLD"

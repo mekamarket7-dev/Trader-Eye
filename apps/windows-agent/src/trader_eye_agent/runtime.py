@@ -164,6 +164,17 @@ class ReadOnlyAgentRuntime:
                     raise RuntimeError("broker history cache invariant violated")
                 historical_orders, deals = cached_history
             history_end = self._history_cache_at or history_now
+            history_cache_age_seconds = (
+                (history_now - self._history_cache_at).total_seconds()
+                if self._history_cache_at is not None else None
+            )
+            # Full-history coverage and freshness are separate guarantees. A
+            # previously complete history snapshot becomes unsafe for risk use
+            # once it is older than one minute, even if the operator attested it.
+            history_fresh = (
+                history_cache_age_seconds is not None
+                and 0 <= history_cache_age_seconds <= 60
+            )
 
             unique_deal_tickets = len({deal.ticket for deal in deals}) == len(deals)
             unique_order_tickets = (
@@ -185,7 +196,7 @@ class ReadOnlyAgentRuntime:
                     for intent in intents
                 )
             )
-            history_complete = (
+            history_coverage_complete = (
                 self._history_coverage_confirmed
                 and self._history_start_utc is not None
                 and not history_errors
@@ -193,16 +204,26 @@ class ReadOnlyAgentRuntime:
                 and unique_order_tickets
                 and records_in_window
             )
-            if self._history_coverage_confirmed and not history_complete and not history_errors:
+            history_complete = history_coverage_complete and history_fresh
+            if (
+                self._history_coverage_confirmed
+                and not history_coverage_complete
+                and not history_errors
+            ):
                 history_errors["coverage"] = (
                     "unverified_intent_or_duplicate_or_out_of_window_broker_history"
                 )
+            elif history_coverage_complete and not history_fresh:
+                history_errors["freshness"] = "broker_history_stale"
 
             risk_day_state: dict[str, Any] | None = None
             risk_day_state_error: str | None = None
             if self._risk_day_state_store is not None:
                 if not history_complete:
-                    risk_day_state_error = "complete_lifetime_history_not_verified"
+                    risk_day_state_error = (
+                        "broker_history_stale" if history_coverage_complete
+                        else "complete_lifetime_history_not_verified"
+                    )
                 else:
                     cash_flow_types = {"2", "3", "5", "6"}
                     non_trading_cost_types = {"4", "7", "8", "9", "10", "11", "12"}
@@ -250,7 +271,9 @@ class ReadOnlyAgentRuntime:
                 else:
                     if risk_day_state is None:
                         hold_reason = (
-                            "BROKER_HISTORY_INCOMPLETE" if not history_complete
+                            "BROKER_HISTORY_STALE"
+                            if history_coverage_complete and not history_fresh
+                            else "BROKER_HISTORY_INCOMPLETE" if not history_coverage_complete
                             else "RISK_DAY_STATE_UNAVAILABLE"
                         )
                         account_risk_state = safe_hold_account_risk_state(
@@ -340,8 +363,13 @@ class ReadOnlyAgentRuntime:
                 "history_window_start_utc": history_start,
                 "history_window_end_utc": history_end,
                 "history_complete": history_complete,
+                "history_coverage_complete": history_coverage_complete,
+                "history_fresh": history_fresh,
+                "history_cache_age_seconds": history_cache_age_seconds,
                 "history_coverage": (
                     "OPERATOR_ATTESTED_FULL_HISTORY" if history_complete
+                    else "OPERATOR_ATTESTED_HISTORY_STALE"
+                    if history_coverage_complete and not history_fresh
                     else "ATTESTATION_REJECTED" if self._history_coverage_confirmed
                     else "CONFIGURED_RANGE_NOT_ATTESTED" if self._history_start_utc
                     else "REQUESTED_UTC_DAY_ONLY_UNVERIFIED"

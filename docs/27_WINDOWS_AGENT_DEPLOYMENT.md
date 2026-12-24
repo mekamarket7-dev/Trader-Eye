@@ -50,3 +50,15 @@ startup integrity failure prevents the Agent from starting; protect the
 runtime directory with Windows ACLs and retain backups. This detects offline
 tampering before recovery/startup, but is not a claim of tamper-proof storage
 against a privileged local administrator.
+
+
+## Historical evidence freshness gate
+
+An operator's full-history attestation proves the requested coverage range,
+not that the cached history is current. The Agent now separates
+`history_coverage_complete` from `history_fresh`. A history cache older than
+60 seconds makes `history_complete=false`, blocks risk-day state updates and
+keeps reconciliation in SAFE_HOLD until a fresh MT5 history read succeeds.
+Increasing `TRADER_EYE_HISTORY_REFRESH_SECONDS` above 60 seconds therefore
+does not silently weaken the risk gate: the Agent may continue read-only
+monitoring, but it cannot claim fresh complete history for risk eligibility.
