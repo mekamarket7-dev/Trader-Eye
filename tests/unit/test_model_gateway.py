@@ -151,3 +151,36 @@ def test_gateway_refuses_when_daily_call_limit_is_exhausted(tmp_path):
                 session_id="session-a", task="task",
                 untrusted_data={}, required_keys=("direction",),
             )
+
+
+def test_gateway_falls_back_to_next_configured_provider_without_logging_secrets(
+    tmp_path, monkeypatch,
+):
+    class FakeOpener:
+        def open(self, request, timeout):
+            return FakeResponse({
+                "choices": [{"message": {"content": '{"direction":"NEUTRAL"}'}}],
+                "usage": {"prompt_tokens": 10, "completion_tokens": 5},
+            })
+
+    monkeypatch.setattr(model_gateway, "build_opener", lambda *_args: FakeOpener())
+    first = OpenAICompatibleProvider(
+        config("provider-a", api_key_env="MISSING_MODEL_KEY"), environ={}
+    )
+    second = OpenAICompatibleProvider(
+        config("provider-b", api_key_env="AVAILABLE_MODEL_KEY"),
+        environ={"AVAILABLE_MODEL_KEY": "second-provider-secret"},
+    )
+    with SQLiteModelUsageLedger(tmp_path / "fallback.sqlite3") as ledger:
+        gateway = ModelGateway(
+            (first, second), ledger,
+            daily_budget=Decimal("0.10"), max_calls_per_day=3,
+        )
+        result = gateway.complete_json(
+            session_id="stable-account-scope",
+            task="classify",
+            untrusted_data={"symbol": "EURUSD"},
+            required_keys=("direction",),
+        )
+    assert result.provider == "provider-b"
+    assert result.payload == {"direction": "NEUTRAL"}
