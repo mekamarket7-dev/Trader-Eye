@@ -62,7 +62,7 @@ class PostgresMarketBarsRepository:
             account_row = db.execute(
                 """SELECT id FROM trader_eye.broker_accounts
                    WHERE broker_name=%s AND server_name=%s AND login_id=%s
-                     AND account_currency=%s AND is_enabled=true""",
+                     AND upper(account_currency)=upper(%s) AND is_enabled=true""",
                 (self._broker_name, broker_server, account_login, account_currency),
             ).fetchone()
             if account_row is None:
