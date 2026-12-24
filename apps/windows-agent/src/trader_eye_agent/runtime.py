@@ -176,7 +176,12 @@ class ReadOnlyAgentRuntime:
                     and (order.done_at_utc is None or order.done_at_utc <= history_end)
                     for order in historical_orders
                 )
-                and all(intent.updated_at_utc >= history_start for intent in intents)
+                and all(
+                    intent.created_at_verified
+                    and intent.created_at_utc is not None
+                    and intent.created_at_utc >= history_start
+                    for intent in intents
+                )
             )
             history_complete = (
                 self._history_coverage_confirmed
