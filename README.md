@@ -1,6 +1,6 @@
 # Trader Eye
 
-Risk-first hybrid trading platform. The first executable vertical slice is the Windows Agent's **read-only MT5 observation path** and its durable local journal.
+Risk-first hybrid trading platform. The current executable vertical slice is the Windows Agent's **read-only MT5 observation path**, deterministic position observation/reconciliation primitives, and a durable local journal.
 
 ## Safety posture
 
@@ -13,7 +13,7 @@ Risk-first hybrid trading platform. The first executable vertical slice is the W
 
 ## Repository status
 
-Phase 0 is being closed through CI and build verification. Phase 1 implementation is underway. See `docs/21_PHASE_STATUS.md`.
+Phase 0 foundation and CI gates are verified. Windows/MT5 read-only integration and continuity/reconciliation are still in progress. See `docs/21_PHASE_STATUS.md` for evidence and remaining acceptance criteria.
 
 ## Windows Agent quick start
 
@@ -36,10 +36,11 @@ The terminal must already be installed and connected. The adapter never logs in 
 
 ```bash
 python -m pip install -e ".[dev]"
+ruff format .
 ruff check .
-ruff format --check .
-mypy packages/domain/src packages/contracts/src packages/risk-engine/src packages/persistence/src apps/windows-agent/src
+mypy packages/domain/src packages/contracts/src packages/risk-engine/src packages/persistence/src packages/position-management/src packages/reconciliation/src apps/windows-agent/src
 pytest
+python -m build
 ```
 
 ## Design and evidence

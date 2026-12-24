@@ -2,8 +2,8 @@
 
 | Phase | Scope | Status | Evidence required to close |
 |---|---|---|---|
-| 0 | Repository foundation and CI | IN_PROGRESS | Green CI, clean wheel build, dependency/secret scan and documented inventory |
-| 1 | Windows Agent + MT5 read-only | IN_PROGRESS | Windows demo terminal verification for account/specs/quotes/orders/positions and restart tests |
+| 0 | Repository foundation and CI | COMPLETE | CI, type checks, tests, package build, dependency audit and secret scan passed on commit 9380e70631050caf11384d52c696fef2c1fc92f7 |
+| 1 | Windows Agent + MT5 read-only | IN_PROGRESS | Windows demo terminal verification for account/specs/quotes/orders/positions, symbol selection behavior and restart tests |
 | 2 | Continuity, local position observation and reconciliation | IN_PROGRESS | P0 disconnect/restart drills, complete order/deal reconciliation and operator recovery |
 | 3 | Deterministic Risk Authority + demo execution | NOT_STARTED | Risk boundary and no-duplicate demo execution tests |
 | 4 | Market data quality, sessions, context and regime | NOT_STARTED | Deterministic replay and stale/gap tests |
@@ -13,13 +13,17 @@
 | 8 | Strategy Lab | NOT_STARTED | OOS, walk-forward, cost and promotion evidence |
 | 9 | Console, packaging and release | NOT_STARTED | Security review, recovery drills and explicit owner approval |
 
-## Current implementation evidence
-- Canonical account, symbol, quote, order and position snapshots with validation: implemented.
-- Versioned event envelope and deterministic JSON representation: implemented.
-- SQLite WAL event journal with SHA-256 hash chain and tamper-detection test: implemented.
-- Bounded journal event read and latest-event APIs: implemented.
-- Read-only MT5 adapter methods: implemented; actual terminal verification requires Windows + installed MT5 demo terminal.
-- Agent read-only snapshot orchestration and fake-broker integration test: implemented.
-- Deterministic position observer and durable successive-snapshot comparison: implemented with fake-broker integration coverage.
-- Broker order submission/modify/close: intentionally absent.
-- Linux CI can validate package behavior but cannot certify Windows terminal behavior.
+## Verified implementation evidence
+- Canonical account, symbol, quote, order and position snapshots with validation.
+- Versioned event envelope and deterministic JSON representation.
+- SQLite WAL event journal with SHA-256 hash chain, bounded event reads, latest-event lookup and tamper-detection test.
+- Read-only MT5 adapter methods; actual terminal verification requires Windows + installed MT5 demo terminal.
+- Agent read-only snapshot orchestration and fake-broker integration test.
+- Deterministic position observer and durable successive-snapshot comparison with fake-broker integration coverage.
+- CI on commit `9380e70631050caf11384d52c696fef2c1fc92f7`: Ruff lint, mypy, pytest (17 passed), sdist and wheel build all passed.
+- Package Check passed.
+- Security workflow passed, including Gitleaks and pip-audit.
+- No broker order submission/modify/close implementation is present.
+
+## Outstanding qualification
+CI runs on Linux and does not certify Windows/MT5 behavior. The first snapshot is only a baseline; full reconciliation must include broker orders and deals, account identity, manual changes, execution ambiguity and recovery drills. No live trading is authorized by these results.
