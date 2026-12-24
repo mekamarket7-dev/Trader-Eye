@@ -3,7 +3,6 @@
 from dataclasses import asdict
 from datetime import datetime, timezone
 import hashlib
-from typing import Any
 
 from trader_eye_agent.broker import BrokerConnectionError, ReadOnlyBroker
 from trader_eye_domain.models import AccountSnapshot
