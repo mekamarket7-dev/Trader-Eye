@@ -33,6 +33,9 @@ addopts = "-ra"
 line-length = 100
 target-version = "py311"
 
+[tool.ruff.format]
+skip-magic-trailing-comma = true
+
 [tool.ruff.lint]
 select = ["E", "F", "B"]
 ignore = ["E501"]
