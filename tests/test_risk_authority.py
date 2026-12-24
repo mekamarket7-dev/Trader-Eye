@@ -343,6 +343,7 @@ def test_pretrade_assessment_rejects_budget_above_remaining_total_open_risk():
     result = assess(
         risk_state=ledger_state(
             new_trade_risk_budget=Decimal("50"),
+            open_position_risk=Decimal("175"),
             remaining_open_risk_capacity=Decimal("25"),
         )
     )
