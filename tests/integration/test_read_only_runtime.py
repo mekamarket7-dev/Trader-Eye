@@ -545,6 +545,7 @@ def test_runtime_ingests_and_replays_broker_ohlc_into_durable_store(tmp_path):
         assert snapshot["bar_history"]["EURUSD:M5"]["bar_count"] == 1
         assert snapshot["market_analysis"]["EURUSD:M5"]["regime"]["status"] == "NOT_CONFIGURED"
         assert snapshot["market_analysis"]["EURUSD:M5"]["technical_indicators"]["status"] == "INSUFFICIENT_HISTORY"
+        assert snapshot["market_analysis"]["EURUSD:M5"]["price_action"]["status"] == "INSUFFICIENT_HISTORY"
         assert broker.bar_history_calls[0][0:2] == ("EURUSD", BarTimeframe.M5)
         loaded = bar_store.load(
             "Demo|123", "EURUSD", BarTimeframe.M5, start, datetime.now(timezone.utc)

@@ -86,3 +86,12 @@ def test_replay_rejects_duplicates_out_of_order_and_mixed_series():
         replay_bars((first, first))
     with pytest.raises(ValueError, match="strictly chronological"):
         replay_bars((second, first))
+
+
+
+def test_replay_rejects_bar_timestamp_off_timeframe_grid():
+    opened = datetime(2026, 12, 24, 10, tzinfo=timezone.utc)
+    first = bar(opened)
+    second = bar(opened + timedelta(minutes=6))
+    with pytest.raises(ValueError, match="not aligned"):
+        replay_bars((first, second))

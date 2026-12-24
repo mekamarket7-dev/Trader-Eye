@@ -86,8 +86,8 @@ def detect_confirmed_swings(
 def analyze_price_action(
     bars: Sequence[OHLCBar], *, left_bars: int = 2, right_bars: int = 2,
 ) -> PriceActionReport:
-    if not bars:
-        raise ValueError("price-action analysis requires bars")
+    if len(bars) < left_bars + right_bars + 1:
+        raise ValueError("insufficient bars for confirmed price-action swings")
     swings = detect_confirmed_swings(
         bars, left_bars=left_bars, right_bars=right_bars,
     )
