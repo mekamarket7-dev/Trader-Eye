@@ -92,7 +92,8 @@ def calculate_tpo_profile(
             break
         included.add(chosen)
         included_count += counts[chosen]
-    center = lambda index: (Decimal(index) + Decimal("0.5")) * price_step
+    def center(index: int) -> Decimal:
+        return (Decimal(index) + Decimal("0.5")) * price_step
     ordered_counts = tuple(
         (center(index), counts[index]) for index in sorted(counts)
     )
