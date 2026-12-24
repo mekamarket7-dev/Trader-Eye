@@ -3,7 +3,11 @@ from decimal import Decimal
 
 from trader_eye_agent.runtime import ReadOnlyAgentRuntime
 from trader_eye_domain.models import (
-    AccountSnapshot, OrderSnapshot, PositionSnapshot, QuoteSnapshot, SymbolSpec, SystemState
+    AccountSnapshot,
+    PositionSnapshot,
+    QuoteSnapshot,
+    SymbolSpec,
+    SystemState,
 )
 from trader_eye_persistence.sqlite_journal import SQLiteEventJournal
 

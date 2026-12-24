@@ -1,7 +1,6 @@
-from datetime import datetime, timezone
+from datetime import datetime
 
 import pytest
-
 from trader_eye_persistence.sqlite_journal import JournalIntegrityError, SQLiteEventJournal
 
 

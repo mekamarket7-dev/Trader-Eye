@@ -61,7 +61,9 @@ class ReadOnlyAgentRuntime:
                 "orders": [asdict(item) for item in orders],
                 "captured_at_utc": datetime.now(timezone.utc),
             }
-            self._journal.append("BROKER_READ_ONLY_SNAPSHOT", _json_value(snapshot))
+            journal_payload = _json_value(snapshot)
+            journal_payload["account"]["login"] = f"***{str(account.login)[-4:]}"
+            self._journal.append("BROKER_READ_ONLY_SNAPSHOT", journal_payload)
             self._journal.append(
                 "AGENT_STATE_CHANGED",
                 {"state": SystemState.READY_READ_ONLY.value, "mode": "READ_ONLY"},
