@@ -40,6 +40,8 @@ class FakeConnection:
             "role_name": "trader_eye_runtime", "rolsuper": False,
             "rolbypassrls": False, "rolcreatedb": False,
             "rolcreaterole": False, "rolreplication": False,
+            "role_can_login": True, "role_inherit": True,
+            "backend_role_member": True,
             "schema_usage": True, "can_create_schema": False,
             "can_create_database": False, "no_table_delete": True,
             "can_select_accounts": True, "can_insert_accounts": True,
@@ -351,3 +353,16 @@ def test_ready_risk_state_budget_cannot_exceed_drawdown_headroom():
             account_risk_state=invalid_state, account_risk_state_status="READY",
         )
     assert connection.rolled_back is True
+
+
+
+def test_postgres_health_check_requires_login_role_with_backend_membership():
+    connection = FakeConnection()
+    connection.health_row["role_can_login"] = False
+    repository = PostgresBrokerSnapshotRepository(lambda: connection)
+    assert repository.health_check() is False
+
+    connection = FakeConnection()
+    connection.health_row["backend_role_member"] = False
+    repository = PostgresBrokerSnapshotRepository(lambda: connection)
+    assert repository.health_check() is False

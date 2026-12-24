@@ -134,6 +134,8 @@ class PostgresBrokerSnapshotRepository:
                 """
                 SELECT current_user AS role_name, r.rolsuper, r.rolbypassrls,
                        r.rolcreatedb, r.rolcreaterole, r.rolreplication,
+                       r.rolcanlogin AS role_can_login, r.rolinherit AS role_inherit,
+                       pg_has_role(current_user, 'trader_eye_backend', 'MEMBER') AS backend_role_member,
                        has_schema_privilege(current_user, 'trader_eye', 'USAGE') AS schema_usage,
                        has_schema_privilege(current_user, 'trader_eye', 'CREATE') AS can_create_schema,
                        has_database_privilege(current_user, current_database(), 'CREATE') AS can_create_database,
@@ -167,6 +169,9 @@ class PostgresBrokerSnapshotRepository:
                 and _value(row, "rolcreatedb") is False
                 and _value(row, "rolcreaterole") is False
                 and _value(row, "rolreplication") is False
+                and _value(row, "role_can_login") is True
+                and _value(row, "role_inherit") is True
+                and _value(row, "backend_role_member") is True
                 and _value(row, "can_create_schema") is False
                 and _value(row, "can_create_database") is False
                 and _value(row, "no_table_delete") is True

@@ -21,4 +21,4 @@ The login role inherits the group's table privileges and RLS policies. The group
 
 ## Verification boundary
 
-Unit tests use an injected DB-API fake and verify parameterized SQL, transaction commit/rollback, idempotency keys, TLS URL validation, and refusal to persist incomplete position snapshots. A real authenticated write/read smoke test still requires the operator to provision the runtime login and store its connection URL in the deployed Cloud Core secret manager.
+Unit tests use an injected DB-API fake and verify parameterized SQL, transaction commit/rollback, idempotency keys, TLS URL validation, and refusal to persist incomplete position snapshots. Cloud Core readiness verifies that the connected identity is exactly `trader_eye_runtime`, is a LOGIN role with INHERIT enabled, is a member of `trader_eye_backend`, has the required SELECT/INSERT and exact column-level UPDATE grants, has no table-wide UPDATE/DELETE, and cannot alter sensitive account/order/agent identity fields. A real authenticated write/read smoke test still requires the operator to provision the runtime login and store its connection URL in the deployed Cloud Core secret manager.
