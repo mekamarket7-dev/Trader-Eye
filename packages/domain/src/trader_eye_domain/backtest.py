@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import Decimal
-from typing import Sequence
+from typing import Callable, Protocol, Sequence
 
 from trader_eye_domain.market_data import OHLCBar
 
@@ -115,6 +115,12 @@ class WalkForwardFoldReport:
 @dataclass(frozen=True, slots=True)
 class WalkForwardReport:
     folds: tuple[WalkForwardFoldReport, ...]
+
+
+class WalkForwardStrategy(Protocol):
+    def fit(self, training_bars: Sequence[OHLCBar]) -> None: ...
+
+    def generate_signals(self, test_bars: Sequence[OHLCBar]) -> Sequence[BacktestSignal]: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -353,9 +359,11 @@ def generate_walk_forward_folds(
     if (
         type(total_bars) is not int or type(train_bars) is not int
         or type(test_bars) is not int or type(step_bars) is not int
-        or train_bars < 2 or test_bars < 1 or step_bars < 1
+        or train_bars < 2 or test_bars < 1 or step_bars < test_bars
     ):
-        raise ValueError("walk-forward sizes must be valid positive integers")
+        raise ValueError(
+            "walk-forward sizes must be positive and step_bars must be >= test_bars"
+        )
     folds: list[WalkForwardFold] = []
     train_end = train_bars
     while train_end + test_bars <= total_bars:
@@ -366,8 +374,8 @@ def generate_walk_forward_folds(
 
 def run_walk_forward(
     bars: Sequence[OHLCBar],
-    signals: Sequence[BacktestSignal],
     *,
+    strategy_factory: Callable[[], WalkForwardStrategy],
     costs: BacktestCostProfile,
     train_bars: int,
     test_bars: int,
@@ -379,13 +387,13 @@ def run_walk_forward(
     )
     reports: list[WalkForwardFoldReport] = []
     for fold in folds:
+        training_slice = bars[fold.train_start_index:fold.train_end_index]
         test_slice = bars[fold.test_start_index:fold.test_end_index]
-        if len(test_slice) < 2:
+        if len(training_slice) < 2 or len(test_slice) < 2:
             continue
-        test_closes = {bar.close_time_utc for bar in test_slice[:-1]}
-        test_signals = tuple(
-            signal for signal in signals if signal.signal_time_utc in test_closes
-        )
+        strategy = strategy_factory()
+        strategy.fit(training_slice)
+        test_signals = strategy.generate_signals(test_slice)
         reports.append(WalkForwardFoldReport(
             fold, run_bar_backtest(test_slice, test_signals, costs=costs)
         ))
