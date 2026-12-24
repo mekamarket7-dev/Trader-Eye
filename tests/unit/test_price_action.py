@@ -32,7 +32,7 @@ def test_swing_is_not_confirmed_until_right_side_bars_exist():
     assert not any(item.kind == "HIGH" for item in partial)
     swing = next(item for item in complete if item.kind == "HIGH")
     assert swing.pivot_time_utc == bars[2].open_time_utc
-    assert swing.confirmed_at_utc == bars[4].open_time_utc
+    assert swing.confirmed_at_utc == bars[4].close_time_utc
 
 
 def test_price_action_reports_structure_without_future_bar_access():
@@ -43,7 +43,7 @@ def test_price_action_reports_structure_without_future_bar_access():
          "1.1000", "1.1020", "1.1010", "1.1030"],
     )
     report = analyze_price_action(bars, left_bars=1, right_bars=1)
-    assert report.as_of_utc == bars[-1].open_time_utc
+    assert report.as_of_utc == bars[-1].close_time_utc
     assert all(swing.confirmed_at_utc <= report.as_of_utc for swing in report.swings)
     assert report.direction in set(StructureDirection)
     assert report.break_state in set(StructureBreak)

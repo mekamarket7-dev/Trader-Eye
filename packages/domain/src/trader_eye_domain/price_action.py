@@ -73,12 +73,12 @@ def detect_confirmed_swings(
         if candidate.high > max(other_highs):
             result.append(ConfirmedSwing(
                 "HIGH", candidate.open_time_utc,
-                bars[index + right_bars].open_time_utc, candidate.high,
+                bars[index + right_bars].close_time_utc, candidate.high,
             ))
         if candidate.low < min(other_lows):
             result.append(ConfirmedSwing(
                 "LOW", candidate.open_time_utc,
-                bars[index + right_bars].open_time_utc, candidate.low,
+                bars[index + right_bars].close_time_utc, candidate.low,
             ))
     return tuple(sorted(result, key=lambda item: (item.confirmed_at_utc, item.kind)))
 
@@ -133,5 +133,5 @@ def analyze_price_action(
     return PriceActionReport(
         current.symbol, current.timeframe.value, direction,
         latest_high, latest_low, break_state, swings, tuple(evidence),
-        current.open_time_utc,
+        current.close_time_utc,
     )
