@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+from typing import Sequence
 
 from trader_eye_domain.backtest import (
     BacktestCostProfile,
@@ -120,13 +121,15 @@ def test_walk_forward_fits_each_fold_only_on_its_training_slice():
         bar(4, "1.112", "1.116", "1.109", "1.114"),
         bar(5, "1.114", "1.118", "1.111", "1.116"),
     )
-    fit_sizes = []
+    fit_sizes: list[int] = []
 
     class Strategy:
-        def fit(self, training_bars):
+        def fit(self, training_bars: Sequence[OHLCBar]) -> None:
             fit_sizes.append(len(training_bars))
 
-        def generate_signals(self, test_bars):
+        def generate_signals(
+            self, test_bars: Sequence[OHLCBar]
+        ) -> tuple[BacktestSignal, ...]:
             return (BacktestSignal(
                 f"fold-{test_bars[0].open_time_utc.isoformat()}",
                 "fixture", "v1", "EURUSD", "M5",
