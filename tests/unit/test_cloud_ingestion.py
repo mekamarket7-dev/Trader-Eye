@@ -121,3 +121,26 @@ def test_snapshot_decoder_builds_validated_domain_account():
     body["positions_complete"] = "true"
     with pytest.raises(ValueError, match="must be booleans"):
         decode_snapshot_payload(body)
+
+
+
+def test_snapshot_decoder_preserves_mt5_position_identifier():
+    body = {
+        "account": {
+            "login": 123456, "server": "Demo-Server", "currency": "USD",
+            "balance": "10000", "equity": "10000", "margin": "0",
+            "margin_free": "10000", "leverage": 100,
+            "captured_at_utc": NOW.isoformat(),
+        },
+        "symbol_specs": [], "positions": [{
+            "ticket": 9001, "position_identifier": 7001, "symbol": "EURUSD",
+            "side": "BUY", "volume": "0.10", "price_open": "1.1000",
+            "stop_loss": "1.0950", "take_profit": "1.1100", "profit": "2",
+            "time_utc": NOW.isoformat(),
+        }], "orders": [], "deals": [], "quotes": [], "historical_orders": [],
+        "account_kind": "DEMO", "observed_at_utc": NOW.isoformat(),
+        "history_complete": True, "positions_complete": True,
+    }
+    decoded = decode_snapshot_payload(body)
+    assert decoded.positions[0].ticket == 9001
+    assert decoded.positions[0].position_identifier == 7001

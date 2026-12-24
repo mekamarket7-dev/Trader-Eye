@@ -9,7 +9,7 @@ MT5/broker evidence remains authoritative. Local intent state is not proof that 
 ## Correlation rules
 
 - A local intent is correlated by its immutable `broker_order_id` to an active order, historical order or deal `order_ticket`.
-- An open position is correlated through broker deals whose `position_id` equals the current position ticket, and whose originating order ticket maps to a local intent.
+- An open position is correlated through broker deals whose `position_id` equals the MT5 `position_identifier` (not necessarily the current position ticket), and whose originating order ticket maps to a local intent.
 - MT5 cash-flow deal types and known non-trading costs are excluded from trade-order correlation. Unknown deal types fail closed.
 - Duplicate position/order/deal tickets and multiple intents claiming the same broker order are conflicts.
 - Broker orders/deals without a local intent are classified as unmatched broker activity (possibly manual or external); the engine does not claim to know their origin.
@@ -32,7 +32,7 @@ The store is local to one account/agent in the current single-owner deployment. 
 
 ## Important limitations before Demo
 
-- The current MT5 domain snapshots do not yet carry a broker-side client intent tag/comment that can recover correlation when a submission response is lost before an order ticket is known. Such a `SUBMISSION_UNKNOWN` remains unresolved and blocks trading.
+- The current MT5 domain snapshots carry the distinct `position_identifier` field for correct deal linkage. They do not yet carry a broker-side client intent tag/comment that can recover correlation when a submission response is lost before an order ticket is known. Such a `SUBMISSION_UNKNOWN` remains unresolved and blocks trading.
 - The current runtime does not persist all intents to Supabase or run an automated two-way cloud reconciliation cycle.
 - History coverage must include the full relevant lifetime of every open position and every unresolved intent, not merely the current day. The current day-only request is intentionally marked incomplete.
 - Broker-specific ticket semantics, deal-type mappings and position/deal linkage must be verified against the actual MT5 account before Demo execution.

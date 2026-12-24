@@ -121,10 +121,13 @@ class PositionSnapshot:
     take_profit: Decimal
     profit: Decimal
     time_utc: datetime
+    position_identifier: int | None = None
 
     def __post_init__(self) -> None:
         if self.ticket <= 0 or not self.symbol.strip():
             raise ValueError("position identity is invalid")
+        if self.position_identifier is not None and self.position_identifier <= 0:
+            raise ValueError("position identifier must be positive when provided")
         if self.side not in {"BUY", "SELL"}:
             raise ValueError("position side must be BUY or SELL")
         require_positive(self.volume, "volume")

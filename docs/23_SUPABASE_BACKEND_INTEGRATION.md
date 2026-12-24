@@ -18,11 +18,11 @@ Provision the restricted runtime login using `docs/24_SUPABASE_RUNTIME_ROLE.md`,
 
 ## Persisted evidence
 
-`PostgresBrokerSnapshotRepository.sync_snapshot` writes one account snapshot transactionally, including broker identity, account snapshots, versioned symbol specifications, market quotes, open-position observations, active/historical orders, append-only order observations, immutable deals, account-scoped risk-ledger entries, and a Cloud Core heartbeat.
+`PostgresBrokerSnapshotRepository.sync_snapshot` writes one account snapshot transactionally, including broker identity, account snapshots, versioned symbol specifications, market quotes, open-position observations (including distinct MT5 `position_identifier`), active/historical orders, append-only order observations, immutable deals, account-scoped risk-ledger entries, and a Cloud Core heartbeat.
 
 The caller must explicitly pass `positions_complete=True`. The default is false and the repository rejects an incomplete position snapshot before opening a database connection; an MT5 API failure must never be treated as an empty book. `history_complete` defaults false and is retained in the heartbeat/fingerprint; the caller must prove the requested broker history range is complete before marking it true. Partial deal batches may be persisted for audit, but the risk engine must remain in `SAFE_HOLD` until history is complete.
 
-A repeated deal ticket with different immutable contents aborts the entire transaction. A repeated risk idempotency key must match its stored content. A stale snapshot is rejected. Reusing an account snapshot timestamp with a different evidence fingerprint is rejected. Every write is committed together; any exception rolls back the full batch.
+Position ticket and MT5 position identifier are stored separately; deal `position_id` must never be assumed equal to the current position ticket. A repeated deal ticket with different immutable contents aborts the entire transaction. A repeated risk idempotency key must match its stored content. A stale snapshot is rejected. Reusing an account snapshot timestamp with a different evidence fingerprint is rejected. Every write is committed together; any exception rolls back the full batch.
 
 The MT5 deal-type mapping follows the standard MT5 enumeration: balance, credit, correction and bonus deal types are classified as cash flows; known commission/charge/interest types are non-trading costs; buy/sell are trading; unknown types remain `OTHER` so the risk calculator can fail closed. This mapping must be qualified against the connected broker's MT5 constants before using the ledger to authorize demo execution.
 

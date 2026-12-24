@@ -42,6 +42,7 @@ class BrokerReconciliationCode(StrEnum):
     UNMATCHED_BROKER_DEAL = "UNMATCHED_BROKER_DEAL"
     TRADE_DEAL_WITHOUT_ORDER_LINK = "TRADE_DEAL_WITHOUT_ORDER_LINK"
     UNKNOWN_BROKER_DEAL_TYPE = "UNKNOWN_BROKER_DEAL_TYPE"
+    POSITION_IDENTIFIER_UNAVAILABLE = "POSITION_IDENTIFIER_UNAVAILABLE"
     POSITION_WITHOUT_DEAL_LINK = "POSITION_WITHOUT_DEAL_LINK"
     POSITION_LINK_UNVERIFIED_HISTORY_INCOMPLETE = "POSITION_LINK_UNVERIFIED_HISTORY_INCOMPLETE"
     POSITION_FROM_UNMATCHED_DEAL = "POSITION_FROM_UNMATCHED_DEAL"
@@ -290,7 +291,14 @@ def reconcile_broker_state(
         if deal.position_id is not None and deal.position_id > 0:
             deals_by_position.setdefault(deal.position_id, []).append(deal)
     for position in positions:
-        linked_deals = deals_by_position.get(position.ticket, [])
+        if position.position_identifier is None:
+            issue(
+                BrokerReconciliationCode.POSITION_IDENTIFIER_UNAVAILABLE,
+                BrokerReconciliationSeverity.CRITICAL, "POSITION", str(position.ticket),
+                "MT5 position identifier is unavailable; ticket is not assumed to equal position_id.",
+            )
+            continue
+        linked_deals = deals_by_position.get(position.position_identifier, [])
         if not linked_deals:
             code = (
                 BrokerReconciliationCode.POSITION_WITHOUT_DEAL_LINK

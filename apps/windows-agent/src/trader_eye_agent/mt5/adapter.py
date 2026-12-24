@@ -137,6 +137,9 @@ class MetaTrader5ReadOnlyAdapter:
                 PositionSnapshot(
                     ticket=int(row.ticket),
                     symbol=str(row.symbol),
+                    position_identifier=(
+                        int(row.identifier) if getattr(row, "identifier", None) is not None else None
+                    ),
                     side=side,
                     volume=_decimal(row.volume),
                     price_open=_decimal(row.price_open),

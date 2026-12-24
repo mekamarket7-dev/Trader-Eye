@@ -139,6 +139,7 @@ def test_snapshot_sync_persists_quotes_and_evidence_transactionally():
     assert "trader_eye.account_snapshots" in sql
     assert "trader_eye.market_quotes" in sql
     assert "trader_eye.broker_positions" in sql
+    assert "position_identifier" in sql
     assert "trader_eye.broker_deals" in sql
     assert "trader_eye.risk_ledger_entries" in sql
     assert "last_request_sequence" in sql

@@ -24,7 +24,7 @@ def account():
 def position(ticket=101):
     return PositionSnapshot(
         ticket, "EURUSD", "BUY", Decimal("0.10"), Decimal("1.1000"),
-        Decimal("1.0950"), Decimal("1.1100"), Decimal("2"), NOW,
+        Decimal("1.0950"), Decimal("1.1100"), Decimal("2"), NOW, 101,
     )
 
 
@@ -138,5 +138,25 @@ def test_duplicate_broker_ticket_is_reported_and_fails_closed():
     assert report.status is BrokerReconciliationStatus.SAFE_HOLD
     assert any(
         item.code is BrokerReconciliationCode.DUPLICATE_BROKER_ORDER_TICKET
+        for item in report.issues
+    )
+
+
+
+def test_position_deal_link_uses_mt5_position_identifier_not_ticket():
+    report = reconcile(positions=(position(ticket=111),))
+    assert report.status is BrokerReconciliationStatus.CONSISTENT
+    assert report.matched_intent_keys == ("intent-1",)
+
+
+def test_missing_mt5_position_identifier_fails_closed():
+    unlinked = PositionSnapshot(
+        101, "EURUSD", "BUY", Decimal("0.10"), Decimal("1.1000"),
+        Decimal("1.0950"), Decimal("1.1100"), Decimal("2"), NOW,
+    )
+    report = reconcile(positions=(unlinked,))
+    assert report.status is BrokerReconciliationStatus.SAFE_HOLD
+    assert any(
+        item.code is BrokerReconciliationCode.POSITION_IDENTIFIER_UNAVAILABLE
         for item in report.issues
     )

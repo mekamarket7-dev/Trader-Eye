@@ -281,12 +281,13 @@ class PostgresBrokerSnapshotRepository:
             for pos in positions:
                 row = db.execute(
                     """INSERT INTO trader_eye.broker_positions
-                       (account_id,ticket,symbol,side,volume,price_open,stop_loss,take_profit,profit,
-                        opened_at_utc,observed_at_utc,is_open,raw_payload)
-                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,true,%s::jsonb)
+                       (account_id,ticket,position_identifier,symbol,side,volume,price_open,stop_loss,
+                        take_profit,profit,opened_at_utc,observed_at_utc,is_open,raw_payload)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,true,%s::jsonb)
                        ON CONFLICT (account_id,ticket,observed_at_utc) DO NOTHING RETURNING id""",
-                    (account_id, pos.ticket, pos.symbol, pos.side, pos.volume, pos.price_open,
-                     pos.stop_loss, pos.take_profit, pos.profit, pos.time_utc, observed, _json(asdict(pos))),
+                    (account_id, pos.ticket, pos.position_identifier, pos.symbol, pos.side, pos.volume,
+                     pos.price_open, pos.stop_loss, pos.take_profit, pos.profit, pos.time_utc,
+                     observed, _json(asdict(pos))),
                 ).fetchone()
                 positions_count += int(row is not None)
 

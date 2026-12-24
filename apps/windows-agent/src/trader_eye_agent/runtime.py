@@ -40,6 +40,10 @@ def _position_from_payload(payload: dict[str, Any]) -> PositionSnapshot:
         take_profit=Decimal(str(payload["take_profit"])),
         profit=Decimal(str(payload["profit"])),
         time_utc=datetime.fromisoformat(str(payload["time_utc"])),
+        position_identifier=(
+            int(payload["position_identifier"])
+            if payload.get("position_identifier") is not None else None
+        ),
     )
 
 

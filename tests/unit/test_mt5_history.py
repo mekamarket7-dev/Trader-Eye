@@ -9,9 +9,13 @@ from trader_eye_agent.mt5.adapter import MetaTrader5ReadOnlyAdapter
 
 
 class FakeMT5:
-    def __init__(self, orders=(), deals=()) -> None:
+    POSITION_TYPE_BUY = 0
+    POSITION_TYPE_SELL = 1
+
+    def __init__(self, orders=(), deals=(), positions=()) -> None:
         self.order_rows = orders
         self.deal_rows = deals
+        self.position_rows = positions
         self.initialized = False
         self.order_error = False
         self.deal_error = False
@@ -25,6 +29,9 @@ class FakeMT5:
 
     def last_error(self):
         return (-1, "mock broker error")
+
+    def positions_get(self):
+        return self.position_rows
 
     def history_orders_get(self, start, end):
         return None if self.order_error else self.order_rows
@@ -121,4 +128,19 @@ def test_non_trade_balance_deal_with_empty_symbol_is_preserved():
     assert deals[0].symbol == ""
     assert deals[0].position_id is None
     assert deals[0].profit == Decimal("250")
+    adapter.close()
+
+
+
+def test_open_position_snapshot_preserves_distinct_mt5_position_identifier():
+    row = SimpleNamespace(
+        ticket=9001, identifier=7001, symbol="EURUSD", type=0,
+        volume=Decimal("0.1"), price_open=Decimal("1.1"), sl=Decimal("1.09"),
+        tp=Decimal("1.12"), profit=Decimal("2"), time=200,
+    )
+    adapter = MetaTrader5ReadOnlyAdapter(FakeMT5(positions=(row,)))
+    adapter.connect()
+    positions = adapter.positions()
+    assert positions[0].ticket == 9001
+    assert positions[0].position_identifier == 7001
     adapter.close()
