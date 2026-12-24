@@ -2,7 +2,7 @@
 
 | Phase | Scope | Status | Evidence required to close |
 |---|---|---|---|
-| 0 | Repository foundation and CI | IN_PROGRESS | CI green, clean wheel build, security scan and documented inventory |
+| 0 | Repository foundation and CI | IN_PROGRESS | Green CI, clean wheel build, dependency/secret scan and documented inventory |
 | 1 | Windows Agent + MT5 read-only | IN_PROGRESS | Windows demo terminal verification for account/specs/quotes/orders/positions and restart tests |
 | 2 | Continuity, local position observation and reconciliation | NOT_STARTED | P0 disconnect, journal recovery and reconciliation drills |
 | 3 | Deterministic Risk Authority + demo execution | NOT_STARTED | Risk boundary and no-duplicate demo execution tests |
@@ -14,9 +14,11 @@
 | 9 | Console, packaging and release | NOT_STARTED | Security review, recovery drills and explicit owner approval |
 
 ## Current implementation evidence
-- Read-only domain snapshots and validation: implemented with unit tests.
-- SQLite WAL event journal with SHA-256 hash chain and tamper test: implemented.
-- MT5 adapter read methods: implemented; requires Windows + installed terminal for live adapter verification.
-- Agent snapshot orchestration: implemented with fake-broker integration test.
+- Canonical account, symbol, quote, order and position snapshots with validation: implemented.
+- Versioned event envelope and deterministic JSON representation: implemented.
+- SQLite WAL event journal with SHA-256 hash chain and tamper-detection test: implemented.
+- Read-only MT5 adapter methods: implemented; actual terminal verification requires Windows + installed MT5 demo terminal.
+- Agent read-only snapshot orchestration and fake-broker integration test: implemented.
+- Account login is masked before persistence in the local journal.
 - Broker order submission/modify/close: intentionally absent.
-- CI: last observed run failed at Ruff import sorting; latest commit's CI must be rechecked.
+- Linux CI can validate package behavior but cannot certify Windows terminal behavior.

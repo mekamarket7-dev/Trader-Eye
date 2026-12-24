@@ -20,11 +20,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Install project and audit tool
+      - name: Install project dependencies and audit tool
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev]" pip-audit
-      - name: Audit installed Python dependencies
+      - name: Remove local editable project metadata from environment
+        run: python -m pip uninstall -y trader-eye
+      - name: Audit third-party dependencies
         run: pip-audit
 
   secret-scan:
