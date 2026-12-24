@@ -75,20 +75,38 @@ class BrokerSnapshotPayload:
     positions_complete: bool = False
 
 
-class AgentKeyring:
-    """In-memory keyring; raw HMAC keys come only from runtime secrets."""
+@dataclass(frozen=True, slots=True)
+class AgentCredential:
+    """One agent key bound to exactly one broker account identity."""
 
-    def __init__(self, keys: Mapping[str, bytes]) -> None:
-        if not keys:
-            raise ValueError("at least one agent key is required")
-        validated: dict[str, bytes] = {}
-        for agent_id, secret in keys.items():
+    secret: bytes
+    account_login: int
+    broker_server: str
+    account_currency: str
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.secret, bytes) or len(self.secret) < 32:
+            raise ValueError("agent HMAC key must contain at least 32 bytes")
+        if type(self.account_login) is not int or self.account_login <= 0:
+            raise ValueError("agent account_login must be a positive integer")
+        if not self.broker_server.strip() or not self.account_currency.strip():
+            raise ValueError("agent broker server and account currency are required")
+
+
+class AgentKeyring:
+    """In-memory credentials; each secret is bound to one broker account."""
+
+    def __init__(self, credentials: Mapping[str, AgentCredential]) -> None:
+        if not credentials:
+            raise ValueError("at least one agent credential is required")
+        validated: dict[str, AgentCredential] = {}
+        for agent_id, credential in credentials.items():
             if not agent_id.strip() or len(agent_id) > 100:
                 raise ValueError("agent_id must contain 1..100 characters")
-            if not isinstance(secret, bytes) or len(secret) < 32:
-                raise ValueError("each agent HMAC key must contain at least 32 bytes")
-            validated[agent_id] = bytes(secret)
-        self._keys = validated
+            if not isinstance(credential, AgentCredential):
+                raise ValueError("every agent must have an account-bound AgentCredential")
+            validated[agent_id] = credential
+        self._credentials = validated
 
     @classmethod
     def from_environment(cls, env: Mapping[str, str] | None = None) -> AgentKeyring:
@@ -100,21 +118,34 @@ class AgentKeyring:
             parsed = json.loads(raw)
         except json.JSONDecodeError as exc:
             raise ValueError("TRADER_EYE_AGENT_KEYS_JSON must be valid JSON") from exc
-        if not isinstance(parsed, dict) or not all(
-            isinstance(key, str) and isinstance(value, str) for key, value in parsed.items()
-        ):
-            raise ValueError("agent keyring must be a JSON object of base64 secrets")
-        keys: dict[str, bytes] = {}
-        for agent_id, encoded in parsed.items():
+        if not isinstance(parsed, dict):
+            raise ValueError("agent keyring must be a JSON object")
+        credentials: dict[str, AgentCredential] = {}
+        for agent_id, value in parsed.items():
+            if not isinstance(agent_id, str) or not isinstance(value, dict):
+                raise ValueError("each agent entry must be an account-bound object")
+            if set(value) != {"secret_b64", "account_login", "broker_server", "account_currency"}:
+                raise ValueError("agent entry fields do not match the credential schema")
+            if type(value["account_login"]) is not int:
+                raise ValueError("agent account_login must be an integer")
+            if not all(isinstance(value[field], str) for field in (
+                "secret_b64", "broker_server", "account_currency"
+            )):
+                raise ValueError("agent secret, server and currency must be strings")
             try:
-                keys[agent_id] = base64.b64decode(encoded, validate=True)
+                secret = base64.b64decode(value["secret_b64"], validate=True)
             except ValueError as exc:
                 raise ValueError(f"agent key for {agent_id!r} is not valid base64") from exc
-        return cls(keys)
+            credentials[agent_id] = AgentCredential(
+                secret=secret,
+                account_login=value["account_login"],
+                broker_server=value["broker_server"],
+                account_currency=value["account_currency"],
+            )
+        return cls(credentials)
 
-    def get(self, agent_id: str) -> bytes | None:
-        return self._keys.get(agent_id)
-
+    def get(self, agent_id: str) -> AgentCredential | None:
+        return self._credentials.get(agent_id)
 
 class CloudIngestionService:
     """Verify signed agent requests before forwarding snapshots to persistence."""
@@ -158,15 +189,15 @@ class CloudIngestionService:
         current = int(time.time()) if now_epoch is None else now_epoch
         if abs(current - headers.timestamp_epoch) > self._clock_skew:
             raise AgentAuthenticationError("request timestamp is outside the allowed clock window")
-        secret = self._keyring.get(headers.agent_id)
-        if secret is None:
+        credential = self._keyring.get(headers.agent_id)
+        if credential is None:
             raise AgentAuthenticationError("unknown agent")
         body_hash = hashlib.sha256(raw_body).hexdigest()
         message = (
             f"{headers.agent_id}\n{headers.timestamp_epoch}\n{headers.nonce}\n"
             f"{headers.sequence}\n{body_hash}"
         ).encode("utf-8")
-        expected = hmac.new(secret, message, hashlib.sha256).hexdigest()
+        expected = hmac.new(credential.secret, message, hashlib.sha256).hexdigest()
         if not hmac.compare_digest(expected, headers.signature.lower()):
             raise AgentAuthenticationError("request signature verification failed")
 
@@ -179,6 +210,15 @@ class CloudIngestionService:
         now_epoch: int | None = None,
     ) -> BrokerSyncResult:
         self.verify_request(headers=headers, raw_body=raw_body, now_epoch=now_epoch)
+        credential = self._keyring.get(headers.agent_id)
+        if credential is None:
+            raise AgentAuthenticationError("unknown agent")
+        if (
+            snapshot.account.login != credential.account_login
+            or snapshot.account.server != credential.broker_server
+            or snapshot.account.currency.upper() != credential.account_currency.upper()
+        ):
+            raise AgentAuthenticationError("agent is not authorized for this broker account")
         return self._repository.sync_snapshot(
             account=snapshot.account,
             symbol_specs=snapshot.symbol_specs,

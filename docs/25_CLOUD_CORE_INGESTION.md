@@ -10,7 +10,7 @@ python -m pip install -e ".[postgres,cloud]"
 
 Provision:
 - `TRADER_EYE_DATABASE_URL` using the restricted `trader_eye_runtime` database login;
-- `TRADER_EYE_AGENT_KEYS_JSON` as a JSON object mapping each provisioned agent ID to a base64-encoded random HMAC key of at least 32 bytes.
+- `TRADER_EYE_AGENT_KEYS_JSON` as a JSON object mapping each agent ID to an account-bound credential object. Each object must contain exactly `secret_b64`, `account_login`, `broker_server`, and `account_currency`. The key is a unique base64-encoded random HMAC secret of at least 32 bytes. The login, server and deposit currency are an allowlist; the API rejects a signed snapshot from any other account before persistence.
 
 Neither secret belongs in the Windows Agent package, `.env.example`, GitHub source, or a chat. Each Windows Agent receives only its own HMAC key through protected local secret storage. Do not reuse a key across agents.
 
@@ -42,7 +42,25 @@ The endpoint rejects incomplete position snapshots. The caller marks the positio
 
 - The Cloud Core database role has only the ingestion table/column privileges and backend-targeted RLS policies described in `docs/23_SUPABASE_BACKEND_INTEGRATION.md`.
 - HMAC authenticates the agent process; it does not by itself prove a human operator's identity. Sensitive operator commands need a separate authorization and confirmation workflow.
-- The initial keyring is agent-scoped, not yet tenant/account scoped. Before multi-user rollout, bind each agent key to an explicit allowed broker account identity and rotate/revoke keys through an audited provisioning process.
+- Each agent credential is bound to one exact broker login and server plus its deposit currency. This prevents a valid agent key from silently switching to another account. Multi-user rollout still requires an audited key rotation/revocation workflow and a tenant-level ownership model.
 - The API is an ingestion endpoint only. It has no broker order-send/modify/close route and always records `READ_ONLY` mode.
 - The actual Windows/MT5 sender has not yet been exercised on the owner's terminal. Runtime key provisioning, credential-manager integration, TLS ingress, rate limiting, authenticated database write/read smoke testing and account-level allowlisting remain acceptance work.
 - Never delete or roll back the local sequence database. If it is lost, re-enroll the agent with a new ID/key rather than resetting the server sequence.
+
+
+## Account-bound keyring example
+
+Store this structure only in the Cloud Core secret manager (replace the illustrative values with a real generated secret and the exact account identity). The key must not be shared between Windows Agents:
+
+```json
+{
+  "windows-agent-primary": {
+    "secret_b64": "<BASE64_RANDOM_SECRET_AT_LEAST_32_BYTES>",
+    "account_login": 12345678,
+    "broker_server": "Broker-Demo",
+    "account_currency": "USD"
+  }
+}
+```
+
+A credential without the account fields is rejected at startup. A request signed by a valid key but carrying another account login, server or deposit currency is rejected with HTTP 401 before any database write.

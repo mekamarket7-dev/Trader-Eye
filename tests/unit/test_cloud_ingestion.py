@@ -10,6 +10,7 @@ from trader_eye_persistence.postgres_repository import BrokerSyncResult
 from trader_eye_cloud_core.ingestion import (
     AgentAuthHeaders,
     AgentAuthenticationError,
+    AgentCredential,
     AgentKeyring,
     BrokerSnapshotPayload,
     CloudIngestionService,
@@ -53,7 +54,7 @@ def headers(body=b'{"snapshot":1}', *, sequence=1, timestamp=1000, agent="agent-
 
 def test_valid_hmac_request_is_forwarded_with_monotonic_sequence():
     repository = FakeRepository()
-    service = CloudIngestionService(repository, AgentKeyring({"agent-1": SECRET}))
+    service = CloudIngestionService(repository, AgentKeyring({"agent-1": AgentCredential(SECRET, 123456, "Demo-Server", "USD")}))
     body = b'{"snapshot":1}'
     result = service.ingest(
         headers=headers(body, sequence=7), raw_body=body, snapshot=payload(), now_epoch=1000,
@@ -95,8 +96,12 @@ def test_stale_timestamp_unknown_agent_and_invalid_sequence_are_rejected():
 
 def test_agent_keyring_loads_base64_secrets_from_runtime_environment():
     encoded = base64.b64encode(SECRET).decode("ascii")
-    keyring = AgentKeyring.from_environment({"TRADER_EYE_AGENT_KEYS_JSON": json.dumps({"agent-1": encoded})})
-    assert keyring.get("agent-1") == SECRET
+    config = {"agent-1": {
+        "secret_b64": encoded, "account_login": 123456,
+        "broker_server": "Demo-Server", "account_currency": "USD",
+    }}
+    keyring = AgentKeyring.from_environment({"TRADER_EYE_AGENT_KEYS_JSON": json.dumps(config)})
+    assert keyring.get("agent-1") == AgentCredential(SECRET, 123456, "Demo-Server", "USD")
     with pytest.raises(RuntimeError, match="not configured"):
         AgentKeyring.from_environment({})
 
@@ -144,3 +149,25 @@ def test_snapshot_decoder_preserves_mt5_position_identifier():
     decoded = decode_snapshot_payload(body)
     assert decoded.positions[0].ticket == 9001
     assert decoded.positions[0].position_identifier == 7001
+
+
+
+def test_agent_credential_is_bound_to_exact_broker_account_before_persistence():
+    repository = FakeRepository()
+    service = CloudIngestionService(
+        repository,
+        AgentKeyring({"agent-1": AgentCredential(SECRET, 123456, "Demo-Server", "USD")}),
+    )
+    wrong_account = payload()
+    object.__setattr__(wrong_account.account, "login", 999999)
+    body = b'{"snapshot":1}'
+    with pytest.raises(AgentAuthenticationError, match="not authorized for this broker account"):
+        service.ingest(
+            headers=headers(body), raw_body=body, snapshot=wrong_account, now_epoch=1000,
+        )
+    assert repository.calls == []
+
+
+def test_agent_keyring_rejects_unbound_legacy_secret_entries():
+    with pytest.raises(ValueError, match="account-bound"):
+        AgentKeyring({"agent-1": SECRET})
