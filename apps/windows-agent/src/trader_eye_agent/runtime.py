@@ -16,6 +16,10 @@ from trader_eye_risk.ledger import (
     calculate_account_risk_state,
     safe_hold_account_risk_state,
 )
+from trader_eye_persistence.history_store import (
+    BrokerHistoryConflict,
+    SQLiteBrokerHistoryStore,
+)
 from trader_eye_persistence.risk_day_state import (
     RiskDayStateUnavailable,
     SQLiteRiskDayStateStore,
@@ -71,6 +75,7 @@ class ReadOnlyAgentRuntime:
         execution_state_store: ExecutionStateStore | None = None,
         *,
         risk_day_state_store: SQLiteRiskDayStateStore | None = None,
+        history_store: SQLiteBrokerHistoryStore | None = None,
         policy_cache: LocalPolicyCache | None = None,
         history_start_utc: datetime | None = None,
         history_coverage_confirmed: bool = False,
@@ -87,6 +92,7 @@ class ReadOnlyAgentRuntime:
         self._symbols = normalized
         self._execution_state_store = execution_state_store
         self._risk_day_state_store = risk_day_state_store
+        self._history_store = history_store
         self._policy_cache = policy_cache
         if history_start_utc is not None and (
             history_start_utc.tzinfo is None
@@ -136,6 +142,7 @@ class ReadOnlyAgentRuntime:
             if history_start >= history_now:
                 raise ValueError("configured broker history start must precede the current time")
             history_errors: dict[str, str] = {}
+            history_store_sync: dict[str, Any] | None = None
             refresh_history = (
                 self._history_cache is None
                 or self._history_cache_at is None
@@ -153,6 +160,17 @@ class ReadOnlyAgentRuntime:
                 except Exception as exc:
                     deals = ()
                     history_errors["deals"] = type(exc).__name__
+                if not history_errors and self._history_store is not None:
+                    try:
+                        sync_result = self._history_store.sync(
+                            account_key=f"{account.server}|{account.login}",
+                            orders=historical_orders,
+                            deals=deals,
+                            observed_at_utc=datetime.now(timezone.utc),
+                        )
+                        history_store_sync = asdict(sync_result)
+                    except BrokerHistoryConflict:
+                        history_errors["store"] = "BrokerHistoryConflict"
                 if not history_errors:
                     self._history_cache = (historical_orders, deals)
                     self._history_cache_at = history_now
@@ -378,6 +396,7 @@ class ReadOnlyAgentRuntime:
                     else "REQUESTED_UTC_DAY_ONLY_UNVERIFIED"
                 ),
                 "history_errors": history_errors,
+                "history_store_sync": history_store_sync,
                 "risk_day_state": risk_day_state,
                 "risk_day_state_error": risk_day_state_error,
                 "account_risk_state": (

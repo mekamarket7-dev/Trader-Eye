@@ -6,6 +6,7 @@ from decimal import Decimal
 
 from trader_eye_agent.local_state.policy_cache import LocalPolicyCache
 from trader_eye_agent.runtime import ReadOnlyAgentRuntime
+from trader_eye_domain.history import DealSnapshot, HistoricalOrderSnapshot
 from trader_eye_domain.models import (
     AccountSnapshot,
     OrderSnapshot,
@@ -14,6 +15,7 @@ from trader_eye_domain.models import (
     SymbolSpec,
     SystemState,
 )
+from trader_eye_persistence.history_store import SQLiteBrokerHistoryStore
 from trader_eye_persistence.risk_day_state import SQLiteRiskDayStateStore
 from trader_eye_persistence.sqlite_journal import JournalIntegrityError, SQLiteEventJournal
 from trader_eye_reconciliation.execution_state import ExecutionStateStore
@@ -28,6 +30,8 @@ class FakeBroker:
         self.quote_symbols = []
         self.fail_deal_history = False
         self.current_orders = ()
+        self.historical_orders = ()
+        self.historical_deals = ()
         self.history_windows = []
         self.account_time = None
         self.current_positions = (
@@ -72,13 +76,13 @@ class FakeBroker:
 
     def history_orders(self, start_utc, end_utc):
         self.history_windows.append((start_utc, end_utc, "orders"))
-        return ()
+        return self.historical_orders
 
     def history_deals(self, start_utc, end_utc):
         self.history_windows.append((start_utc, end_utc, "deals"))
         if self.fail_deal_history:
             raise RuntimeError("history unavailable")
-        return ()
+        return self.historical_deals
 
     def close(self) -> None:
         self.closed = True
@@ -374,3 +378,84 @@ def test_stale_cached_full_history_forces_safe_hold_until_refresh(tmp_path):
         assert stale["history_coverage"] == "OPERATOR_ATTESTED_HISTORY_STALE"
         assert stale["history_errors"]["freshness"] == "broker_history_stale"
         assert stale["broker_reconciliation"]["status"] == "SAFE_HOLD"
+
+
+
+def test_runtime_persists_broker_history_and_order_tag_metadata_durably(tmp_path):
+    broker = FakeBroker()
+    now = datetime.now(timezone.utc)
+    broker.historical_orders = (
+        HistoricalOrderSnapshot(
+            ticket=501, position_id=700, symbol="EURUSD", order_type="0", state="4",
+            volume_initial=Decimal("0.1"), volume_current=Decimal("0"),
+            price_open=Decimal("1.1"), price_current=Decimal("1.1"),
+            stop_loss=Decimal("1.09"), take_profit=Decimal("1.12"),
+            setup_at_utc=now - timedelta(minutes=2), done_at_utc=now - timedelta(minutes=1),
+            setup_time_msc=int((now - timedelta(minutes=2)).timestamp() * 1000),
+            done_time_msc=int((now - timedelta(minutes=1)).timestamp() * 1000),
+            magic=12345, comment="TE1-aabbccddeeff001122334455",
+        ),
+    )
+    broker.historical_deals = (
+        DealSnapshot(
+            ticket=601, order_ticket=501, position_id=700, symbol="EURUSD",
+            deal_type="0", entry_type="0", volume=Decimal("0.1"), price=Decimal("1.1"),
+            commission=Decimal("-0.1"), swap=Decimal("0"), profit=Decimal("0"),
+            fee=Decimal("0"), time_utc=now - timedelta(minutes=1),
+            time_msc=int((now - timedelta(minutes=1)).timestamp() * 1000),
+            magic=12345, reason=0,
+        ),
+    )
+    history_start = now - timedelta(days=2)
+    with (
+        SQLiteEventJournal(tmp_path / "journal.sqlite3") as journal,
+        SQLiteBrokerHistoryStore(tmp_path / "broker-history.sqlite3") as history_store,
+    ):
+        runtime = ReadOnlyAgentRuntime(
+            broker, journal, ("EURUSD",),
+            history_store=history_store,
+            history_start_utc=history_start,
+            history_coverage_confirmed=True,
+        )
+        snapshot = runtime.capture_once()
+        assert snapshot["history_complete"] is True
+        assert snapshot["history_store_sync"]["orders_inserted"] == 1
+        assert snapshot["history_store_sync"]["deals_inserted"] == 1
+        stored_order = history_store.orders("Demo|123")[0]
+        assert stored_order["magic"] == 12345
+        assert stored_order["comment"] == "TE1-aabbccddeeff001122334455"
+        assert history_store.deals("Demo|123")[0]["ticket"] == 601
+
+
+def test_runtime_fails_closed_on_immutable_history_store_conflict(tmp_path):
+    broker = FakeBroker()
+    now = datetime.now(timezone.utc)
+    original_deal = DealSnapshot(
+        ticket=602, order_ticket=501, position_id=700, symbol="EURUSD",
+        deal_type="0", entry_type="0", volume=Decimal("0.1"), price=Decimal("1.1"),
+        commission=Decimal("-0.1"), swap=Decimal("0"), profit=Decimal("0"),
+        fee=Decimal("0"), time_utc=now - timedelta(minutes=1),
+        time_msc=int((now - timedelta(minutes=1)).timestamp() * 1000),
+        magic=12345, reason=0,
+    )
+    broker.historical_deals = (original_deal,)
+    history_start = now - timedelta(days=2)
+    with (
+        SQLiteEventJournal(tmp_path / "journal.sqlite3") as journal,
+        SQLiteBrokerHistoryStore(tmp_path / "broker-history.sqlite3") as history_store,
+    ):
+        runtime = ReadOnlyAgentRuntime(
+            broker, journal, ("EURUSD",),
+            history_store=history_store,
+            history_start_utc=history_start,
+            history_coverage_confirmed=True,
+            history_refresh_interval_seconds=1,
+        )
+        first = runtime.capture_once()
+        assert first["history_complete"] is True
+        broker.historical_deals = (replace(original_deal, profit=Decimal("99")),)
+        runtime._history_cache_at = datetime.now(timezone.utc) - timedelta(seconds=2)
+        second = runtime.capture_once()
+        assert second["history_complete"] is False
+        assert second["history_errors"]["store"] == "BrokerHistoryConflict"
+        assert second["account_risk_state_status"] == "SAFE_HOLD"

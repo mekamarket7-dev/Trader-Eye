@@ -21,6 +21,7 @@ from trader_eye_agent.local_state.policy_cache import LocalPolicyCache
 from trader_eye_agent.mt5.adapter import MetaTrader5ReadOnlyAdapter
 from trader_eye_agent.runtime import ReadOnlyAgentRuntime
 from trader_eye_agent.supervisor import run_supervised
+from trader_eye_persistence.history_store import SQLiteBrokerHistoryStore
 from trader_eye_persistence.risk_day_state import SQLiteRiskDayStateStore
 from trader_eye_persistence.sqlite_journal import SQLiteEventJournal
 from trader_eye_reconciliation.execution_state import ExecutionStateStore
@@ -48,6 +49,9 @@ def main() -> int:
     )
     risk_state_path = Path(
         os.getenv("TRADER_EYE_RISK_DAY_STATE_DB", "runtime/risk-day-state.sqlite3")
+    )
+    history_store_path = Path(
+        os.getenv("TRADER_EYE_HISTORY_DB", "runtime/broker-history.sqlite3")
     )
     raw_history_start = os.getenv("TRADER_EYE_HISTORY_START_UTC", "").strip()
     history_start = (
@@ -104,10 +108,12 @@ def main() -> int:
         with (
             ExecutionStateStore(execution_state_path) as execution_state_store,
             SQLiteRiskDayStateStore(risk_state_path) as risk_day_state_store,
+            SQLiteBrokerHistoryStore(history_store_path) as history_store,
         ):
             runtime = ReadOnlyAgentRuntime(
                 MetaTrader5ReadOnlyAdapter(), journal, symbols, execution_state_store,
                 risk_day_state_store=risk_day_state_store,
+                history_store=history_store,
                 policy_cache=policy_cache,
                 history_start_utc=history_start,
                 history_coverage_confirmed=history_confirmed,

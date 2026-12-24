@@ -69,3 +69,15 @@ history query's actual end timestamp. Position freshness is timestamped
 immediately after the current positions/orders read, not at the end of the
 whole snapshot cycle; a slow history query therefore cannot make an old
 positions snapshot appear fresh.
+
+
+## Durable broker history journal
+
+The Windows Agent now opens `SQLiteBrokerHistoryStore` at
+`TRADER_EYE_HISTORY_DB` (default `runtime/broker-history.sqlite3`). Every
+successful full-history refresh is persisted account-scoped: immutable deal
+tickets are idempotent and a changed deal payload is a hard integrity conflict;
+historical order state changes are retained as separate observations. The
+runtime treats a deal conflict as history failure and SAFE_HOLD. The local
+journal therefore preserves the evidence across process restarts rather than
+keeping the only copy in the in-memory cache.
