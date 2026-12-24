@@ -82,7 +82,8 @@ def test_expired_policy_can_be_renewed_without_allowing_rollback(tmp_path):
         max_daily_loss_fraction=Decimal("0.03"),
         max_drawdown_fraction=Decimal("0.10"),
         max_spread_points=Decimal("30"),
-        max_margin_utilization_fraction=Decimal("0.50"), max_open_positions=3,
+        max_margin_utilization_fraction=Decimal("0.50"),
+        max_total_open_risk_fraction=Decimal("0.02"), max_open_positions=3,
     )
     cache.install(sign_policy(renewed, PRIVATE_KEY), renewal_time)
     assert cache.load(renewal_time) == renewed
