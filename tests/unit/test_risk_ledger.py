@@ -1,0 +1,174 @@
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+
+from trader_eye_domain.models import AccountSnapshot, PositionSnapshot, SymbolSpec
+from trader_eye_risk.ledger import (
+    DealCategory, RiskLedgerDeal, RiskLedgerStatus, calculate_account_risk_state,
+)
+from trader_eye_risk.policy import RiskPolicy
+
+
+NOW = datetime(2026, 12, 24, 10, 0, tzinfo=timezone.utc)
+DAY_START = datetime(2026, 12, 24, 0, 0, tzinfo=timezone.utc)
+
+
+def policy(**overrides):
+    values = {
+        "policy_id": "ledger-policy", "version": 1, "account_login": 123456,
+        "broker_server": "Demo-Server", "issued_at_utc": NOW - timedelta(minutes=5),
+        "expires_at_utc": NOW + timedelta(hours=1), "allowed_symbols": ("EURUSD",),
+        "risk_per_trade_fraction": Decimal("0.01"),
+        "max_daily_loss_fraction": Decimal("0.03"),
+        "max_drawdown_fraction": Decimal("0.10"),
+        "max_spread_points": Decimal("30"),
+        "max_margin_utilization_fraction": Decimal("0.50"),
+        "max_open_positions": 5, "kill_switch": False,
+    }
+    values.update(overrides)
+    return RiskPolicy(**values)
+
+
+def account(equity="10000"):
+    return AccountSnapshot(
+        login=123456, server="Demo-Server", currency="USD",
+        balance=Decimal(equity), equity=Decimal(equity), margin=Decimal("0"),
+        margin_free=Decimal(equity), leverage=100, captured_at_utc=NOW,
+    )
+
+
+def eurusd_spec():
+    return SymbolSpec(
+        symbol="EURUSD", digits=5, point=Decimal("0.00001"),
+        tick_size=Decimal("0.00001"), tick_value=Decimal("1"),
+        contract_size=Decimal("100000"), volume_min=Decimal("0.01"),
+        volume_max=Decimal("100"), volume_step=Decimal("0.01"),
+        trade_mode=4, captured_at_utc=NOW,
+    )
+
+
+def calculate(**overrides):
+    args = {
+        "policy": policy(), "account": account(), "positions": (),
+        "symbol_specs": {"EURUSD": eurusd_spec()}, "deals": (),
+        "day_start_utc": DAY_START, "day_open_equity": Decimal("10000"),
+        "cashflow_adjusted_high_watermark_equity": Decimal("10000"),
+        "history_complete": True, "positions_complete": True, "now_utc": NOW,
+    }
+    args.update(overrides)
+    return calculate_account_risk_state(**args)
+
+
+def test_dynamic_budget_uses_current_equity_and_daily_capacity():
+    state = calculate(account=account("12000"), day_open_equity=Decimal("10000"))
+    assert state.status is RiskLedgerStatus.READY
+    assert state.new_trade_risk_budget == Decimal("120.00")
+    assert state.daily_loss_fraction == Decimal("0")
+
+
+def test_cash_deposit_does_not_mask_or_create_trading_pnl():
+    deposit = RiskLedgerDeal(
+        "deposit-1", NOW - timedelta(hours=1), Decimal("500"), "USD",
+        DealCategory.CASH_FLOW,
+    )
+    state = calculate(account=account("10500"), deals=(deposit,))
+    assert state.status is RiskLedgerStatus.READY
+    assert state.daily_net_pnl == Decimal("0")
+    assert state.daily_loss_fraction == Decimal("0")
+
+
+def test_cash_withdrawal_is_not_mistaken_for_trading_loss():
+    withdrawal = RiskLedgerDeal(
+        "withdrawal-1", NOW - timedelta(hours=1), Decimal("-500"), "USD",
+        DealCategory.CASH_FLOW,
+    )
+    state = calculate(account=account("9500"), deals=(withdrawal,))
+    assert state.status is RiskLedgerStatus.READY
+    assert state.daily_net_pnl == Decimal("0")
+
+
+def test_daily_loss_limit_fails_closed_after_cashflow_adjustment():
+    deposit = RiskLedgerDeal(
+        "deposit-2", NOW - timedelta(hours=1), Decimal("500"), "USD",
+        DealCategory.CASH_FLOW,
+    )
+    state = calculate(account=account("9700"), deals=(deposit,))
+    assert state.status is RiskLedgerStatus.SAFE_HOLD
+    assert "DAILY_LOSS_LIMIT" in state.reason_codes
+    assert state.new_trade_risk_budget == Decimal("0")
+
+
+def test_open_position_stop_risk_is_reserved_from_daily_capacity():
+    position = PositionSnapshot(
+        ticket=11, symbol="EURUSD", side="BUY", volume=Decimal("0.20"),
+        price_open=Decimal("1.10000"), stop_loss=Decimal("1.09500"),
+        take_profit=Decimal("1.11000"), profit=Decimal("0"),
+        time_utc=NOW - timedelta(minutes=10),
+    )
+    state = calculate(positions=(position,))
+    assert state.status is RiskLedgerStatus.READY
+    assert state.open_position_risk == Decimal("100.00")
+    assert state.remaining_daily_risk_capacity == Decimal("200.00")
+    assert state.new_trade_risk_budget == Decimal("100.00")
+
+
+def test_unprotected_position_fails_closed():
+    position = PositionSnapshot(
+        ticket=12, symbol="EURUSD", side="BUY", volume=Decimal("0.10"),
+        price_open=Decimal("1.10000"), stop_loss=Decimal("0"),
+        take_profit=Decimal("1.11000"), profit=Decimal("0"), time_utc=NOW,
+    )
+    state = calculate(positions=(position,))
+    assert state.status is RiskLedgerStatus.SAFE_HOLD
+    assert "UNPROTECTED_OPEN_POSITION" in state.reason_codes
+
+
+def test_incomplete_broker_evidence_fails_closed():
+    state = calculate(history_complete=False)
+    assert state.status is RiskLedgerStatus.SAFE_HOLD
+    assert "BROKER_HISTORY_INCOMPLETE" in state.reason_codes
+
+
+def test_incomplete_position_evidence_fails_closed():
+    state = calculate(positions_complete=False)
+    assert state.status is RiskLedgerStatus.SAFE_HOLD
+    assert "BROKER_POSITIONS_INCOMPLETE" in state.reason_codes
+
+
+def test_drawdown_is_measured_from_cashflow_adjusted_high_watermark():
+    state = calculate(
+        account=account("8800"),
+        cashflow_adjusted_high_watermark_equity=Decimal("10000"),
+    )
+    assert state.drawdown_fraction == Decimal("0.12")
+    assert state.status is RiskLedgerStatus.SAFE_HOLD
+    assert "DRAWDOWN_LIMIT" in state.reason_codes
+
+
+def test_duplicate_deal_idempotency_key_fails_closed():
+    deal = RiskLedgerDeal(
+        "same-ticket", NOW - timedelta(minutes=1), Decimal("10"), "USD",
+        DealCategory.TRADING,
+    )
+    state = calculate(deals=(deal, deal))
+    assert state.status is RiskLedgerStatus.SAFE_HOLD
+    assert "DUPLICATE_LEDGER_DEAL" in state.reason_codes
+
+
+def test_unknown_nonzero_deal_component_fails_closed():
+    deal = RiskLedgerDeal(
+        "unknown-ticket", NOW - timedelta(minutes=1), Decimal("5"), "USD",
+        DealCategory.OTHER,
+    )
+    state = calculate(deals=(deal,))
+    assert state.status is RiskLedgerStatus.SAFE_HOLD
+    assert "UNCLASSIFIED_BROKER_DEAL" in state.reason_codes
+
+
+def test_wrong_deal_currency_fails_closed():
+    deal = RiskLedgerDeal(
+        "eur-ticket", NOW - timedelta(minutes=1), Decimal("5"), "EUR",
+        DealCategory.TRADING,
+    )
+    state = calculate(deals=(deal,))
+    assert state.status is RiskLedgerStatus.SAFE_HOLD
+    assert "DEAL_CURRENCY_MISMATCH" in state.reason_codes
