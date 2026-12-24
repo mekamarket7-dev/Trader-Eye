@@ -12,7 +12,7 @@ Provision:
 - `TRADER_EYE_DATABASE_URL` using the restricted `trader_eye_runtime` database login;
 - `TRADER_EYE_AGENT_KEYS_JSON` as a JSON object mapping each provisioned agent ID to a base64-encoded random HMAC key of at least 32 bytes.
 
-Neither secret belongs in the Windows Agent package, `.env.example`, GitHub source, or a chat. Each Windows Agent receives only its own HMAC key through its protected local secret store. Do not reuse a key across agents.
+Neither secret belongs in the Windows Agent package, `.env.example`, GitHub source, or a chat. Each Windows Agent receives only its own HMAC key through protected local secret storage. Do not reuse a key across agents.
 
 Start the ASGI application through the Uvicorn factory:
 
@@ -34,7 +34,9 @@ The endpoint is `POST /internal/v1/mt5/snapshot` and accepts JSON only. The clie
 
 The signature authenticates the agent ID, timestamp, nonce, sequence and SHA-256 hash of the exact request body. Clock skew is limited to 30 seconds and the body limit is 2 MB. The persistent `agent_heartbeats.last_request_sequence` update is atomic in the same database transaction as snapshot persistence. Replayed or out-of-order sequences are rejected and the whole batch is rolled back.
 
-The endpoint rejects incomplete position snapshots. The caller must only mark broker history complete after it has verified the requested history range. The repository persists account, symbol specifications, quotes, positions, active/historical orders, deals, risk-ledger entries and heartbeat state in one transaction.
+The Windows Agent now includes an HTTPS-only sender, a local SQLite WAL sequence counter, exact-body HMAC signing and no automatic retry/redirect behavior. It sends account state, symbol specifications, current quotes, positions, orders and the requested UTC-day history window. If Cloud Core is not configured, it remains local-only. If a cloud send fails, the local hash-chained journal is preserved and the run reports that cloud acceptance was not confirmed.
+
+The endpoint rejects incomplete position snapshots. The caller marks the position snapshot complete only after MT5 successfully returns it. Broker history is deliberately marked incomplete until the selected terminal/account history window has been independently qualified. This keeps the risk engine in `SAFE_HOLD`; a successful API response alone is not evidence that the broker returned the entire history.
 
 ## Security boundary and limitations
 
@@ -42,4 +44,5 @@ The endpoint rejects incomplete position snapshots. The caller must only mark br
 - HMAC authenticates the agent process; it does not by itself prove a human operator's identity. Sensitive operator commands need a separate authorization and confirmation workflow.
 - The initial keyring is agent-scoped, not yet tenant/account scoped. Before multi-user rollout, bind each agent key to an explicit allowed broker account identity and rotate/revoke keys through an audited provisioning process.
 - The API is an ingestion endpoint only. It has no broker order-send/modify/close route and always records `READ_ONLY` mode.
-- The local Windows Agent sender, persistent local request-sequence counter, TLS deployment, rate limiting, key rotation, and real authenticated write/read smoke test remain acceptance work.
+- The actual Windows/MT5 sender has not yet been exercised on the owner's terminal. Runtime key provisioning, credential-manager integration, TLS ingress, rate limiting, authenticated database write/read smoke testing and account-level allowlisting remain acceptance work.
+- Never delete or roll back the local sequence database. If it is lost, re-enroll the agent with a new ID/key rather than resetting the server sequence.

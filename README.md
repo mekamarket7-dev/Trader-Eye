@@ -27,6 +27,11 @@ python -m pip install -e ".[mt5]"
 $env:TRADER_EYE_MODE = "READ_ONLY"
 $env:TRADER_EYE_SYMBOLS = "EURUSD,GBPUSD"
 $env:TRADER_EYE_JOURNAL = ".\runtime\agent-journal.sqlite3"
+# Optional Cloud Core sync; provision the key via Windows protected secret storage.
+$env:TRADER_EYE_CLOUD_URL = "https://your-cloud-host"
+$env:TRADER_EYE_AGENT_ID = "owner-windows-01"
+$env:TRADER_EYE_AGENT_HMAC_KEY_B64 = "<provisioned-base64-key>"
+$env:TRADER_EYE_SEQUENCE_DB = ".\runtime\agent-sequence.sqlite3"
 python -m trader_eye_agent.main
 ```
 
@@ -38,7 +43,7 @@ The `trader_eye` schema remains private and is not exposed through PostgREST. Th
 
 Install the optional driver with `python -m pip install -e ".[postgres]"` and set `TRADER_EYE_DATABASE_URL` only in the Cloud Core secret manager. Do not put credentials in the Windows client, repository, `.env.example`, or chat. The adapter persists broker observations only; it has no order-submission methods. A real authenticated database smoke test remains pending until the restricted runtime login is provisioned.
 
-Install the Cloud Core ingress dependencies with `python -m pip install -e ".[postgres,cloud]"`. Configure `TRADER_EYE_AGENT_KEYS_JSON` in the Cloud Core secret manager and start the internal API behind TLS ingress with `uvicorn --factory trader_eye_cloud_core.http_api:create_app_from_environment --host 127.0.0.1 --port 8080`. It authenticates each agent with HMAC-SHA256, a 30-second timestamp window and a persistent increasing request sequence. The Windows Agent sender remains to be implemented. See `docs/25_CLOUD_CORE_INGESTION.md`.
+Install the Cloud Core ingress dependencies with `python -m pip install -e ".[postgres,cloud]"`. Configure `TRADER_EYE_AGENT_KEYS_JSON` in the Cloud Core secret manager and start the internal API behind TLS ingress with `uvicorn --factory trader_eye_cloud_core.http_api:create_app_from_environment --host 127.0.0.1 --port 8080`. It authenticates each agent with HMAC-SHA256, a 30-second timestamp window and a persistent increasing request sequence. The Windows Agent now has an HTTPS-only sender with HMAC signing and a durable SQLite request-sequence counter. Actual Windows/MT5-to-cloud operation still requires provisioning the same per-agent key on both sides and completing the authenticated database smoke test. See `docs/25_CLOUD_CORE_INGESTION.md`.
 
 ## Development checks
 

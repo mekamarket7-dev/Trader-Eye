@@ -1,7 +1,7 @@
 """Read-only snapshot runtime with local observation and reconciliation."""
 
 from dataclasses import asdict
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any, cast
 
@@ -66,10 +66,31 @@ class ReadOnlyAgentRuntime:
                 raise RuntimeError("broker did not report a healthy connection")
             self.state = SystemState.SNAPSHOTTING
             account = self._broker.account_snapshot()
-            specs = {symbol: self._broker.symbol_spec(symbol) for symbol in self._symbols}
-            quotes = {symbol: self._broker.quote(symbol) for symbol in self._symbols}
             positions = self._broker.positions()
+            # Every open position must have a current quote/spec even when it is
+            # not part of the configured watchlist.
+            symbols_to_capture = tuple(dict.fromkeys(
+                (*self._symbols, *(position.symbol for position in positions))
+            ))
+            specs = {symbol: self._broker.symbol_spec(symbol) for symbol in symbols_to_capture}
+            quotes = {symbol: self._broker.quote(symbol) for symbol in symbols_to_capture}
             orders = self._broker.orders()
+
+            history_end = datetime.now(timezone.utc)
+            history_start = history_end.replace(hour=0, minute=0, second=0, microsecond=0)
+            if history_start >= history_end:
+                history_start = history_end - timedelta(seconds=1)
+            history_errors: dict[str, str] = {}
+            try:
+                historical_orders = self._broker.history_orders(history_start, history_end)
+            except Exception as exc:
+                historical_orders = ()
+                history_errors["orders"] = type(exc).__name__
+            try:
+                deals = self._broker.history_deals(history_start, history_end)
+            except Exception as exc:
+                deals = ()
+                history_errors["deals"] = type(exc).__name__
 
             previous_event = self._journal.latest_event("BROKER_READ_ONLY_SNAPSHOT")
             previous_positions = None
@@ -87,6 +108,15 @@ class ReadOnlyAgentRuntime:
                 "quotes": {key: asdict(value) for key, value in quotes.items()},
                 "positions": [asdict(item) for item in positions],
                 "orders": [asdict(item) for item in orders],
+                "historical_orders": [asdict(item) for item in historical_orders],
+                "deals": [asdict(item) for item in deals],
+                "history_window_start_utc": history_start,
+                "history_window_end_utc": history_end,
+                "history_complete": False,
+                "history_coverage": "REQUESTED_UTC_DAY_ONLY_UNVERIFIED",
+                "history_errors": history_errors,
+                "positions_complete": True,
+                "account_kind": "UNKNOWN",
                 "position_observations": [asdict(item) for item in observations],
                 "reconciliation": asdict(reconciliation),
                 "captured_at_utc": datetime.now(timezone.utc),
@@ -101,6 +131,16 @@ class ReadOnlyAgentRuntime:
             self._journal.append(
                 "POSITION_OBSERVATIONS",
                 {"observations": _json_value([asdict(item) for item in observations])},
+            )
+            self._journal.append(
+                "BROKER_HISTORY_SYNC_STATUS",
+                {
+                    "coverage": "REQUESTED_UTC_DAY_ONLY_UNVERIFIED",
+                    "history_complete": False,
+                    "errors": history_errors,
+                    "window_start_utc": history_start.isoformat(),
+                    "window_end_utc": history_end.isoformat(),
+                },
             )
             self._journal.append(
                 "AGENT_STATE_CHANGED",
