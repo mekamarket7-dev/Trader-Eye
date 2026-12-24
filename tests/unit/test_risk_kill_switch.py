@@ -6,6 +6,7 @@ from pathlib import Path
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+from trader_eye_risk.policy import verify_policy_envelope
 
 _script_path = Path(__file__).resolve().parents[2] / "scripts" / "set_risk_kill_switch.py"
 _script_spec = importlib.util.spec_from_file_location("trader_eye_kill_switch_script", _script_path)
@@ -13,7 +14,6 @@ assert _script_spec is not None and _script_spec.loader is not None
 _script_module = importlib.util.module_from_spec(_script_spec)
 _script_spec.loader.exec_module(_script_module)
 main = _script_module.main
-from trader_eye_risk.policy import verify_policy_envelope
 
 
 NOW = datetime(2026, 12, 24, 20, 0, tzinfo=timezone.utc)
