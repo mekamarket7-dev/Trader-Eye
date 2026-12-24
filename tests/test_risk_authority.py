@@ -308,3 +308,29 @@ def test_assessor_never_approves_more_than_remaining_drawdown_headroom():
     )
     assert result.decision.verdict is RiskVerdict.SAFE_HOLD
     assert result.decision.reason_codes == ("ACCOUNT_RISK_DRAWDOWN_BUDGET_MISMATCH",)
+
+
+
+def test_assessor_rejects_missing_daily_risk_capacity_metric():
+    result = assess(risk_state=ledger_state(remaining_daily_risk_capacity=None))
+    assert result.decision.verdict is RiskVerdict.SAFE_HOLD
+    assert result.decision.reason_codes == ("ACCOUNT_RISK_METRICS_UNAVAILABLE",)
+
+
+def test_assessor_never_approves_more_than_remaining_daily_capacity():
+    result = assess(
+        risk_state=ledger_state(
+            new_trade_risk_budget=Decimal("100"),
+            remaining_daily_risk_capacity=Decimal("50"),
+        )
+    )
+    assert result.decision.verdict is RiskVerdict.SAFE_HOLD
+    assert result.decision.reason_codes == ("ACCOUNT_RISK_DAILY_BUDGET_MISMATCH",)
+
+
+def test_assessor_never_approves_more_than_policy_per_trade_equity_cap():
+    result = assess(
+        risk_state=ledger_state(new_trade_risk_budget=Decimal("150"))
+    )
+    assert result.decision.verdict is RiskVerdict.SAFE_HOLD
+    assert result.decision.reason_codes == ("ACCOUNT_RISK_PER_TRADE_BUDGET_MISMATCH",)

@@ -164,3 +164,10 @@ Supabase migration `20261224134722_add_remaining_drawdown_capacity_to_account_ri
 has been applied. The dedicated numeric column and READY-state non-null check
 were verified directly in the hosted database. The full account-risk payload
 continues to be retained for audit/evidence hashing.
+
+
+The pre-trade assessor independently verifies that the ledger's new-trade
+budget does not exceed any of its three source ceilings: remaining daily-loss
+capacity, remaining maximum-drawdown capacity, or current equity multiplied by
+the signed per-trade risk fraction. Missing capacity metrics or any mismatch
+returns SAFE_HOLD before volume sizing.
