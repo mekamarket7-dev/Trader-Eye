@@ -9,6 +9,7 @@ from trader_eye_agent.broker import ReadOnlyBroker
 from trader_eye_agent.local_state.policy_cache import LocalPolicyCache, PolicyCacheError
 from trader_eye_domain.models import PositionSnapshot, SystemState
 from trader_eye_risk.policy import RiskPolicy
+from trader_eye_risk.market_data_quality import evaluate_market_data_quality
 from trader_eye_risk.ledger import (
     DealCategory,
     RiskLedgerDeal,
@@ -279,6 +280,12 @@ class ReadOnlyAgentRuntime:
                             risk_day_state_error = str(exc)
 
             captured_at = datetime.now(timezone.utc)
+            market_data_quality_report = evaluate_market_data_quality(
+                required_symbols=symbols_to_capture,
+                quotes=quotes,
+                symbol_specs=specs,
+                now_utc=captured_at,
+            )
             account_risk_state = None
             account_risk_state_error: str | None = None
             if self._policy_cache is None:
@@ -289,7 +296,25 @@ class ReadOnlyAgentRuntime:
                 except PolicyCacheError as exc:
                     account_risk_state_error = f"POLICY_CACHE_UNAVAILABLE: {exc}"
                 else:
-                    if risk_day_state is None:
+                    market_data_quality_report = evaluate_market_data_quality(
+                        required_symbols=symbols_to_capture,
+                        quotes=quotes,
+                        symbol_specs=specs,
+                        now_utc=captured_at,
+                        max_spread_points=policy.max_spread_points,
+                    )
+                    if not market_data_quality_report.is_usable:
+                        account_risk_state = safe_hold_account_risk_state(
+                            policy=policy,
+                            account=account,
+                            reason_codes=market_data_quality_report.reason_codes,
+                            positions_count=len(positions),
+                            now_utc=captured_at,
+                        )
+                        account_risk_state_error = ";".join(
+                            market_data_quality_report.reason_codes
+                        )
+                    elif risk_day_state is None:
                         hold_reason = (
                             "BROKER_HISTORY_STALE"
                             if history_coverage_complete and not history_fresh
@@ -399,6 +424,8 @@ class ReadOnlyAgentRuntime:
                 "history_store_sync": history_store_sync,
                 "risk_day_state": risk_day_state,
                 "risk_day_state_error": risk_day_state_error,
+                "market_data_quality": asdict(market_data_quality_report),
+                "market_data_quality_status": market_data_quality_report.status.value,
                 "account_risk_state": (
                     asdict(account_risk_state) if account_risk_state is not None else None
                 ),
@@ -427,6 +454,10 @@ class ReadOnlyAgentRuntime:
             self._journal.append(
                 "POSITION_OBSERVATIONS",
                 {"observations": _json_value([asdict(item) for item in observations])},
+            )
+            self._journal.append(
+                "MARKET_DATA_QUALITY",
+                cast(dict[str, Any], _json_value(asdict(market_data_quality_report))),
             )
             self._journal.append(
                 "ACCOUNT_RISK_STATE",
