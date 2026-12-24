@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+from dataclasses import asdict
 import binascii
 import json
 import os
@@ -187,6 +188,30 @@ def main() -> int:
                         f"Cloud snapshot accepted: HTTP {receipt.status_code}, "
                         f"sequence {receipt.sequence}."
                     )
+                    account_key = f"{snapshot['account']['server']}|{snapshot['account']['login']}"
+                    cloud_bars: list[dict[str, Any]] = []
+                    bar_end = datetime.now(timezone.utc)
+                    for symbol in symbols:
+                        for timeframe in bar_timeframes:
+                            stored_bars = bar_store.load(
+                                account_key, symbol, timeframe, bar_history_start, bar_end
+                            )
+                            for bar in stored_bars:
+                                record = asdict(bar)
+                                record["timeframe"] = bar.timeframe.value
+                                record["open_time_utc"] = bar.open_time_utc.isoformat()
+                                record["captured_at_utc"] = bar.captured_at_utc.isoformat()
+                                for price_field in ("open", "high", "low", "close"):
+                                    record[price_field] = str(record[price_field])
+                                cloud_bars.append(record)
+                    if cloud_bars:
+                        bar_receipt = sender.sync_market_bars(
+                            account=snapshot["account"], bars=cloud_bars
+                        )
+                        print(
+                            f"Cloud OHLC sync: {bar_receipt['sent']} new bars sent "
+                            f"across {bar_receipt['series']} series."
+                        )
 
             def handle_error(exc: Exception) -> None:
                 if isinstance(exc, CloudSyncError):
