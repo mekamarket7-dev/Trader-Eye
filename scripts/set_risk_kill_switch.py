@@ -13,8 +13,8 @@ import os
 import sys
 import tempfile
 from datetime import datetime, timezone
-from pathlib import Path
 from dataclasses import replace
+from pathlib import Path
 
 from trader_eye_risk.policy import RiskPolicy, sign_policy
 
@@ -86,13 +86,15 @@ def main(argv: list[str] | None = None) -> int:
             enabled=args.enable,
         )
         envelope = sign_policy(policy, private_key)
+        if args.policy_json.resolve() == args.output.resolve():
+            raise ValueError("source policy and signed output must be different files")
         if args.output.exists() and not args.force:
             raise FileExistsError("output exists; pass --force to replace it")
         args.output.parent.mkdir(parents=True, exist_ok=True)
         fd, temporary = tempfile.mkstemp(prefix=f".{args.output.name}.", dir=args.output.parent)
         with os.fdopen(fd, "w", encoding="utf-8") as stream:
             json.dump(envelope, stream, sort_keys=True, indent=2)
-            stream.write("\\n")
+            stream.write("\n")
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temporary, args.output)

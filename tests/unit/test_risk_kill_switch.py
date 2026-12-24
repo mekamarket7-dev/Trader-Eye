@@ -3,6 +3,7 @@ import json
 from datetime import datetime, timedelta, timezone
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 from scripts.set_risk_kill_switch import main
 from trader_eye_risk.policy import verify_policy_envelope
@@ -10,7 +11,9 @@ from trader_eye_risk.policy import verify_policy_envelope
 
 NOW = datetime(2026, 12, 24, 20, 0, tzinfo=timezone.utc)
 PRIVATE = bytes(range(32))
-PUBLIC = Ed25519PrivateKey.from_private_bytes(PRIVATE).public_key().public_bytes_raw()
+PUBLIC = Ed25519PrivateKey.from_private_bytes(PRIVATE).public_key().public_bytes(
+    Encoding.Raw, PublicFormat.Raw
+)
 
 
 def payload():
