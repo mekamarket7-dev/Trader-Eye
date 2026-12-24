@@ -8,6 +8,7 @@ from typing import Any, cast
 from trader_eye_agent.broker import ReadOnlyBroker
 from trader_eye_agent.local_state.policy_cache import LocalPolicyCache, PolicyCacheError
 from trader_eye_domain.models import PositionSnapshot, SystemState
+from trader_eye_risk.policy import RiskPolicy
 from trader_eye_risk.ledger import (
     DealCategory,
     RiskLedgerDeal,
@@ -234,7 +235,7 @@ class ReadOnlyAgentRuntime:
                 account_risk_state_error = "POLICY_CACHE_NOT_CONFIGURED"
             else:
                 try:
-                    policy = self._policy_cache.load(now_utc=captured_at)
+                    policy = cast(RiskPolicy, self._policy_cache.load(now_utc=captured_at))
                 except PolicyCacheError as exc:
                     account_risk_state_error = f"POLICY_CACHE_UNAVAILABLE: {exc}"
                 else:
