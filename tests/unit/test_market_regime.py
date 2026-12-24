@@ -39,7 +39,7 @@ def thresholds() -> RegimeThresholds:
 def test_regime_classifier_is_deterministic_and_reports_evidence():
     report = classify_market_regime(make_bars(), thresholds())
     assert report.symbol == "EURUSD"
-    assert report.bars_used == 15
+    assert report.bars_used == 60
     assert report.adx is not None
     assert report.efficiency_ratio is not None
     assert report.evidence

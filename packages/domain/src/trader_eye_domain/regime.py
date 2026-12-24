@@ -96,9 +96,13 @@ def classify_market_regime(
     smoothed_tr = sum(true_ranges[:period], Decimal("0"))
     smoothed_plus = sum(plus_dm[:period], Decimal("0"))
     smoothed_minus = sum(minus_dm[:period], Decimal("0"))
+    prior_smoothed_tr = smoothed_tr
     dx_values: list[Decimal] = []
     for index in range(period, len(true_ranges)):
+        previous_smoothed_tr = smoothed_tr
         smoothed_tr = smoothed_tr - smoothed_tr / period + true_ranges[index]
+        if index == len(true_ranges) - 1:
+            prior_smoothed_tr = previous_smoothed_tr
         smoothed_plus = smoothed_plus - smoothed_plus / period + plus_dm[index]
         smoothed_minus = smoothed_minus - smoothed_minus / period + minus_dm[index]
         plus_di = smoothed_plus * Decimal("100") / smoothed_tr if smoothed_tr > 0 else Decimal("0")
@@ -123,8 +127,7 @@ def classify_market_regime(
     efficiency = net_move / path_length if path_length > 0 else Decimal("0")
     atr_fraction = atr / window[-1].close
 
-    prior_ranges = true_ranges[-(2 * period):-period]
-    prior_atr = _mean(prior_ranges) if prior_ranges else atr
+    prior_atr = prior_smoothed_tr / Decimal(period)
     expansion = atr / prior_atr if prior_atr > 0 else Decimal("0")
 
     prior_high = max(bar.high for bar in bars[-(thresholds.lookback + 1):-1])
@@ -158,6 +161,6 @@ def classify_market_regime(
         regime = MarketRegime.UNCERTAIN
         evidence.append("REGIME_EVIDENCE_CONFLICT_OR_INSUFFICIENT")
     return MarketRegimeReport(
-        symbol, timeframe.value, regime, len(window), adx, efficiency,
+        symbol, timeframe.value, regime, len(bars), adx, efficiency,
         atr_fraction, expansion, tuple(evidence), datetime.now(timezone.utc),
     )
