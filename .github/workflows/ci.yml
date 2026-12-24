@@ -28,15 +28,15 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev]"
-      - name: Normalize formatting in CI workspace
-        run: ruff format .
+      - name: Format check
+        run: ruff format --check .
       - name: Lint
         run: ruff check .
       - name: Type check
-        run: mypy packages/domain/src packages/contracts/src packages/risk-engine/src packages/persistence/src apps/windows-agent/src
+        run: mypy packages/domain/src packages/contracts/src packages/risk-engine/src packages/persistence/src packages/position-management/src packages/reconciliation/src apps/windows-agent/src
       - name: Unit and integration tests
         run: pytest
       - name: Build distributions
         run: |
-          python -m pip install build
+          python -m pip install --upgrade "setuptools>=84.1.0" build
           python -m build

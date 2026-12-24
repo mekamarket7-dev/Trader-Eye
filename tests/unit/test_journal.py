@@ -13,6 +13,8 @@ def test_journal_appends_and_verifies_hash_chain(tmp_path) -> None:
         assert second.sequence == 2
         assert second.previous_hash == first.event_hash
         assert journal.verify_integrity() == 2
+        assert journal.latest_event("SNAPSHOT") == second
+        assert journal.read_events()[0] == first
 
 
 def test_journal_rejects_naive_timestamps(tmp_path) -> None:

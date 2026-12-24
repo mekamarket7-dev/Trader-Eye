@@ -9,7 +9,6 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
-
 GENESIS_HASH = "0" * 64
 
 
@@ -81,6 +80,19 @@ class SQLiteEventJournal:
         )
         return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
+    @staticmethod
+    def _record(row: sqlite3.Row) -> JournalRecord:
+        timestamp = datetime.fromisoformat(str(row["occurred_at_utc"]))
+        return JournalRecord(
+            sequence=int(row["sequence"]),
+            event_id=UUID(str(row["event_id"])),
+            event_type=str(row["event_type"]),
+            occurred_at_utc=timestamp,
+            payload=json.loads(str(row["payload_json"])),
+            previous_hash=str(row["previous_hash"]),
+            event_hash=str(row["event_hash"]),
+        )
+
     def append(
         self,
         event_type: str,
@@ -129,6 +141,35 @@ class SQLiteEventJournal:
             sequence, UUID(identifier), event_type, timestamp, json.loads(payload_text),
             previous_hash, event_hash,
         )
+
+    def read_events(
+        self, event_type: str | None = None, limit: int = 1000
+    ) -> tuple[JournalRecord, ...]:
+        if limit <= 0 or limit > 100_000:
+            raise ValueError("limit must be between 1 and 100000")
+        if event_type is None:
+            rows = self._connection.execute(
+                "SELECT * FROM journal_events ORDER BY sequence DESC LIMIT ?", (limit,)
+            ).fetchall()
+        else:
+            if not event_type.strip():
+                raise ValueError("event_type must not be empty")
+            rows = self._connection.execute(
+                "SELECT * FROM journal_events WHERE event_type = ? "
+                "ORDER BY sequence DESC LIMIT ?",
+                (event_type, limit),
+            ).fetchall()
+        return tuple(self._record(row) for row in reversed(rows))
+
+    def latest_event(self, event_type: str) -> JournalRecord | None:
+        if not event_type.strip():
+            raise ValueError("event_type must not be empty")
+        row = self._connection.execute(
+            "SELECT * FROM journal_events WHERE event_type = ? "
+            "ORDER BY sequence DESC LIMIT 1",
+            (event_type,),
+        ).fetchone()
+        return None if row is None else self._record(row)
 
     def verify_integrity(self) -> int:
         rows = self._connection.execute(

@@ -15,7 +15,10 @@ from trader_eye_domain.models import (
 
 
 def _decimal(value: Any) -> Decimal:
-    return Decimal(str(value))
+    result = Decimal(str(value))
+    if not result.is_finite():
+        raise ValueError("MT5 returned a non-finite numeric value")
+    return result
 
 
 def _utc_from_epoch(value: int | float) -> datetime:
@@ -26,14 +29,15 @@ class MetaTrader5ReadOnlyAdapter:
     """Attaches to an already-running terminal; never logs in or sends trade requests."""
 
     def __init__(self, mt5_module: Any | None = None) -> None:
-        if mt5_module is None:
+        module: Any = mt5_module
+        if module is None:
             try:
-                import MetaTrader5 as mt5_module  # type: ignore[import-not-found,no-redef]
+                import MetaTrader5 as module  # type: ignore[import-not-found,no-redef]
             except ImportError as exc:
                 raise RuntimeError(
                     "MetaTrader5 package is unavailable; install Trader Eye with [mt5] on Windows"
                 ) from exc
-        self._mt5 = mt5_module
+        self._mt5: Any = module
         self._initialized = False
 
     def connect(self) -> None:
@@ -110,6 +114,8 @@ class MetaTrader5ReadOnlyAdapter:
             raise BrokerConnectionError(f"positions_get failed: {self._mt5.last_error()}")
         result = []
         for row in rows:
+            if row.type not in {self._mt5.POSITION_TYPE_BUY, self._mt5.POSITION_TYPE_SELL}:
+                raise ValueError(f"Unsupported MT5 position type: {row.type}")
             side = "BUY" if row.type == self._mt5.POSITION_TYPE_BUY else "SELL"
             result.append(
                 PositionSnapshot(

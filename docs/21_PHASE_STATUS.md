@@ -4,7 +4,7 @@
 |---|---|---|---|
 | 0 | Repository foundation and CI | IN_PROGRESS | Green CI, clean wheel build, dependency/secret scan and documented inventory |
 | 1 | Windows Agent + MT5 read-only | IN_PROGRESS | Windows demo terminal verification for account/specs/quotes/orders/positions and restart tests |
-| 2 | Continuity, local position observation and reconciliation | NOT_STARTED | P0 disconnect, journal recovery and reconciliation drills |
+| 2 | Continuity, local position observation and reconciliation | IN_PROGRESS | Persistent prior-snapshot integration, disconnect/restart and broker reconciliation drills |
 | 3 | Deterministic Risk Authority + demo execution | NOT_STARTED | Risk boundary and no-duplicate demo execution tests |
 | 4 | Market data quality, sessions, context and regime | NOT_STARTED | Deterministic replay and stale/gap tests |
 | 5 | Analysis schools | NOT_STARTED | Per-school reproducibility, no-lookahead and conflict tests |
@@ -17,8 +17,9 @@
 - Canonical account, symbol, quote, order and position snapshots with validation: implemented.
 - Versioned event envelope and deterministic JSON representation: implemented.
 - SQLite WAL event journal with SHA-256 hash chain and tamper-detection test: implemented.
+- Bounded journal event read and latest-event APIs: implemented.
 - Read-only MT5 adapter methods: implemented; actual terminal verification requires Windows + installed MT5 demo terminal.
 - Agent read-only snapshot orchestration and fake-broker integration test: implemented.
-- Account login is masked before persistence in the local journal.
+- Deterministic position observer and successive-snapshot comparison primitives: implemented.
 - Broker order submission/modify/close: intentionally absent.
 - Linux CI can validate package behavior but cannot certify Windows terminal behavior.

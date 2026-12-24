@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "trader-eye"
-version = "0.2.0"
+version = "0.2.1"
 description = "Risk-first hybrid trading system"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -20,6 +20,8 @@ where = [
   "packages/contracts/src",
   "packages/risk-engine/src",
   "packages/persistence/src",
+  "packages/position-management/src",
+  "packages/reconciliation/src",
   "apps/windows-agent/src",
 ]
 
@@ -43,5 +45,7 @@ mypy_path = [
   "packages/contracts/src",
   "packages/risk-engine/src",
   "packages/persistence/src",
+  "packages/position-management/src",
+  "packages/reconciliation/src",
   "apps/windows-agent/src",
 ]
