@@ -206,7 +206,11 @@ def reconcile_broker_state(
         )
 
     tagged_order_keys: dict[str, set[str]] = {}
-    for broker_order in (*active_orders, *historical_orders):
+    taggable_orders: tuple[OrderSnapshot | HistoricalOrderSnapshot, ...] = (
+        *active_orders,
+        *historical_orders,
+    )
+    for broker_order in taggable_orders:
         candidate_keys = (
             magic_to_keys.get(broker_order.magic, [])
             if broker_order.magic not in ambiguous_magics else []
