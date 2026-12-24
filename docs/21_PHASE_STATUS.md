@@ -46,7 +46,7 @@
 ## Cloud Core وSupabase
 
 - Supabase project: `sbgrzhvgahyxrsbthrid`، الحالة `ACTIVE_HEALTHY`، المنطقة `eu-west-1`.
-- عشر migrations منشورة، و16 جدولًا في schema خاص `trader_eye`; RLS enabled على الجداول الـ16، ولا توجد بيانات تشغيلية حتى آخر فحص.
+- 11 migration منشورة، وآخرها `20261224193053_create_trader_eye_runtime_login_template`؛ تم إنشاء `trader_eye_runtime` كـNOLOGIN template مع عضوية backend verified.، و16 جدولًا في schema خاص `trader_eye`; RLS enabled على الجداول الـ16، ولا توجد بيانات تشغيلية حتى آخر فحص.
 - schema غير مكشوف عبر PostgREST. `anon` و`authenticated` لا يملكان schema usage.
 - مجموعة `trader_eye_backend` هي NOLOGIN، ليست superuser، لا تتجاوز RLS، ولا تملك DELETE أو DDL أو صلاحية تنفيذ أوامر وسيط. تم التحقق من column grants مباشرة: يسمح بتحديث حقول الحالة المصرح بها فقط ويرفض تحديث account login وposition stop وorder ticket وagent identity؛ ولا يوجد table-wide UPDATE.
 - Cloud Core يستخدم direct PostgreSQL TLS عبر `TRADER_EYE_DATABASE_URL` وليس service-role API key. HMAC ingress يربط كل agent بـ broker login/server/currency، ويتحقق من timestamp window وbody signature وmonotonic request sequence. readiness يفحص أن runtime هو LOGIN+INHERIT وعضو في `trader_eye_backend`، إضافة إلى column-level UPDATE grants المطلوبة، ويرفض table-wide UPDATE وأي تعديل لحقول هوية الحساب/الأمر/الوكيل. لم يتم إنشاء runtime login بعد.

@@ -4,16 +4,17 @@ Trader Eye's `trader_eye` schema remains private and is not added to the PostgRE
 
 The migrations create the non-login privilege group `trader_eye_backend`, apply column-level grants, and add explicit RLS policies for that group only on the ingestion tables. The role is not a superuser, cannot create databases or roles, cannot bypass RLS, and cannot log in directly. It has no DELETE or execution-intent permissions. It may insert market quotes and atomically reserve an increasing `last_request_sequence` for each agent heartbeat.
 
-After applying the migrations, an operator should generate a strong unique password in a password manager and run the following in the Supabase SQL editor, replacing `<GENERATED_SECRET>` locally. Never send that password through ChatGPT, commit it, or place it in `.env.example`:
+Migration `20261224193053_create_trader_eye_runtime_login_template` now creates `trader_eye_runtime` as a **NOLOGIN** role and grants membership in `trader_eye_backend`. The role was verified in Supabase: INHERIT=true, all superuser/role/database/replication/BYPASSRLS flags=false, schema usage and required snapshot insert/select are inherited, while execution-intent insert and broker-order delete are denied.
+
+Before deployment, an operator must generate a strong unique password in a password manager and enable login in the Supabase SQL editor. Run the following, replacing `<GENERATED_SECRET>` locally. Never send that password through ChatGPT, commit it, or place it in `.env.example`:
 
 ```sql
-CREATE ROLE trader_eye_runtime
+ALTER ROLE trader_eye_runtime
   LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION
   PASSWORD '<GENERATED_SECRET>';
-GRANT trader_eye_backend TO trader_eye_runtime;
 ```
 
-If the login role already exists, inspect its attributes and grant membership rather than creating a duplicate. Use the Supabase Connect dialog to obtain the actual direct or session-pooler host and port. The connection URL must use `sslmode=require` at minimum; prefer `verify-full` when the root certificate is configured. For an IPv4-only host without the IPv4 add-on, use the session pooler. The shared transaction pooler is not intended for this persistent backend connection.
+Do not run this until the matching database URL is ready to be stored in the Cloud Core deployment platform's secret manager. If the role already has LOGIN enabled, rotate its password through the password manager and update the runtime secret atomically. Use the Supabase Connect dialog to obtain the actual direct or session-pooler host and port. The connection URL must use `sslmode=require` at minimum; prefer `verify-full` when the root certificate is configured. For an IPv4-only host without the IPv4 add-on, use the session pooler. The shared transaction pooler is not intended for this persistent backend connection.
 
 Set `TRADER_EYE_DATABASE_URL` only in the Cloud Core runtime secret store. For a session pooler, use the exact host/port shown by Supabase and the username format required by the Connect dialog (normally `trader_eye_runtime.<project-ref>`). The application adds `sslmode=require` if omitted and rejects plaintext SSL modes. The database password is never logged or serialized.
 
