@@ -385,7 +385,7 @@ def test_ready_risk_state_budget_cannot_exceed_remaining_open_risk_capacity():
         "new_trade_risk_budget": "100", "open_positions": 1,
         "calculated_at_utc": NOW.isoformat(),
     }
-    with pytest.raises(PersistenceIntegrityError, match="complete risk state"):
+    with pytest.raises(PersistenceIntegrityError, match="READY account risk state requires complete"):
         repository.sync_snapshot(
             account=account, symbol_specs=specs, positions=positions,
             orders=orders, deals=deals, quotes=quotes,
