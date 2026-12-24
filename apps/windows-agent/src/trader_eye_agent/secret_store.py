@@ -41,7 +41,8 @@ def _windows_keyring() -> Any:
 def get_secret(target: str) -> str | None:
     if target not in _ALLOWED_TARGETS:
         raise ValueError("unsupported credential target")
-    return _windows_keyring().get_password(_SERVICE_NAME, target)
+    value = _windows_keyring().get_password(_SERVICE_NAME, target)
+    return value if isinstance(value, str) else None
 
 
 def set_secret(target: str, value: str) -> None:
