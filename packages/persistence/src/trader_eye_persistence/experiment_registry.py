@@ -159,17 +159,24 @@ class SQLiteExperimentRegistry:
             row = self._db.execute(
                 """SELECT run_id,strategy_id,strategy_version,dataset_fingerprint,
                           config_sha256,source_commit_sha,artifact_sha256,
-                          started_at_utc,completed_at_utc,promotion_decision,metrics_json
+                          started_at_utc,completed_at_utc,promotion_decision,metrics_json,
+                          record_sha256
                    FROM strategy_experiments WHERE run_id=?""",
                 (run_id,),
             ).fetchone()
         if row is None:
             return None
-        return ExperimentRecord(
+        record = ExperimentRecord(
             str(row[0]), str(row[1]), str(row[2]), str(row[3]), str(row[4]),
             str(row[5]), str(row[6]), datetime.fromisoformat(str(row[7])),
             datetime.fromisoformat(str(row[8])), str(row[9]), json.loads(str(row[10])),
         )
+        actual_hash = hashlib.sha256(
+            self._canonical(record).encode("utf-8")
+        ).hexdigest()
+        if actual_hash != str(row[11]):
+            raise ExperimentConflict("stored experiment record hash does not match its content")
+        return record
 
     def close(self) -> None:
         with self._lock:
