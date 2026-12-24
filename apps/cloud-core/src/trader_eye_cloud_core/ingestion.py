@@ -22,6 +22,7 @@ from trader_eye_domain.models import (
     SymbolSpec,
 )
 from trader_eye_persistence.postgres_repository import BrokerSyncResult
+from trader_eye_persistence.secrets import read_secret_setting
 
 
 class AgentAuthenticationError(PermissionError):
@@ -118,7 +119,9 @@ class AgentKeyring:
     @classmethod
     def from_environment(cls, env: Mapping[str, str] | None = None) -> AgentKeyring:
         source = os.environ if env is None else env
-        raw = source.get("TRADER_EYE_AGENT_KEYS_JSON", "").strip()
+        raw = read_secret_setting(
+            source, "TRADER_EYE_AGENT_KEYS_JSON", "TRADER_EYE_AGENT_KEYS_JSON_FILE"
+        )
         if not raw:
             raise RuntimeError("TRADER_EYE_AGENT_KEYS_JSON is not configured")
         try:

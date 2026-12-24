@@ -1,0 +1,34 @@
+services:
+  cloud-core:
+    build:
+      context: ..
+      dockerfile: Dockerfile.cloud-core
+    image: trader-eye-cloud-core:local
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 512m
+    cpus: 1.0
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      TRADER_EYE_ENV: production
+      TRADER_EYE_LOG_LEVEL: INFO
+      TRADER_EYE_DATABASE_URL_FILE: /run/secrets/database_url
+      TRADER_EYE_AGENT_KEYS_JSON_FILE: /run/secrets/agent_keys
+    secrets:
+      - database_url
+      - agent_keys
+
+secrets:
+  database_url:
+    file: ./secrets/trader_eye_database_url
+  agent_keys:
+    file: ./secrets/trader_eye_agent_keys.json

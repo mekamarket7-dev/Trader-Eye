@@ -12,6 +12,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
 
 from trader_eye_domain.history import DealSnapshot, HistoricalOrderSnapshot
 from trader_eye_domain.models import AccountSnapshot, OrderSnapshot, PositionSnapshot, QuoteSnapshot, SymbolSpec
+from trader_eye_persistence.secrets import read_secret_setting
 
 
 class DatabaseConnection(Protocol):
@@ -89,7 +90,9 @@ def _secure_dsn(value: str) -> str:
 
 
 def _environment_connection() -> Callable[[], DatabaseConnection]:
-    raw = os.environ.get("TRADER_EYE_DATABASE_URL", "").strip()
+    raw = read_secret_setting(
+        os.environ, "TRADER_EYE_DATABASE_URL", "TRADER_EYE_DATABASE_URL_FILE"
+    )
     if not raw:
         raise RuntimeError("TRADER_EYE_DATABASE_URL is not configured")
     dsn = _secure_dsn(raw)

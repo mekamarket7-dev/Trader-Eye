@@ -17,3 +17,5 @@ build
 runtime
 *.sqlite3
 *.db
+secrets
+deploy/secrets

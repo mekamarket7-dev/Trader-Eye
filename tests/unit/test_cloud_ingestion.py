@@ -214,3 +214,37 @@ def test_snapshot_decoder_accepts_explicit_risk_state_safe_hold_envelope():
     assert decoded.account_risk_state is None
     assert decoded.account_risk_state_status == "SAFE_HOLD"
     assert decoded.account_risk_state_error == "POLICY_CACHE_NOT_CONFIGURED"
+
+
+
+def test_agent_keyring_reads_account_bound_credentials_from_mounted_secret_file(tmp_path):
+    import base64
+    import json
+
+    secret = base64.b64encode(b"z" * 32).decode()
+    secret_file = tmp_path / "agent-keys.json"
+    secret_file.write_text(json.dumps({
+        "agent-file": {
+            "secret_b64": secret,
+            "account_login": 123456,
+            "broker_server": "Demo-Server",
+            "account_currency": "USD",
+        }
+    }), encoding="utf-8")
+    keyring = AgentKeyring.from_environment({
+        "TRADER_EYE_AGENT_KEYS_JSON_FILE": str(secret_file),
+    })
+    credential = keyring.get("agent-file")
+    assert credential is not None
+    assert credential.secret == b"z" * 32
+    assert credential.account_login == 123456
+
+
+def test_agent_keyring_rejects_ambiguous_inline_and_file_secrets(tmp_path):
+    secret_file = tmp_path / "agent-keys.json"
+    secret_file.write_text("{}", encoding="utf-8")
+    with pytest.raises(ValueError, match="either TRADER_EYE_AGENT_KEYS_JSON"):
+        AgentKeyring.from_environment({
+            "TRADER_EYE_AGENT_KEYS_JSON": "{}",
+            "TRADER_EYE_AGENT_KEYS_JSON_FILE": str(secret_file),
+        })

@@ -12,7 +12,7 @@ COPY apps ./apps
 
 RUN python -m pip install --upgrade pip \
     && python -m pip install ".[postgres,cloud,policy]" \
-    && useradd --system --uid 10001 --create-home trader-eye     && chown -R trader-eye:trader-eye /opt/trader-eye
+    && useradd --system --user-group --uid 10001 --create-home trader-eye     && chown -R trader-eye:trader-eye /opt/trader-eye
 
 USER trader-eye
 

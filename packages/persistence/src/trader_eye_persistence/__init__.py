@@ -13,6 +13,7 @@ from trader_eye_persistence.postgres_repository import (
     PostgresBrokerSnapshotRepository,
     ReplayDetected,
 )
+from trader_eye_persistence.secrets import read_secret_setting
 from trader_eye_persistence.risk_day_state import (
     RiskDayState,
     RiskDayStateIntegrityError,
@@ -30,6 +31,7 @@ __all__ = [
     "BrokerHistoryConflict",
     "HistorySyncResult",
     "SQLiteBrokerHistoryStore",
+    "read_secret_setting",
     "RiskDayState",
     "RiskDayStateIntegrityError",
     "RiskDayStateOutOfOrder",
