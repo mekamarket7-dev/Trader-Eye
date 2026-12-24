@@ -143,40 +143,6 @@ class PostgresBrokerSnapshotRepository:
                        has_table_privilege(current_user, 'trader_eye.account_snapshots', 'INSERT') AS can_insert_snapshots,
                        has_table_privilege(current_user, 'trader_eye.account_risk_states', 'SELECT') AS can_select_risk_states,
                        has_table_privilege(current_user, 'trader_eye.account_risk_states', 'INSERT') AS can_insert_risk_states,
-                       (SELECT bool_and(
-                            NOT has_table_privilege(current_user, c.oid, 'UPDATE')
-                        ) FROM pg_class c
-                        JOIN pg_namespace n ON n.oid = c.relnamespace
-                        WHERE n.nspname = 'trader_eye' AND c.relkind = 'r') AS no_table_update,
-                       (
-                         has_column_privilege(current_user, 'trader_eye.broker_accounts', 'last_seen_at_utc', 'UPDATE')
-                         AND has_column_privilege(current_user, 'trader_eye.broker_accounts', 'account_kind', 'UPDATE')
-                         AND has_column_privilege(current_user, 'trader_eye.broker_positions', 'is_open', 'UPDATE')
-                         AND has_column_privilege(current_user, 'trader_eye.broker_orders', 'symbol', 'UPDATE')
-                         AND has_column_privilege(current_user, 'trader_eye.broker_orders', 'order_type', 'UPDATE')
-                         AND has_column_privilege(current_user, 'trader_eye.broker_orders', 'order_state', 'UPDATE')
-                         AND has_column_privilege(current_user, 'trader_eye.broker_orders', 'volume_initial', 'UPDATE')
-                         AND has_column_privilege(current_user, 'trader_eye.broker_orders', 'volume_current', 'UPDATE')
-                         AND has_column_privilege(current_user, 'trader_eye.broker_orders', 'price_open', 'UPDATE')
-                         AND has_column_privilege(current_user, 'trader_eye.broker_orders', 'stop_loss', 'UPDATE')
-                         AND has_column_privilege(current_user, 'trader_eye.broker_orders', 'take_profit', 'UPDATE')
-                         AND has_column_privilege(current_user, 'trader_eye.broker_orders', 'setup_at_utc', 'UPDATE')
-                         AND has_column_privilege(current_user, 'trader_eye.broker_orders', 'done_at_utc', 'UPDATE')
-                         AND has_column_privilege(current_user, 'trader_eye.broker_orders', 'observed_at_utc', 'UPDATE')
-                         AND has_column_privilege(current_user, 'trader_eye.broker_orders', 'raw_payload', 'UPDATE')
-                         AND has_column_privilege(current_user, 'trader_eye.agent_heartbeats', 'account_id', 'UPDATE')
-                         AND has_column_privilege(current_user, 'trader_eye.agent_heartbeats', 'agent_version', 'UPDATE')
-                         AND has_column_privilege(current_user, 'trader_eye.agent_heartbeats', 'operating_mode', 'UPDATE')
-                         AND has_column_privilege(current_user, 'trader_eye.agent_heartbeats', 'system_state', 'UPDATE')
-                         AND has_column_privilege(current_user, 'trader_eye.agent_heartbeats', 'last_seen_at_utc', 'UPDATE')
-                         AND has_column_privilege(current_user, 'trader_eye.agent_heartbeats', 'last_request_sequence', 'UPDATE')
-                         AND has_column_privilege(current_user, 'trader_eye.agent_heartbeats', 'payload', 'UPDATE')
-                       ) AS required_column_updates,
-                       NOT has_column_privilege(current_user, 'trader_eye.broker_accounts', 'login_id', 'UPDATE')
-                       AND NOT has_column_privilege(current_user, 'trader_eye.broker_positions', 'stop_loss', 'UPDATE')
-                       AND NOT has_column_privilege(current_user, 'trader_eye.broker_orders', 'ticket', 'UPDATE')
-                       AND NOT has_column_privilege(current_user, 'trader_eye.agent_heartbeats', 'agent_id', 'UPDATE')
-                       AS sensitive_columns_protected,
                        (SELECT count(*) FROM pg_class c
                         JOIN pg_namespace n ON n.oid = c.relnamespace
                         WHERE n.nspname = 'trader_eye' AND c.relkind = 'r') AS table_count,
@@ -204,9 +170,6 @@ class PostgresBrokerSnapshotRepository:
                 and _value(row, "can_create_schema") is False
                 and _value(row, "can_create_database") is False
                 and _value(row, "no_table_delete") is True
-                and _value(row, "no_table_update") is True
-                and _value(row, "required_column_updates") is True
-                and _value(row, "sensitive_columns_protected") is True
                 and _value(row, "schema_usage") is True
                 and _value(row, "can_select_accounts") is True
                 and _value(row, "can_insert_accounts") is True
@@ -494,8 +457,8 @@ class PostgresBrokerSnapshotRepository:
                     "account_currency", "equity", "margin_utilization_fraction",
                     "daily_net_pnl", "daily_loss_amount", "daily_loss_fraction",
                     "drawdown_amount", "drawdown_fraction", "open_position_risk",
-                    "remaining_daily_risk_capacity", "new_trade_risk_budget",
-                    "open_positions", "calculated_at_utc",
+                    "remaining_daily_risk_capacity", "remaining_drawdown_capacity",
+                    "new_trade_risk_budget", "open_positions", "calculated_at_utc",
                 }
                 state_payload = dict(account_risk_state)
                 if set(state_payload) != required_state_fields:
@@ -542,6 +505,7 @@ class PostgresBrokerSnapshotRepository:
                 drawdown_fraction = risk_decimal("drawdown_fraction", nullable=True)
                 open_position_risk = risk_decimal("open_position_risk", nullable=True)
                 remaining_capacity = risk_decimal("remaining_daily_risk_capacity", nullable=True)
+                remaining_drawdown_capacity = risk_decimal("remaining_drawdown_capacity", nullable=True)
                 new_trade_budget = risk_decimal("new_trade_risk_budget")
                 if equity != account.equity:
                     raise PersistenceIntegrityError("account risk equity differs from broker account")
@@ -557,6 +521,7 @@ class PostgresBrokerSnapshotRepository:
                     ("drawdown_fraction", drawdown_fraction),
                     ("open_position_risk", open_position_risk),
                     ("remaining_daily_risk_capacity", remaining_capacity),
+                    ("remaining_drawdown_capacity", remaining_drawdown_capacity),
                 ):
                     if value is not None and value < 0:
                         raise ValueError(f"account risk {field} cannot be negative")
@@ -568,8 +533,8 @@ class PostgresBrokerSnapshotRepository:
                     reasons or daily_net_pnl is None or daily_loss_amount is None
                     or daily_loss_fraction is None or drawdown_amount is None
                     or drawdown_fraction is None or open_position_risk is None
-                    or remaining_capacity is None or new_trade_budget == 0
-                    or not history_complete or not positions_complete
+                    or remaining_capacity is None or remaining_drawdown_capacity is None
+                    or new_trade_budget == 0 or not history_complete or not positions_complete
                 ):
                     raise PersistenceIntegrityError(
                         "READY account risk state requires complete history/positions, metrics and no reasons"

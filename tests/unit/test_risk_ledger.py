@@ -262,6 +262,7 @@ def test_safe_hold_marks_unavailable_risk_metrics_as_unknown_not_zero():
     assert state.drawdown_fraction is None
     assert state.open_position_risk is None
     assert state.remaining_daily_risk_capacity is None
+    assert state.remaining_drawdown_capacity is None
     assert state.new_trade_risk_budget == Decimal("0")
 
 
@@ -298,3 +299,16 @@ def test_any_pending_order_fails_closed_until_its_fill_risk_is_reserved():
     assert state.status is RiskLedgerStatus.SAFE_HOLD
     assert "PENDING_ORDERS_RISK_UNQUALIFIED" in state.reason_codes
     assert state.new_trade_risk_budget == Decimal("0")
+
+
+def test_new_trade_budget_is_capped_by_remaining_maximum_drawdown_headroom():
+    state = calculate(
+        account=account("9050"),
+        day_open_equity=Decimal("9050"),
+        cashflow_adjusted_high_watermark_equity=Decimal("10000"),
+    )
+    assert state.status is RiskLedgerStatus.READY
+    assert state.drawdown_amount == Decimal("950")
+    assert state.remaining_drawdown_capacity == Decimal("50")
+    assert state.remaining_daily_risk_capacity == Decimal("271.50")
+    assert state.new_trade_risk_budget == Decimal("50")

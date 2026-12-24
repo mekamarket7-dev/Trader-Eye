@@ -65,6 +65,7 @@ class AccountRiskState:
     new_trade_risk_budget: Decimal
     open_positions: int
     calculated_at_utc: datetime
+    remaining_drawdown_capacity: Decimal | None = None
 
 
 def _require_utc(value: datetime, field: str) -> None:
@@ -103,6 +104,7 @@ def _safe_hold(
         new_trade_risk_budget=zero,
         open_positions=positions_count,
         calculated_at_utc=now,
+        remaining_drawdown_capacity=None,
     )
 
 
@@ -281,14 +283,24 @@ def calculate_account_risk_state(
     remaining_capacity = max(
         Decimal("0"), daily_loss_limit - daily_loss_amount - open_risk
     )
+    remaining_drawdown_capacity = max(
+        Decimal("0"),
+        high_watermark * policy.max_drawdown_fraction - drawdown_amount - open_risk,
+    )
     per_trade_budget = account.equity * policy.risk_per_trade_fraction
-    new_trade_budget = min(per_trade_budget, remaining_capacity)
+    new_trade_budget = min(
+        per_trade_budget, remaining_capacity, remaining_drawdown_capacity
+    )
     if daily_loss_fraction >= policy.max_daily_loss_fraction:
         reasons.append("DAILY_LOSS_LIMIT")
     if drawdown_fraction >= policy.max_drawdown_fraction:
         reasons.append("DRAWDOWN_LIMIT")
-    if new_trade_budget <= 0:
+    if remaining_capacity <= 0:
         reasons.append("DAILY_RISK_CAPACITY_EXHAUSTED")
+    if remaining_drawdown_capacity <= 0:
+        reasons.append("DRAWDOWN_RISK_CAPACITY_EXHAUSTED")
+    if new_trade_budget <= 0 and not reasons:
+        reasons.append("RISK_CAPACITY_EXHAUSTED")
 
     status = RiskLedgerStatus.SAFE_HOLD if reasons else RiskLedgerStatus.READY
     return AccountRiskState(
@@ -309,4 +321,5 @@ def calculate_account_risk_state(
         new_trade_risk_budget=Decimal("0") if reasons else new_trade_budget,
         open_positions=len(positions),
         calculated_at_utc=now,
+        remaining_drawdown_capacity=remaining_drawdown_capacity,
     )
