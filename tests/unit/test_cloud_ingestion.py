@@ -175,3 +175,19 @@ def test_agent_credential_is_bound_to_exact_broker_account_before_persistence():
 def test_agent_keyring_rejects_unbound_legacy_secret_entries():
     with pytest.raises(ValueError, match="account-bound"):
         AgentKeyring({"agent-1": SECRET})
+
+
+def test_cloud_ingestion_readiness_requires_repository_database_probe():
+    class ReadyRepository(FakeRepository):
+        def health_check(self):
+            return True
+
+    class NotReadyRepository(FakeRepository):
+        def health_check(self):
+            raise RuntimeError("database unavailable")
+
+    keyring = AgentKeyring({"agent-1": AgentCredential(SECRET, 123456, "Demo-Server", "USD")})
+    assert CloudIngestionService(ReadyRepository(), keyring).readiness() is True
+    with pytest.raises(RuntimeError, match="database unavailable"):
+        CloudIngestionService(NotReadyRepository(), keyring).readiness()
+    assert CloudIngestionService(FakeRepository(), keyring).readiness() is False

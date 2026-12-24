@@ -28,6 +28,19 @@ def create_fastapi_app(service: CloudIngestionService) -> Any:
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
+    @app.get("/internal/health/live")  # type: ignore[untyped-decorator]
+    async def live() -> dict[str, str]:
+        return {"status": "alive"}
+
+    @app.get("/internal/health/ready")  # type: ignore[untyped-decorator]
+    async def ready() -> dict[str, str]:
+        try:
+            if not service.readiness():
+                raise RuntimeError("database readiness check failed")
+        except Exception as exc:
+            raise HTTPException(status_code=503, detail="service not ready") from exc
+        return {"status": "ready"}
+
     @app.post("/internal/v1/mt5/snapshot")  # type: ignore[untyped-decorator]
     async def ingest_snapshot(request: Request) -> dict[str, Any]:
         content_type = request.headers.get("content-type", "").split(";", 1)[0].lower()

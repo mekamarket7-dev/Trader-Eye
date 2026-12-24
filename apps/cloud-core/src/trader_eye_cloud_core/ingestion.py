@@ -29,6 +29,7 @@ class AgentAuthenticationError(PermissionError):
 
 
 class SnapshotRepository(Protocol):
+    def health_check(self) -> bool: ...
     def sync_snapshot(
         self,
         *,
@@ -166,6 +167,13 @@ class CloudIngestionService:
         self._repository = repository
         self._keyring = keyring
         self._clock_skew = max_clock_skew_seconds
+
+    def readiness(self) -> bool:
+        """Return true only when the configured repository confirms DB connectivity."""
+        checker = getattr(self._repository, "health_check", None)
+        if not callable(checker):
+            return False
+        return checker() is True
 
     def verify_request(
         self,

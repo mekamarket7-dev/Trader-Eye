@@ -125,6 +125,45 @@ class PostgresBrokerSnapshotRepository:
         self._connect = connection_factory or _environment_connection()
         self._broker_name = broker_name.strip()
 
+    def health_check(self) -> bool:
+        """Verify the configured database login can establish a TLS PostgreSQL session."""
+        db = self._connect()
+        try:
+            row = db.execute(
+                """
+                SELECT current_user AS role_name, r.rolsuper, r.rolbypassrls,
+                       has_schema_privilege(current_user, 'trader_eye', 'USAGE') AS schema_usage,
+                       has_table_privilege(current_user, 'trader_eye.broker_accounts', 'SELECT') AS can_select_accounts,
+                       has_table_privilege(current_user, 'trader_eye.broker_accounts', 'INSERT') AS can_insert_accounts,
+                       has_table_privilege(current_user, 'trader_eye.account_snapshots', 'SELECT') AS can_select_snapshots,
+                       has_table_privilege(current_user, 'trader_eye.account_snapshots', 'INSERT') AS can_insert_snapshots,
+                       (SELECT count(*) FROM pg_class c
+                        JOIN pg_namespace n ON n.oid = c.relnamespace
+                        WHERE n.nspname = 'trader_eye' AND c.relkind = 'r') AS table_count,
+                       (SELECT count(*) FROM pg_class c
+                        JOIN pg_namespace n ON n.oid = c.relnamespace
+                        WHERE n.nspname = 'trader_eye' AND c.relkind = 'r'
+                          AND c.relrowsecurity) AS rls_count
+                FROM pg_roles r
+                WHERE r.rolname = current_user
+                """
+            ).fetchone()
+            return bool(
+                row is not None
+                and _value(row, "role_name") == "trader_eye_runtime"
+                and _value(row, "rolsuper") is False
+                and _value(row, "rolbypassrls") is False
+                and _value(row, "schema_usage") is True
+                and _value(row, "can_select_accounts") is True
+                and _value(row, "can_insert_accounts") is True
+                and _value(row, "can_select_snapshots") is True
+                and _value(row, "can_insert_snapshots") is True
+                and int(_value(row, "table_count") or 0) > 0
+                and _value(row, "rls_count") == _value(row, "table_count")
+            )
+        finally:
+            db.close()
+
     def sync_snapshot(
         self,
         *,

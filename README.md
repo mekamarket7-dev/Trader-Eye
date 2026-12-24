@@ -49,11 +49,19 @@ The Agent loads a locally signed, account-bound risk policy when configured and 
 
 ## Trusted Cloud Core → Supabase persistence
 
-The `trader_eye` schema remains private and is not exposed through PostgREST. The Cloud Core adapter connects directly to Supabase PostgreSQL over TLS using a dedicated restricted database login, not a service-role API key. See `docs/23_SUPABASE_BACKEND_INTEGRATION.md` and `docs/24_SUPABASE_RUNTIME_ROLE.md` for role provisioning and runtime setup.
+The `trader_eye` schema remains private and is not exposed through PostgREST. Cloud Core connects directly to Supabase PostgreSQL over TLS using the restricted `trader_eye_runtime` login, not a service-role API key. See `docs/23_SUPABASE_BACKEND_INTEGRATION.md` and `docs/24_SUPABASE_RUNTIME_ROLE.md` for role provisioning and runtime setup.
 
-Install the optional driver with `python -m pip install -e ".[postgres]"` and set `TRADER_EYE_DATABASE_URL` only in the Cloud Core secret manager. Do not put credentials in the Windows client, repository, `.env.example`, or chat. The adapter persists broker observations only; it has no order-submission methods. A real authenticated database smoke test remains pending until the restricted runtime login is provisioned.
+Install the optional dependencies with `python -m pip install -e ".[postgres,cloud]"`. Configure `TRADER_EYE_DATABASE_URL` and `TRADER_EYE_AGENT_KEYS_JSON` only in the Cloud Core secret manager. Each agent credential is bound to one exact broker login, server and deposit currency. Do not put credentials in the Windows client, repository, `.env.example`, or chat.
 
-Install the Cloud Core ingress dependencies with `python -m pip install -e ".[postgres,cloud]"`. Configure `TRADER_EYE_AGENT_KEYS_JSON` in the Cloud Core secret manager as an account-bound JSON credential per agent (secret, exact broker login, server and deposit currency) and start the internal API behind TLS ingress with `uvicorn --factory trader_eye_cloud_core.http_api:create_app_from_environment --host 127.0.0.1 --port 8080`. It authenticates each agent with HMAC-SHA256, a 30-second timestamp window and a persistent increasing request sequence. The Windows Agent now captures all open-position symbols, reads the current UTC-day broker history window, reconciles broker orders/deals/positions against its durable local execution-intent store, and has an HTTPS-only sender with HMAC signing and a durable SQLite request-sequence counter. Actual Windows/MT5-to-cloud operation still requires provisioning the same per-agent key on both sides and completing the authenticated database smoke test. See `docs/25_CLOUD_CORE_INGESTION.md` and `docs/26_BROKER_RECONCILIATION.md`.
+Run the internal API behind TLS ingress:
+
+```bash
+uvicorn --factory trader_eye_cloud_core.http_api:create_app_from_environment --host 127.0.0.1 --port 8080
+```
+
+The API verifies HMAC-SHA256 signatures, a 30-second timestamp window and a persistent increasing request sequence. `GET /internal/health/live` reports process liveness; `GET /internal/health/ready` checks the restricted runtime role, required privileges and RLS posture. The Windows Agent has an HTTPS-only sender with a durable SQLite sequence counter. The API ingests broker observations only; it has no broker order-send/modify/close route.
+
+A real authenticated database write/read smoke test remains pending until the operator provisions the restricted login and stores its URL and per-agent keys in the deployed Cloud Core secret manager. Supabase MCP administration access is not a substitute for that runtime test. See `docs/25_CLOUD_CORE_INGESTION.md` and `docs/26_BROKER_RECONCILIATION.md`.
 
 ## Development checks
 

@@ -64,3 +64,8 @@ transaction, so replay rejection rolls back all writes.
 
 This adapter is persistence-only. It does not submit, modify, cancel, or close
 broker orders and does not enable demo or live execution.
+
+
+## Health and readiness endpoints
+
+The optional HTTP API exposes `GET /internal/health/live` for process liveness and `GET /internal/health/ready` for database readiness. Readiness does not merely run `SELECT 1`: it verifies that the connected role is exactly `trader_eye_runtime`, is neither superuser nor RLS-bypass, has schema usage and the required account/snapshot SELECT+INSERT privileges, and that every table in the private `trader_eye` schema has RLS enabled. Failure returns HTTP 503 with a generic response; database details are not disclosed. Keep these endpoints behind the same internal network/TLS ingress restrictions as the ingestion API.

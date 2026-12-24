@@ -35,11 +35,20 @@ class FakeConnection:
         self.closed = False
         self.fail_on = fail_on
         self.reject_sequence = reject_sequence
+        self.health_row = {
+            "role_name": "trader_eye_runtime", "rolsuper": False,
+            "rolbypassrls": False, "schema_usage": True,
+            "can_select_accounts": True, "can_insert_accounts": True,
+            "can_select_snapshots": True, "can_insert_snapshots": True,
+            "table_count": 15, "rls_count": 15,
+        }
 
     def execute(self, query, params=()):
         self.statements.append((query, tuple(params)))
         if self.fail_on and self.fail_on in query:
             raise RuntimeError("simulated database failure")
+        if "FROM pg_roles r" in query:
+            return Cursor(self.health_row)
         if "INSERT INTO trader_eye.broker_accounts" in query:
             return Cursor({"id": "00000000-0000-0000-0000-000000000001"})
         if "SELECT MAX(" in query:
@@ -231,3 +240,34 @@ def test_ledger_key_is_account_scoped_and_bounded():
     second = PostgresBrokerSnapshotRepository._ledger_key("account-b", 99)
     assert first != second
     assert len(first) <= 200
+
+
+def test_postgres_repository_health_check_closes_connection():
+    connection = FakeConnection()
+    repository = PostgresBrokerSnapshotRepository(lambda: connection)
+    assert repository.health_check() is True
+    assert connection.closed is True
+    assert connection.committed is False
+    assert connection.rolled_back is False
+
+
+def test_postgres_repository_health_check_propagates_database_failure():
+    connection = FakeConnection(fail_on="FROM pg_roles r")
+    repository = PostgresBrokerSnapshotRepository(lambda: connection)
+    with pytest.raises(RuntimeError, match="simulated database failure"):
+        repository.health_check()
+    assert connection.closed is True
+
+
+def test_postgres_repository_health_check_rejects_superuser_or_disabled_rls():
+    connection = FakeConnection()
+    connection.health_row["role_name"] = "postgres"
+    repository = PostgresBrokerSnapshotRepository(lambda: connection)
+    assert repository.health_check() is False
+    assert connection.closed is True
+
+    connection = FakeConnection()
+    connection.health_row["rls_count"] = 14
+    repository = PostgresBrokerSnapshotRepository(lambda: connection)
+    assert repository.health_check() is False
+    assert connection.closed is True
