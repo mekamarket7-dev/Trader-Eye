@@ -2,7 +2,7 @@
 
 آخر تحديث: 2026-12-24  
 الفرع المعتمد: `main` فقط  
-آخر إصدار اجتاز بوابات CI/Package/Security: `b52b45d93cd7b699abd1a58c10e27c1ef52de3ee`
+آخر إصدار اجتاز بوابات CI/Package/Security: `301722be0da85af4c1ca039a56d913bc715e0f5d`
 
 ## الترتيب التنفيذي المعتمد
 
@@ -25,7 +25,7 @@
 - المستودع: `mekamarket7-dev/Trader-Eye`
 - الفرع: `main`
 - آخر commit اجتاز جميع البوابات: `b52b45d93cd7b699abd1a58c10e27c1ef52de3ee`
-- GitHub CI: Ruff passed، mypy بلا أخطاء في 38 ملف مصدر، و176 اختبارًا ناجحًا؛ كما نجح بناء التوزيعات وصورة Cloud Core.
+- GitHub CI: Ruff passed، mypy بلا أخطاء في 38 ملف مصدر، و174 اختبارًا ناجحًا؛ كما نجح بناء التوزيعات وصورة Cloud Core.
 - Package Check: success.
 - Security: success، بما يشمل dependency audit وsecret scan.
 - لا يعني نجاح CI أن MT5 أو Windows أو Supabase runtime قد تم تشغيلهم فعليًا.
