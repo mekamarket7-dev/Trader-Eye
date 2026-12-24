@@ -2,7 +2,7 @@
 
 آخر تحديث: 2026-12-24  
 الفرع المعتمد: `main` فقط  
-آخر إصدار اجتاز بوابات CI/Package/Security: `92cf21411651c1f3038b0957de181a957884f58a`
+آخر إصدار اجتاز بوابات CI/Package/Security: `a6652b28023acd23e11deada16de7d799f8ac826`
 
 ## الترتيب التنفيذي المعتمد
 
@@ -10,7 +10,7 @@
 |---:|---|---|---|
 | 1 | Account Risk Ledger | IN_PROGRESS — حساب حتمي لمخاطر الحساب، risk-day state دائم، cash-flow-adjusted HWM، ربط runtime بسياسة موقعة، وpre-trade assessment مرتبط بنفس policy version | ربط broker-calculated margin، تأهيل tick value لكل وسيط/رمز/عملة، correlation/concentration، تكاليف/فجوات/انزلاق، وإثبات دورة حساب فعلية مستمرة |
 | 2 | Cloud Core ↔ Supabase | IN_PROGRESS — PostgreSQL adapter خاص، صلاحيات backend محدودة، RLS، HMAC account-bound ingress، sequence ضد replay، Windows HTTPS sender، وliveness/readiness probes تتحقق من least privilege | إنشاء runtime LOGIN role، حفظ الأسرار في Cloud Core، نشر API خلف TLS ingress، وإجراء write/read smoke test حقيقي |
-| 3 | Broker Reconciliation | IN_PROGRESS — مطابقة intents/orders/deals/positions، MT5 position identifier، تقرير محلي durable، وfull-history opt-in مع cache | تأهيل "All History" فعليًا على حساب الوسيط، مطابقة كل intent تاريخيًا، broker-side intent tag، ومصالحة تشغيلية على حساب حقيقي/تجريبي |
+| 3 | Broker Reconciliation | IN_PROGRESS — مطابقة intents/orders/deals/positions، MT5 position identifier، تقرير محلي durable، full-history opt-in مع cache، وimmutable intent creation timestamp مع legacy backfill | تأهيل "All History" فعليًا على حساب الوسيط، broker-side intent tag، ومصالحة تشغيلية على حساب حقيقي/تجريبي |
 | 4 | Windows Agent continuity/recovery | IN_PROGRESS — supervised foreground loop كل 15 ثانية، bounded backoff، SQLite WAL journal، risk-day store، history cache، وsequence store | تثبيت Windows Service/Task Scheduler، watchdog/auto-start، sleep-resume/crash drills، Windows Credential Manager، واختبار MT5 فعلي |
 | 5 | Risk Authority gates | IN_PROGRESS — signed local policy cache، policy version binding، AccountRiskState، وassessment يرفض stale/mismatched/SAFE_HOLD state | trusted policy issuer/distribution، تشغيل دورة policy→ledger→assessment على بيانات MT5 حقيقية، broker margin calculation، kill-switch operator workflow، واستكمال حدود المحفظة |
 | 6 | Demo Execution | NOT STARTED — لا يوجد order send/modify/close | لا يبدأ قبل إغلاق P0 في المسارات 1–5 واجتياز demo-only acceptance وموافقة المالك |
@@ -25,7 +25,7 @@
 - المستودع: `mekamarket7-dev/Trader-Eye`
 - الفرع: `main`
 - آخر commit اجتاز جميع البوابات: `0ddf0754a832a6b9c1461e7c07654b8fc3649292`
-- GitHub CI: Ruff passed، mypy بلا أخطاء في 35 ملف مصدر، و140 اختبارًا ناجحًا.
+- GitHub CI: Ruff passed، mypy بلا أخطاء في 35 ملف مصدر، و144 اختبارًا ناجحًا.
 - Package Check: success.
 - Security: success، بما يشمل dependency audit وsecret scan.
 - لا يعني نجاح CI أن MT5 أو Windows أو Supabase runtime قد تم تشغيلهم فعليًا.
@@ -58,6 +58,7 @@
 
 - `reconcile_broker_state` يطابق local intents مع active/historical orders وdeals وopen positions.
 - الربط يعتمد على broker order ticket ثم MT5 `position_id` مع `position_identifier`؛ لا يفترض أن position ticket هو position identifier.
+- local intents تحفظ `created_at_utc` بشكل immutable. قواعد البيانات القديمة تستعيده من أول `PREPARED` event؛ السجلات التي لا يمكن إثبات وقت إنشائها تبقى unverified وتمنع full-history completeness.
 - unmatched/manual activity، duplicate tickets، unknown deal types، unresolved submissions، contradicted rejected intents، missing position identifiers أو incomplete evidence تؤدي إلى SAFE_HOLD. العثور على دليل لـSUBMISSION_UNKNOWN لا يغيّر state تلقائيًا؛ يتطلب guarded transition.
 - full-history opt-in يستخدم `TRADER_EYE_HISTORY_START_UTC` و`TRADER_EYE_HISTORY_COVERAGE_CONFIRMED=true` بعد أن يتحقق المشغل يدويًا من "All History" وأقدم سجل في MT5. هذا operator attestation وليس إثباتًا آليًا من الوسيط.
 - يعيد Windows Agent طلب history على فاصل افتراضي 60 ثانية ويخزن آخر نتيجة ناجحة في الذاكرة؛ الحساب والمراكز والأوامر والquotes تتحدث كل 15 ثانية.
