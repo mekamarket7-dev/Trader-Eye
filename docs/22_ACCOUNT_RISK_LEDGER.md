@@ -41,8 +41,10 @@ filling later and pushing aggregate risk beyond the approved budget.
    symbol specification produces `SAFE_HOLD`.
 6. Remaining daily risk capacity = `max(0, daily loss limit cash − daily loss
    − aggregate open-position stop risk)`.
-7. Dynamic new-trade risk budget = `min(current equity × per-trade risk fraction,
-   remaining daily risk capacity)`.
+7. Remaining drawdown capacity = `max(0, adjusted high-water mark × maximum
+   drawdown fraction − current drawdown − aggregate open-position stop risk)`.
+8. Dynamic new-trade risk budget = `min(current equity × per-trade risk fraction,
+   remaining daily risk capacity, remaining drawdown capacity)`.
 
 Existing stop risk is reserved against the daily loss capacity. This is a
 conservative estimate, not a guarantee of maximum loss. Gaps, slippage,
@@ -66,6 +68,7 @@ this must be confirmed against the actual broker and instrument.
 ## Still outstanding
 
 - Wire `SQLiteRiskDayStateStore` into a supervised Windows Agent that captures at least every 60 seconds and around UTC midnight; feed it independently verified complete lifetime cash-flow history and pass its anchor/high-water-mark validity into the ledger.
+- Persisting `remaining_drawdown_capacity` as a dedicated Supabase account-risk-state column (currently included in the canonical risk payload). 
 - Reconciliation of every deal to orders, positions and execution intents.
 - Currency conversion where tick value is not supplied in deposit currency.
 - Correlation, concentration, notional exposure and cross-asset portfolio limits.
@@ -140,3 +143,11 @@ and a zero new-trade budget. This is deliberately conservative and has a
 dedicated regression test. It is not a permanent restriction; the later
 pending-order risk model must be qualified against MT5 order semantics before
 this gate can be relaxed.
+
+
+The daily-risk and maximum-drawdown budgets are now independent hard ceilings.
+The same reserved open-position stop risk is deducted from both. The new-trade
+cash budget is the minimum of equity-scaled per-trade risk, remaining daily
+capacity and remaining drawdown capacity. The pre-trade assessor and persistence
+adapter reject any READY state whose proposed cash budget exceeds drawdown
+headroom.

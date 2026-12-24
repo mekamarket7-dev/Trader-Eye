@@ -2,7 +2,7 @@
 
 آخر تحديث: 2026-12-24  
 الفرع المعتمد: `main` فقط  
-آخر إصدار اجتاز بوابات CI/Package/Security: `efdea35d215d329ee12b47cdda146e8ef9f1ddb3`
+آخر إصدار اجتاز بوابات CI/Package/Security: `19c7dd0c9213c564bfe0fb9d8e51a1a964e96f63`
 
 ## الترتيب التنفيذي المعتمد
 
@@ -24,15 +24,15 @@
 
 - المستودع: `mekamarket7-dev/Trader-Eye`
 - الفرع: `main`
-- آخر commit اجتاز جميع البوابات: `efdea35d215d329ee12b47cdda146e8ef9f1ddb3`
-- GitHub CI: Ruff passed، mypy بلا أخطاء في 37 ملف مصدر، و160 اختبارًا ناجحًا؛ كما نجح بناء التوزيعات وصورة Cloud Core.
+- آخر commit اجتاز جميع البوابات: `19c7dd0c9213c564bfe0fb9d8e51a1a964e96f63`
+- GitHub CI: Ruff passed، mypy بلا أخطاء في 37 ملف مصدر، و161 اختبارًا ناجحًا؛ كما نجح بناء التوزيعات وصورة Cloud Core.
 - Package Check: success.
 - Security: success، بما يشمل dependency audit وsecret scan.
 - لا يعني نجاح CI أن MT5 أو Windows أو Supabase runtime قد تم تشغيلهم فعليًا.
 
 ## Account Risk Ledger وRisk Authority
 
-- يحسب ledger: daily net PnL بعد فصل cash flows، daily loss، drawdown من cash-flow-adjusted high-water mark، margin utilization، stop risk للمراكز المفتوحة من executable liquidation quote، remaining daily capacity وdynamic new-trade budget.
+- يحسب ledger: daily net PnL بعد فصل cash flows، daily loss، drawdown من cash-flow-adjusted high-water mark، margin utilization، stop risk للمراكز المفتوحة من executable liquidation quote، remaining daily capacity، remaining drawdown capacity، وdynamic new-trade budget bounded by both ceilings.
 - يقرأ Windows Agent `trade_tick_value_loss` من MT5 لحساب stop-loss risk. غياب القيمة ينتج صفرًا ويمنع التقييم بدل الرجوع إلى قيمة عامة غير مؤكدة.
 - `SQLiteRiskDayStateStore` يحفظ UTC risk-day anchor وcash-flow-adjusted high-water mark في SQLite WAL، ويستخدم hash لحساب الحساب بدل تخزين المفتاح الأصلي.
 - أول anchor وأي rollover يجب أن يحدثا ضمن 30 ثانية بعد منتصف الليل UTC. يفشل النظام إذا بدأ منتصف اليوم أو فاتت نافذة rollover. فجوة sampling تتجاوز 60 ثانية تجعل HWM غير صالح ويظل النظام SAFE_HOLD حتى إعادة تأهيل مستقلة.
@@ -41,7 +41,7 @@
 - pre-trade assessment لا يقبل أرقام daily loss/drawdown/open positions أو margin assumptions من proposal؛ يأخذ قياسات الحساب من AccountRiskState ويحسب الحجم من remaining risk budget. يطلب MT5 `order_calc_margin` للكمية النهائية بالضبط، ويرفض نتيجة margin غير صالحة أو غير متاحة، ويشترط بقاء الهامش المتوقع دون حد السياسة.
 - SAFE_HOLD يعرض `null` للقياسات غير المتاحة بدل الإيحاء بأن المخاطر صفر، بينما new-trade budget يساوي صفرًا.
 - الاختبارات المتخصصة: 23 لـ Account Risk Ledger (تشمل pending-order fail-closed)، 9 لـ risk-day state، 24 لـ policy/pre-trade assessment، و2 لـ Windows Credential Manager secret validation.
-- ما زال يلزم: qualification فعلي لـ `trade_tick_value_loss` و`order_calc_margin` على حساب الوسيط ولكل فئة أصول/عملة، حدود concentration/correlation قابلة للتدقيق، احتياطيات commission/swap/slippage/gap، واختبار دورة حساب كاملة على حساب محدد. تكلفة commission/swap لا تخصم مرة ثانية من PnL لأنها داخلة بالفعل في Equity.
+- ما زال يلزم: persisted dedicated Supabase column for `remaining_drawdown_capacity` (currently present in canonical payload), qualification فعلي لـ `trade_tick_value_loss` و`order_calc_margin` على حساب الوسيط ولكل فئة أصول/عملة، حدود concentration/correlation قابلة للتدقيق، احتياطيات commission/swap/slippage/gap، واختبار دورة حساب كاملة على حساب محدد. تكلفة commission/swap لا تخصم مرة ثانية من PnL لأنها داخلة بالفعل في Equity.
 
 ## Cloud Core وSupabase
 

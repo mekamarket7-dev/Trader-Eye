@@ -534,7 +534,8 @@ class PostgresBrokerSnapshotRepository:
                     or daily_loss_fraction is None or drawdown_amount is None
                     or drawdown_fraction is None or open_position_risk is None
                     or remaining_capacity is None or remaining_drawdown_capacity is None
-                    or new_trade_budget == 0 or not history_complete or not positions_complete
+                    or new_trade_budget == 0 or new_trade_budget > remaining_drawdown_capacity
+                    or not history_complete or not positions_complete
                 ):
                     raise PersistenceIntegrityError(
                         "READY account risk state requires complete history/positions, metrics and no reasons"
@@ -554,15 +555,15 @@ class PostgresBrokerSnapshotRepository:
                        (account_id,calculated_at_utc,policy_id,policy_version,status,reason_codes,
                         account_currency,equity,margin_utilization_fraction,daily_net_pnl,
                         daily_loss_amount,daily_loss_fraction,drawdown_amount,drawdown_fraction,
-                        open_position_risk,remaining_daily_risk_capacity,new_trade_risk_budget,
-                        open_positions,source_agent_id,evidence_hash,payload)
-                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb)
+                        open_position_risk,remaining_daily_risk_capacity,remaining_drawdown_capacity,
+                        new_trade_risk_budget,open_positions,source_agent_id,evidence_hash,payload)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb)
                        ON CONFLICT (account_id,calculated_at_utc) DO NOTHING RETURNING id""",
                     (account_id, calculated_at, policy_id, policy_version, state_status, list(reasons),
                      currency, equity, margin_fraction, daily_net_pnl, daily_loss_amount,
                      daily_loss_fraction, drawdown_amount, drawdown_fraction, open_position_risk,
-                     remaining_capacity, new_trade_budget, open_positions, agent_id, risk_hash,
-                     _json(state_payload)),
+                     remaining_capacity, remaining_drawdown_capacity, new_trade_budget,
+                     open_positions, agent_id, risk_hash, _json(state_payload)),
                 ).fetchone()
                 if risk_row is None:
                     old_risk = db.execute(

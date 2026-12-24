@@ -124,8 +124,10 @@ def assess_trade(
     if (
         not isinstance(account_risk_state.daily_loss_fraction, Decimal)
         or not isinstance(account_risk_state.drawdown_fraction, Decimal)
+        or not isinstance(account_risk_state.remaining_drawdown_capacity, Decimal)
         or not account_risk_state.daily_loss_fraction.is_finite()
         or not account_risk_state.drawdown_fraction.is_finite()
+        or not account_risk_state.remaining_drawdown_capacity.is_finite()
     ):
         return _hold(policy, "ACCOUNT_RISK_METRICS_UNAVAILABLE")
     if (
@@ -139,6 +141,7 @@ def assess_trade(
         or not isinstance(account_risk_state.margin_utilization_fraction, Decimal)
         or not account_risk_state.margin_utilization_fraction.is_finite()
         or account_risk_state.margin_utilization_fraction < 0
+        or account_risk_state.remaining_drawdown_capacity < 0
     ):
         return _hold(policy, "ACCOUNT_RISK_METRICS_INVALID")
     if account_risk_state.open_positions >= policy.max_open_positions:
@@ -148,6 +151,8 @@ def assess_trade(
     if account_risk_state.drawdown_fraction >= policy.max_drawdown_fraction:
         return _reject(policy, "DRAWDOWN_LIMIT")
     risk_budget = account_risk_state.new_trade_risk_budget
+    if risk_budget > account_risk_state.remaining_drawdown_capacity:
+        return _hold(policy, "ACCOUNT_RISK_DRAWDOWN_BUDGET_MISMATCH")
     if risk_budget <= 0:
         return _hold(policy, "NO_REMAINING_RISK_CAPACITY")
 

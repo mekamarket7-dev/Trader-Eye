@@ -72,6 +72,7 @@ def ledger_state(policy=None, **overrides):
         "drawdown_fraction": Decimal("0"),
         "open_position_risk": Decimal("0"),
         "remaining_daily_risk_capacity": Decimal("500"),
+        "remaining_drawdown_capacity": Decimal("500"),
         "new_trade_risk_budget": Decimal("100"),
         "open_positions": 0,
         "calculated_at_utc": NOW,
@@ -289,3 +290,21 @@ def test_broker_margin_api_exception_returns_safe_hold():
     result = assess(margin_calculator=unavailable)
     assert result.decision.verdict is RiskVerdict.SAFE_HOLD
     assert result.decision.reason_codes == ("BROKER_MARGIN_CALCULATION_FAILED",)
+
+
+
+def test_assessor_rejects_missing_drawdown_headroom_metric():
+    result = assess(risk_state=ledger_state(remaining_drawdown_capacity=None))
+    assert result.decision.verdict is RiskVerdict.SAFE_HOLD
+    assert result.decision.reason_codes == ("ACCOUNT_RISK_METRICS_UNAVAILABLE",)
+
+
+def test_assessor_never_approves_more_than_remaining_drawdown_headroom():
+    result = assess(
+        risk_state=ledger_state(
+            new_trade_risk_budget=Decimal("100"),
+            remaining_drawdown_capacity=Decimal("50"),
+        )
+    )
+    assert result.decision.verdict is RiskVerdict.SAFE_HOLD
+    assert result.decision.reason_codes == ("ACCOUNT_RISK_DRAWDOWN_BUDGET_MISMATCH",)
