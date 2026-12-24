@@ -1,35 +1,47 @@
 # Trader Eye
 
-Trader Eye is a risk-first hybrid trading system. Its first objective is to prove safe, observable and repeatable operation in a demo environment—not to promise returns.
+Risk-first hybrid trading platform. The first executable vertical slice is the Windows Agent's **read-only MT5 observation path** and its durable local journal.
 
-## Current status
+## Safety posture
 
-- Repository foundation: in progress.
-- Cloud Core: not implemented.
-- Windows Agent / MT5 adapter: not implemented.
-- Operator Console: not implemented.
-- Operating mode: READ_ONLY.
-- Order submission: disabled by default.
-- Live trading: prohibited until separately approved acceptance gates pass.
+- Default mode: READ_ONLY.
+- This release contains no order-send, modify, close or delete operation.
+- MT5/broker remains authoritative for account, order and position state.
+- A failed connection or incomplete snapshot is not reported as healthy.
+- No strategy, model or analysis component can access the broker adapter directly.
+- Live trading remains prohibited until all prior acceptance gates pass and the owner explicitly approves it.
 
-## Safety principles
+## Repository status
 
-1. Broker/MT5 is authoritative for actual orders, positions and deals.
-2. AI output is advisory and cannot bypass deterministic Risk Authority.
-3. Unknown execution outcomes must be reconciled before retrying.
-4. Invalid, stale or conflicting critical data blocks new entries.
-5. Cloud disconnection blocks new entries; local management is allowed only under a valid cached policy and healthy broker connection.
-6. A source file existing is not proof that a feature works; every acceptance claim needs test evidence.
+Phase 0 is being closed through CI and build verification. Phase 1 implementation is underway. See `docs/21_PHASE_STATUS.md`.
 
-## Development
+## Windows Agent quick start
 
-Requires Python 3.11+.
+On the Windows machine where the MetaTrader 5 desktop terminal is installed and logged in:
+
+```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -e ".[mt5]"
+$env:TRADER_EYE_MODE = "READ_ONLY"
+$env:TRADER_EYE_SYMBOLS = "EURUSD,GBPUSD"
+$env:TRADER_EYE_JOURNAL = ".\runtime\agent-journal.sqlite3"
+python -m trader_eye_agent.main
+```
+
+The terminal must already be installed and connected. The adapter never logs in with credentials; it attaches to the locally running terminal session. Do not put broker passwords in environment files.
+
+## Development checks
 
 ```bash
 python -m pip install -e ".[dev]"
 ruff check .
 ruff format --check .
+mypy packages/domain/src packages/contracts/src packages/risk-engine/src packages/persistence/src apps/windows-agent/src
 pytest
 ```
 
-See `docs/` for architecture, workflow design, phase gates and decision records.
+## Design and evidence
+
+The diagrams in `docs/18_WORKFLOW_DESIGN.md` describe intended workflows. Implementation status is recorded separately and requires test or operational evidence. No source file or diagram alone proves readiness.

@@ -1,1 +1,1 @@
-"""Broker- and model-independent domain primitives."""
+"""Broker- and model-independent Trader Eye domain types."""

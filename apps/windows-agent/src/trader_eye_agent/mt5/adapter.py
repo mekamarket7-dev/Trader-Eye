@@ -1,0 +1,154 @@
+"""MetaTrader 5 Python integration, read-only by construction."""
+
+from datetime import datetime, timezone
+from decimal import Decimal
+from typing import Any
+
+from trader_eye_agent.broker import BrokerConnectionError
+from trader_eye_domain.models import (
+    AccountSnapshot,
+    OrderSnapshot,
+    PositionSnapshot,
+    QuoteSnapshot,
+    SymbolSpec,
+)
+
+
+def _decimal(value: Any) -> Decimal:
+    return Decimal(str(value))
+
+
+def _utc_from_epoch(value: int | float) -> datetime:
+    return datetime.fromtimestamp(value, tz=timezone.utc)
+
+
+class MetaTrader5ReadOnlyAdapter:
+    """Attaches to an already-running terminal; never logs in or sends trade requests."""
+
+    def __init__(self, mt5_module: Any | None = None) -> None:
+        if mt5_module is None:
+            try:
+                import MetaTrader5 as mt5_module  # type: ignore[import-not-found,no-redef]
+            except ImportError as exc:
+                raise RuntimeError(
+                    "MetaTrader5 package is unavailable; install Trader Eye with [mt5] on Windows"
+                ) from exc
+        self._mt5 = mt5_module
+        self._initialized = False
+
+    def connect(self) -> None:
+        if not self._mt5.initialize():
+            raise BrokerConnectionError(f"MT5 initialize failed: {self._mt5.last_error()}")
+        self._initialized = True
+        if not self.is_connected():
+            self.close()
+            raise BrokerConnectionError("MT5 terminal initialized but broker connection is down")
+
+    def is_connected(self) -> bool:
+        if not self._initialized:
+            return False
+        terminal = self._mt5.terminal_info()
+        return terminal is not None and bool(getattr(terminal, "connected", False))
+
+    def _require_connection(self) -> None:
+        if not self.is_connected():
+            raise BrokerConnectionError("MT5 terminal/broker connection is not healthy")
+
+    def account_snapshot(self) -> AccountSnapshot:
+        self._require_connection()
+        info = self._mt5.account_info()
+        if info is None:
+            raise BrokerConnectionError(f"MT5 account_info failed: {self._mt5.last_error()}")
+        return AccountSnapshot(
+            login=int(info.login),
+            server=str(info.server),
+            currency=str(info.currency),
+            balance=_decimal(info.balance),
+            equity=_decimal(info.equity),
+            margin=_decimal(info.margin),
+            margin_free=_decimal(info.margin_free),
+            leverage=int(info.leverage),
+            captured_at_utc=datetime.now(timezone.utc),
+        )
+
+    def symbol_spec(self, symbol: str) -> SymbolSpec:
+        self._require_connection()
+        info = self._mt5.symbol_info(symbol)
+        if info is None:
+            raise BrokerConnectionError(f"symbol_info({symbol}) failed: {self._mt5.last_error()}")
+        return SymbolSpec(
+            symbol=symbol,
+            digits=int(info.digits),
+            point=_decimal(info.point),
+            tick_size=_decimal(getattr(info, "trade_tick_size", info.point)),
+            tick_value=_decimal(getattr(info, "trade_tick_value", 0)),
+            contract_size=_decimal(getattr(info, "trade_contract_size", 0)),
+            volume_min=_decimal(info.volume_min),
+            volume_max=_decimal(info.volume_max),
+            volume_step=_decimal(info.volume_step),
+            trade_mode=int(info.trade_mode),
+            captured_at_utc=datetime.now(timezone.utc),
+        )
+
+    def quote(self, symbol: str) -> QuoteSnapshot:
+        self._require_connection()
+        tick = self._mt5.symbol_info_tick(symbol)
+        if tick is None:
+            raise BrokerConnectionError(f"symbol_info_tick({symbol}) failed: {self._mt5.last_error()}")
+        return QuoteSnapshot(
+            symbol=symbol,
+            bid=_decimal(tick.bid),
+            ask=_decimal(tick.ask),
+            time_msc=int(tick.time_msc),
+            captured_at_utc=datetime.now(timezone.utc),
+        )
+
+    def positions(self) -> tuple[PositionSnapshot, ...]:
+        self._require_connection()
+        rows = self._mt5.positions_get()
+        if rows is None:
+            raise BrokerConnectionError(f"positions_get failed: {self._mt5.last_error()}")
+        result = []
+        for row in rows:
+            side = "BUY" if row.type == self._mt5.POSITION_TYPE_BUY else "SELL"
+            result.append(
+                PositionSnapshot(
+                    ticket=int(row.ticket),
+                    symbol=str(row.symbol),
+                    side=side,
+                    volume=_decimal(row.volume),
+                    price_open=_decimal(row.price_open),
+                    stop_loss=_decimal(row.sl),
+                    take_profit=_decimal(row.tp),
+                    profit=_decimal(row.profit),
+                    time_utc=_utc_from_epoch(row.time),
+                )
+            )
+        return tuple(result)
+
+    def orders(self) -> tuple[OrderSnapshot, ...]:
+        self._require_connection()
+        rows = self._mt5.orders_get()
+        if rows is None:
+            raise BrokerConnectionError(f"orders_get failed: {self._mt5.last_error()}")
+        result = []
+        for row in rows:
+            result.append(
+                OrderSnapshot(
+                    ticket=int(row.ticket),
+                    symbol=str(row.symbol),
+                    order_type=str(row.type),
+                    volume_initial=_decimal(row.volume_initial),
+                    volume_current=_decimal(row.volume_current),
+                    price_open=_decimal(row.price_open),
+                    stop_loss=_decimal(row.sl),
+                    take_profit=_decimal(row.tp),
+                    time_setup_utc=_utc_from_epoch(row.time_setup),
+                )
+            )
+        return tuple(result)
+
+    def close(self) -> None:
+        if self._initialized:
+            self._mt5.shutdown()
+            self._initialized = False

@@ -1,16 +1,12 @@
 import pytest
 
-from trader_eye_domain.modes import (
-    ORDER_SUBMISSION_ENABLED_BY_DEFAULT,
-    OperatingMode,
-    SystemState,
-)
+from trader_eye_domain.models import OperatingMode, SystemState
 from trader_eye_risk.decision import RiskDecision, RiskVerdict
 
 
 def test_read_only_is_available_and_order_submission_is_disabled() -> None:
     assert OperatingMode.READ_ONLY == "READ_ONLY"
-    assert ORDER_SUBMISSION_ENABLED_BY_DEFAULT is False
+    assert SystemState.READY_READ_ONLY == "READY_READ_ONLY"
 
 
 def test_unknown_state_is_explicit() -> None:

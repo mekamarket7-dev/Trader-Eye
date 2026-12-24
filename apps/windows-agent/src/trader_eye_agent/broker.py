@@ -1,0 +1,26 @@
+"""Read-only broker port; deliberately exposes no trading methods."""
+
+from typing import Protocol
+
+from trader_eye_domain.models import (
+    AccountSnapshot,
+    OrderSnapshot,
+    PositionSnapshot,
+    QuoteSnapshot,
+    SymbolSpec,
+)
+
+
+class BrokerConnectionError(RuntimeError):
+    """Broker terminal is unavailable or disconnected."""
+
+
+class ReadOnlyBroker(Protocol):
+    def connect(self) -> None: ...
+    def is_connected(self) -> bool: ...
+    def account_snapshot(self) -> AccountSnapshot: ...
+    def symbol_spec(self, symbol: str) -> SymbolSpec: ...
+    def quote(self, symbol: str) -> QuoteSnapshot: ...
+    def positions(self) -> tuple[PositionSnapshot, ...]: ...
+    def orders(self) -> tuple[OrderSnapshot, ...]: ...
+    def close(self) -> None: ...
