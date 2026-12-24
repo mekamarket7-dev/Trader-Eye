@@ -41,6 +41,10 @@ def test_store_is_idempotent_and_loads_chronologically(tmp_path):
             "received": 2, "inserted": 2, "unchanged": 0,
         }
         assert store.sync("Demo|123", (first,))["unchanged"] == 1
+        observed_again = bar(
+            opened, captured=opened + timedelta(minutes=7),
+        )
+        assert store.sync("Demo|123", (observed_again,))["unchanged"] == 1
         loaded = store.load(
             "Demo|123", "EURUSD", BarTimeframe.M5,
             opened - timedelta(minutes=1), opened + timedelta(minutes=20),

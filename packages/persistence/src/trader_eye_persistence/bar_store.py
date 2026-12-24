@@ -53,7 +53,11 @@ class SQLiteOHLCBarStore:
         for key in ("open", "high", "low", "close"):
             data[key] = str(data[key])
         payload = json.dumps(data, sort_keys=True, separators=(",", ":"))
-        return payload, hashlib.sha256(payload.encode()).hexdigest()
+        fingerprint = dict(data)
+        # Capture time is observation metadata, not the immutable broker bar content.
+        fingerprint.pop("captured_at_utc")
+        canonical = json.dumps(fingerprint, sort_keys=True, separators=(",", ":"))
+        return payload, hashlib.sha256(canonical.encode()).hexdigest()
 
     def sync(self, account_key: str, bars: tuple[OHLCBar, ...]) -> dict[str, int]:
         key = self._account_key(account_key)
