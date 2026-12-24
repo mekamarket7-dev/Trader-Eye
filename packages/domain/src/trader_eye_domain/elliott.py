@@ -113,6 +113,7 @@ def analyze_elliott_impulse(
         for index in range(len(swings) - 5)
         if (candidate := _candidate(tuple(swings[index:index + 6]))) is not None
     )
+    evidence: tuple[str, ...]
     if len(candidates) == 1:
         status = ElliottCountStatus.PROVISIONAL
         direction = candidates[0].direction
