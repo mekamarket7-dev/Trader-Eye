@@ -1,6 +1,8 @@
 """Windows Agent read-only supervised entry point."""
 from __future__ import annotations
 
+import base64
+import binascii
 import os
 import signal
 import sys
@@ -15,6 +17,7 @@ from trader_eye_agent.cloud_client import (
     SQLiteRequestSequenceStore,
     build_cloud_snapshot_payload,
 )
+from trader_eye_agent.local_state.policy_cache import LocalPolicyCache
 from trader_eye_agent.mt5.adapter import MetaTrader5ReadOnlyAdapter
 from trader_eye_agent.runtime import ReadOnlyAgentRuntime
 from trader_eye_agent.supervisor import run_supervised
@@ -55,6 +58,20 @@ def main() -> int:
         os.getenv("TRADER_EYE_HISTORY_COVERAGE_CONFIRMED", "false").strip().lower() == "true"
     )
     history_refresh_seconds = int(os.getenv("TRADER_EYE_HISTORY_REFRESH_SECONDS", "60"))
+    raw_policy_key = os.getenv("TRADER_EYE_POLICY_SIGNING_KEY_B64", "").strip()
+    policy_cache = None
+    if raw_policy_key:
+        try:
+            policy_secret = base64.b64decode(raw_policy_key, validate=True)
+            if len(policy_secret) < 32:
+                raise ValueError("policy signing key must contain at least 32 bytes")
+            policy_cache = LocalPolicyCache(
+                Path(os.getenv("TRADER_EYE_POLICY_CACHE", "runtime/risk-policy.json")),
+                policy_secret,
+            )
+        except (ValueError, binascii.Error) as exc:
+            print(f"Invalid policy signing key configuration: {exc}", file=sys.stderr)
+            return 5
 
     cloud_url = os.getenv("TRADER_EYE_CLOUD_URL", "").strip()
     agent_id = os.getenv("TRADER_EYE_AGENT_ID", "").strip()
@@ -81,6 +98,7 @@ def main() -> int:
             runtime = ReadOnlyAgentRuntime(
                 MetaTrader5ReadOnlyAdapter(), journal, symbols, execution_state_store,
                 risk_day_state_store=risk_day_state_store,
+                policy_cache=policy_cache,
                 history_start_utc=history_start,
                 history_coverage_confirmed=history_confirmed,
                 history_refresh_interval_seconds=history_refresh_seconds,

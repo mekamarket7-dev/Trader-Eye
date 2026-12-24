@@ -105,6 +105,24 @@ def _safe_hold(
     )
 
 
+def safe_hold_account_risk_state(
+    *,
+    policy: RiskPolicy,
+    account: AccountSnapshot,
+    reason_codes: tuple[str, ...],
+    positions_count: int = 0,
+    now_utc: datetime | None = None,
+) -> AccountRiskState:
+    """Create a policy-bound SAFE_HOLD state when prerequisite evidence is absent."""
+    now = now_utc or datetime.now(timezone.utc)
+    _require_utc(now, "now_utc")
+    if not reason_codes or any(not item.strip() for item in reason_codes):
+        raise ValueError("SAFE_HOLD requires non-empty reason codes")
+    if positions_count < 0:
+        raise ValueError("positions_count cannot be negative")
+    return _safe_hold(account, now, list(reason_codes), positions_count, policy)
+
+
 def calculate_account_risk_state(
     *,
     policy: RiskPolicy,

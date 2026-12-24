@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
+from trader_eye_agent.local_state.policy_cache import LocalPolicyCache
 from trader_eye_agent.runtime import ReadOnlyAgentRuntime
 from trader_eye_domain.models import (
     AccountSnapshot,
@@ -12,6 +13,8 @@ from trader_eye_domain.models import (
 )
 from trader_eye_persistence.risk_day_state import SQLiteRiskDayStateStore
 from trader_eye_persistence.sqlite_journal import SQLiteEventJournal
+from trader_eye_risk.ledger import RiskLedgerStatus
+from trader_eye_risk.policy import RiskPolicy, sign_policy
 
 
 class FakeBroker:
@@ -227,3 +230,52 @@ def test_runtime_reuses_recent_history_snapshot_instead_of_refetching_each_cycle
         runtime.capture_once()
         runtime.capture_once()
         assert len(broker.history_windows) == 2
+
+
+def test_runtime_without_signed_policy_cache_reports_safe_hold(tmp_path):
+    broker = FakeBroker()
+    with SQLiteEventJournal(tmp_path / "journal.sqlite3") as journal:
+        runtime = ReadOnlyAgentRuntime(broker, journal, ("EURUSD",))
+        snapshot = runtime.capture_once()
+        assert snapshot["account_risk_state"] is None
+        assert snapshot["account_risk_state_status"] == "SAFE_HOLD"
+        assert snapshot["account_risk_state_error"] == "POLICY_CACHE_NOT_CONFIGURED"
+
+
+def test_runtime_binds_account_ledger_to_signed_policy_and_holds_without_day_anchor(tmp_path):
+    now = datetime.now(timezone.utc)
+    policy = RiskPolicy(
+        policy_id="runtime-demo", version=1, account_login=123, broker_server="Demo",
+        issued_at_utc=now - timedelta(minutes=1), expires_at_utc=now + timedelta(hours=1),
+        allowed_symbols=("EURUSD",), risk_per_trade_fraction=Decimal("0.01"),
+        max_daily_loss_fraction=Decimal("0.03"), max_drawdown_fraction=Decimal("0.10"),
+        max_spread_points=Decimal("30"), max_margin_utilization_fraction=Decimal("0.50"),
+        max_open_positions=3, kill_switch=False,
+    )
+    secret = b"p" * 32
+    policy_cache = LocalPolicyCache(tmp_path / "risk-policy.json", secret)
+    policy_cache.install(sign_policy(policy, secret), now_utc=now)
+
+    broker = FakeBroker()
+    broker.account_time = now.replace(hour=12, minute=0, second=0, microsecond=0)
+    history_start = now - timedelta(days=2)
+    with (
+        SQLiteEventJournal(tmp_path / "journal.sqlite3") as journal,
+        SQLiteRiskDayStateStore(tmp_path / "risk-day.sqlite3") as risk_store,
+    ):
+        runtime = ReadOnlyAgentRuntime(
+            broker, journal, ("EURUSD",),
+            risk_day_state_store=risk_store,
+            policy_cache=policy_cache,
+            history_start_utc=history_start,
+            history_coverage_confirmed=True,
+        )
+        snapshot = runtime.capture_once()
+
+    state = snapshot["account_risk_state"]
+    assert snapshot["history_complete"] is True
+    assert state["policy_id"] == "runtime-demo"
+    assert state["policy_version"] == 1
+    assert state["status"] == RiskLedgerStatus.SAFE_HOLD.value
+    assert "RISK_DAY_STATE_UNAVAILABLE" in state["reason_codes"]
+    assert state["new_trade_risk_budget"] == "0"

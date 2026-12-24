@@ -33,6 +33,10 @@ $env:TRADER_EYE_CLOUD_URL = "https://your-cloud-host"
 $env:TRADER_EYE_AGENT_ID = "owner-windows-01"
 $env:TRADER_EYE_AGENT_HMAC_KEY_B64 = "<provisioned-base64-key>"
 $env:TRADER_EYE_SEQUENCE_DB = ".\runtime\agent-sequence.sqlite3"
+# Optional signed risk policy. If absent, account_risk_state remains SAFE_HOLD.
+# Use a separate key from the Cloud Agent HMAC key.
+# $env:TRADER_EYE_POLICY_SIGNING_KEY_B64 = "<policy-signing-secret>"
+# $env:TRADER_EYE_POLICY_CACHE = ".\runtime\risk-policy.json"
 $env:TRADER_EYE_AGENT_INTERVAL_SECONDS = "15"
 $env:TRADER_EYE_HISTORY_REFRESH_SECONDS = "60"
 # Only after manually verifying the terminal's full "All History" range:
@@ -41,7 +45,7 @@ $env:TRADER_EYE_HISTORY_REFRESH_SECONDS = "60"
 python -m trader_eye_agent.main
 ```
 
-The Agent runs as a supervised foreground process, captures read-only snapshots every 15 seconds by default, and retries failures with bounded exponential backoff. Press Ctrl+C to stop it cleanly. It refreshes broker history every 60 seconds by default; current account/position/order/quote snapshots are refreshed each cycle. Full-history attestation is opt-in and must only be enabled after verifying "All History" and the earliest available account record in MT5. A first run outside the UTC risk-day boundary remains SAFE_HOLD for risk authorization. The terminal must already be installed and connected. The adapter never logs in with credentials; it attaches to the locally running terminal session. Do not put broker passwords in environment files.
+The Agent loads a locally signed, account-bound risk policy when configured and calculates an account-level risk state from the verified broker evidence. If no valid policy or day anchor exists, it explicitly remains SAFE_HOLD. The Agent runs as a supervised foreground process, captures read-only snapshots every 15 seconds by default, and retries failures with bounded exponential backoff. Press Ctrl+C to stop it cleanly. It refreshes broker history every 60 seconds by default; current account/position/order/quote snapshots are refreshed each cycle. Full-history attestation is opt-in and must only be enabled after verifying "All History" and the earliest available account record in MT5. A first run outside the UTC risk-day boundary remains SAFE_HOLD for risk authorization. The terminal must already be installed and connected. The adapter never logs in with credentials; it attaches to the locally running terminal session. Do not put broker passwords in environment files.
 
 ## Trusted Cloud Core → Supabase persistence
 

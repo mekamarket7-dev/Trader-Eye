@@ -106,4 +106,11 @@ The deterministic pre-trade assessor now requires an `AccountRiskState` produced
 
 The proposal contains market/order parameters only. Approved volume is calculated from the ledger's remaining new-trade risk budget, loss-side tick value, stop distance and broker volume step. Projected margin includes existing margin plus proposed margin and is checked against equity. The entry must equal the current executable quote side (ask for BUY, bid for SELL). Any missing/invalid account-risk evidence returns `SAFE_HOLD`; it cannot be overridden by the model.
 
-This closes the deterministic calculation-to-assessment contract at unit level. It does not yet wire a signed policy cache and current ledger into the running Windows Agent, and no broker order submission has been implemented.
+The Windows Agent now loads a signed policy from `LocalPolicyCache`, converts the verified broker history into typed ledger deals, calculates the policy-bound `AccountRiskState`, and journals the result. A missing/expired/corrupt policy, incomplete history, unavailable day anchor, stale account evidence or invalid high-water-mark continuity produces `SAFE_HOLD`. This still does not enable order submission: a trusted policy issuer/distribution workflow, actual MT5 qualification, demo execution implementation and end-to-end recovery tests remain open.
+
+
+## Runtime policy configuration
+
+The Windows Agent accepts a separate `TRADER_EYE_POLICY_SIGNING_KEY_B64` (at least 32 random bytes) and `TRADER_EYE_POLICY_CACHE` path. This key is distinct from the Cloud Core agent-ingress HMAC key. The cache verifies HMAC-SHA256, account binding, policy expiry and monotonic policy versions. Do not reuse the agent-ingress key. The key should be injected through a protected Windows secret store; the current CLI environment-variable hook is a bootstrap mechanism, not the final secret-management integration.
+
+No policy is bundled by default. If the cache or signing key is absent, the runtime explicitly reports `account_risk_state_status=SAFE_HOLD` and does not invent risk limits. A signed policy issuer, operator approval workflow and authenticated policy delivery are not yet deployed.

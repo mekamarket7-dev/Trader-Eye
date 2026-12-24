@@ -6,7 +6,15 @@ from decimal import Decimal
 from typing import Any, cast
 
 from trader_eye_agent.broker import ReadOnlyBroker
+from trader_eye_agent.local_state.policy_cache import LocalPolicyCache, PolicyCacheError
 from trader_eye_domain.models import PositionSnapshot, SystemState
+from trader_eye_risk.ledger import (
+    DealCategory,
+    RiskLedgerDeal,
+    RiskLedgerStatus,
+    calculate_account_risk_state,
+    safe_hold_account_risk_state,
+)
 from trader_eye_persistence.risk_day_state import (
     RiskDayStateUnavailable,
     SQLiteRiskDayStateStore,
@@ -62,6 +70,7 @@ class ReadOnlyAgentRuntime:
         execution_state_store: ExecutionStateStore | None = None,
         *,
         risk_day_state_store: SQLiteRiskDayStateStore | None = None,
+        policy_cache: LocalPolicyCache | None = None,
         history_start_utc: datetime | None = None,
         history_coverage_confirmed: bool = False,
         history_refresh_interval_seconds: int = 60,
@@ -74,6 +83,7 @@ class ReadOnlyAgentRuntime:
         self._symbols = normalized
         self._execution_state_store = execution_state_store
         self._risk_day_state_store = risk_day_state_store
+        self._policy_cache = policy_cache
         if history_start_utc is not None and (
             history_start_utc.tzinfo is None
             or history_start_utc.utcoffset() != timezone.utc.utcoffset(history_start_utc)
@@ -217,6 +227,77 @@ class ReadOnlyAgentRuntime:
                         except RiskDayStateUnavailable as exc:
                             risk_day_state_error = str(exc)
 
+            captured_at = datetime.now(timezone.utc)
+            account_risk_state = None
+            account_risk_state_error: str | None = None
+            if self._policy_cache is None:
+                account_risk_state_error = "POLICY_CACHE_NOT_CONFIGURED"
+            else:
+                try:
+                    policy = self._policy_cache.load(now_utc=captured_at)
+                except PolicyCacheError as exc:
+                    account_risk_state_error = f"POLICY_CACHE_UNAVAILABLE: {exc}"
+                else:
+                    if risk_day_state is None:
+                        hold_reason = (
+                            "BROKER_HISTORY_INCOMPLETE" if not history_complete
+                            else "RISK_DAY_STATE_UNAVAILABLE"
+                        )
+                        account_risk_state = safe_hold_account_risk_state(
+                            policy=policy,
+                            account=account,
+                            reason_codes=(hold_reason,),
+                            positions_count=len(positions),
+                            now_utc=captured_at,
+                        )
+                        if risk_day_state_error:
+                            account_risk_state_error = risk_day_state_error
+                    else:
+                        cash_flow_types = {"2", "3", "5", "6"}
+                        non_trading_cost_types = {"4", "7", "8", "9", "10", "11", "12"}
+                        trading_types = {"0", "1"}
+                        risk_deals = tuple(
+                            RiskLedgerDeal(
+                                idempotency_key=f"mt5:{deal.ticket}",
+                                occurred_at_utc=deal.time_utc,
+                                amount=deal.profit + deal.commission + deal.swap + deal.fee,
+                                currency=account.currency,
+                                category=(
+                                    DealCategory.CASH_FLOW if deal.deal_type in cash_flow_types
+                                    else DealCategory.NON_TRADING_COST
+                                    if deal.deal_type in non_trading_cost_types
+                                    else DealCategory.TRADING
+                                    if deal.deal_type in trading_types
+                                    else DealCategory.OTHER
+                                ),
+                            )
+                            for deal in deals
+                        )
+                        account_risk_state = calculate_account_risk_state(
+                            policy=policy,
+                            account=account,
+                            positions=positions,
+                            symbol_specs=specs,
+                            quotes=quotes,
+                            deals=risk_deals,
+                            day_start_utc=risk_day_state["day_start_utc"],
+                            day_open_equity=risk_day_state["day_open_equity"],
+                            cashflow_adjusted_high_watermark_equity=(
+                                risk_day_state["cashflow_adjusted_high_watermark_equity"]
+                            ),
+                            history_complete=history_complete,
+                            positions_complete=True,
+                            positions_observed_at_utc=captured_at,
+                            now_utc=captured_at,
+                            high_watermark_valid=bool(risk_day_state["high_watermark_valid"]),
+                        )
+                    if (
+                        account_risk_state is not None
+                        and account_risk_state.status is RiskLedgerStatus.SAFE_HOLD
+                        and account_risk_state_error is None
+                    ):
+                        account_risk_state_error = ";".join(account_risk_state.reason_codes)
+
             previous_event = self._journal.latest_event("BROKER_READ_ONLY_SNAPSHOT")
             previous_positions = None
             if previous_event is not None:
@@ -257,12 +338,19 @@ class ReadOnlyAgentRuntime:
                 "history_errors": history_errors,
                 "risk_day_state": risk_day_state,
                 "risk_day_state_error": risk_day_state_error,
+                "account_risk_state": (
+                    asdict(account_risk_state) if account_risk_state is not None else None
+                ),
+                "account_risk_state_status": (
+                    account_risk_state.status.value if account_risk_state is not None else "SAFE_HOLD"
+                ),
+                "account_risk_state_error": account_risk_state_error,
                 "positions_complete": True,
                 "account_kind": "UNKNOWN",
                 "position_observations": [asdict(item) for item in observations],
                 "reconciliation": asdict(position_reconciliation),
                 "broker_reconciliation": asdict(broker_reconciliation),
-                "captured_at_utc": datetime.now(timezone.utc),
+                "captured_at_utc": captured_at,
             }
             journal_payload = cast(dict[str, Any], _json_value(snapshot))
             journal_payload["account"]["login"] = f"***{str(account.login)[-4:]}"
@@ -278,6 +366,20 @@ class ReadOnlyAgentRuntime:
             self._journal.append(
                 "POSITION_OBSERVATIONS",
                 {"observations": _json_value([asdict(item) for item in observations])},
+            )
+            self._journal.append(
+                "ACCOUNT_RISK_STATE",
+                {
+                    "state": (
+                        _json_value(asdict(account_risk_state))
+                        if account_risk_state is not None else None
+                    ),
+                    "status": (
+                        account_risk_state.status.value
+                        if account_risk_state is not None else "SAFE_HOLD"
+                    ),
+                    "error": account_risk_state_error,
+                },
             )
             self._journal.append(
                 "BROKER_HISTORY_SYNC_STATUS",
