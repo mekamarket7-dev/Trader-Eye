@@ -98,3 +98,15 @@ transition must still attach the broker ticket. Conflicting non-empty comments,
 duplicate local magic values, or a deal ticket/magic contradiction fail closed.
 Non-trading cost rows are never used as tag evidence. This tag must be included
 by the future MT5 submission adapter before Demo Execution can be enabled.
+
+
+### Limits of the deterministic tag
+
+The SHA-256-derived magic/comment pair is an identifier for correlation, not a
+cryptographic authentication mechanism. A broker or user can rewrite order
+comments, and an informed actor could deliberately copy a visible tag. The
+reconciler therefore treats it as supporting evidence only, requires account
+scope, rejects conflicting fields/collisions, and never advances intent state
+automatically. The future submission adapter must apply the tag before order
+submission and broker-specific retention/truncation behavior must be tested on
+Demo before this reconciliation path can be considered qualified.
