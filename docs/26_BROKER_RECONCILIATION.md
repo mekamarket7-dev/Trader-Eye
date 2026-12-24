@@ -68,3 +68,14 @@ linkage. Some brokers may associate a cost row with a position identifier while
 leaving its symbol empty; only BUY/SELL trade deals are valid evidence of the
 position's opening origin. The full account ledger still retains and classifies
 those cost rows separately.
+
+
+### Origin proof hardening
+
+For every current open position, a linked MT5 position identifier is not enough
+by itself. The linked trade-deal history must contain an opening or INOUT entry
+(`entry_type` 0 or 2), that deal's order ticket must map to a local execution
+intent, and its symbol must equal the position symbol. Closing-only deals and
+cross-symbol links produce SAFE_HOLD. Non-trading commission/fee rows are not
+used as position-origin evidence, even if the broker associates them with a
+position identifier.

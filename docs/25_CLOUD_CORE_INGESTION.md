@@ -64,3 +64,13 @@ Store this structure only in the Cloud Core secret manager (replace the illustra
 ```
 
 A credential without the account fields is rejected at startup. A request signed by a valid key but carrying another account login, server or deposit currency is rejected with HTTP 401 before any database write.
+
+
+## Authenticate before parsing
+
+The HTTP API now delegates raw request processing to
+`CloudIngestionService.ingest_raw`. It verifies the bounded body HMAC,
+timestamp, nonce format and monotonic sequence envelope before decoding JSON.
+Malformed or unauthenticated bodies are never forwarded to the repository.
+The API retains generic client errors and does not expose database or signature
+details in responses.
