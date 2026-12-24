@@ -103,3 +103,22 @@ def test_history_range_must_be_utc_and_ordered():
     with pytest.raises(ValueError):
         adapter.history_deals(start.replace(tzinfo=None), end)
     adapter.close()
+
+
+def test_non_trade_balance_deal_with_empty_symbol_is_preserved():
+    row = SimpleNamespace(
+        ticket=9, order=0, position_id=0, symbol="", type=2, entry=0,
+        volume=Decimal("0"), price=Decimal("0"), commission=Decimal("0"),
+        swap=Decimal("0"), profit=Decimal("250"), fee=Decimal("0"),
+        time=210, time_msc=210000, magic=0, reason=0,
+    )
+    module = FakeMT5(deals=(row,))
+    adapter = MetaTrader5ReadOnlyAdapter(module)
+    adapter.connect()
+    start, end = _range()
+    deals = adapter.history_deals(start, end)
+    assert len(deals) == 1
+    assert deals[0].symbol == ""
+    assert deals[0].position_id is None
+    assert deals[0].profit == Decimal("250")
+    adapter.close()

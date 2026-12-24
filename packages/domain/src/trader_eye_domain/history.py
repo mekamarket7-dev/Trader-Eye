@@ -1,6 +1,7 @@
 """Validated historical broker order and deal records.
 
 Timestamps are normalized to UTC. Broker tickets are scoped by account, not globally.
+A deal may have an empty symbol for balance/credit/commission account operations.
 """
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -76,12 +77,12 @@ class DealSnapshot:
     reason: int
 
     def __post_init__(self) -> None:
-        if self.ticket <= 0 or not self.symbol.strip() or not self.deal_type or not self.entry_type:
+        if self.ticket <= 0 or not self.deal_type or not self.entry_type:
             raise ValueError("deal identity is invalid")
-        for field in ("order_ticket", "position_id"):
-            value = getattr(self, field)
-            if value is not None and value <= 0:
-                raise ValueError(f"{field} must be positive when supplied")
+        if self.position_id is not None and self.position_id <= 0:
+            raise ValueError("position_id must be positive when supplied")
+        if self.order_ticket is not None and self.order_ticket <= 0:
+            raise ValueError("order_ticket must be positive when supplied")
         for field in ("volume", "price"):
             _finite(getattr(self, field), field, non_negative=True)
         for field in ("commission", "swap", "profit", "fee"):
