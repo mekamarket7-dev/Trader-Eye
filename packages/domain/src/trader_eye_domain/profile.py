@@ -79,15 +79,19 @@ def calculate_tpo_profile(
     included = {poc_bin}
     included_count = counts[poc_bin]
     while included_count < target:
-        lower = min(included) - 1
-        upper = max(included) + 1
-        lower_count = counts.get(lower, 0)
-        upper_count = counts.get(upper, 0)
-        if lower_count == 0 and upper_count == 0:
+        lower_candidates = [index for index in counts if index < min(included)]
+        upper_candidates = [index for index in counts if index > max(included)]
+        lower = max(lower_candidates) if lower_candidates else None
+        upper = min(upper_candidates) if upper_candidates else None
+        lower_count = counts.get(lower, 0) if lower is not None else 0
+        upper_count = counts.get(upper, 0) if upper is not None else 0
+        if lower is None and upper is None:
             break
-        chosen = lower if lower_count >= upper_count else upper
+        chosen = lower if lower_count >= upper_count and lower is not None else upper
+        if chosen is None:
+            break
         included.add(chosen)
-        included_count += counts.get(chosen, 0)
+        included_count += counts[chosen]
     center = lambda index: (Decimal(index) + Decimal("0.5")) * price_step
     ordered_counts = tuple(
         (center(index), counts[index]) for index in sorted(counts)
