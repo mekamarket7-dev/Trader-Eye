@@ -81,7 +81,11 @@ python -m build
 
 ## Market history and analysis
 
-The Windows Agent can collect closed MT5 OHLC bars for M5/M15/H1 by default, persist them locally, and produce deterministic replay, confirmed price-action structure, technical indicators and optional per-series market-regime reports. Configure the history window and explicit regime thresholds through the TRADER_EYE_BAR_* and TRADER_EYE_REGIME_THRESHOLDS_JSON settings. FX tick volume is broker-specific and is not centralized traded volume. See docs/31_OHLC_MARKET_HISTORY_REPLAY.md and docs/21_PHASE_STATUS.md. These analytics do not authorize orders.
+The Windows Agent can collect closed MT5 OHLC bars for M5/M15/H1 by default, persist them locally, and produce deterministic replay, confirmed price-action structure, technical indicators and optional per-series market-regime reports. The analysis set now includes Fibonacci, SMC/Liquidity, TPO, Elliott/Wyckoff, multi-timeframe confluence, scheduled-event risk and a fail-closed scalping cost gate. FX tick volume is broker-specific and is not centralized traded volume; true Volume Profile/Order Flow remain unavailable without qualified per-price and Bid/Ask volume.
+
+Cloud OHLC batch-sync code and an account-scoped migration are in the repository, but the migration has not been applied to production and Cloud Core has not been deployed/authenticated. The provider-neutral AI gateway is implemented but no external model provider or API key is configured. A deterministic OHLC backtester, fold-local walk-forward runner, IID trade bootstrap and immutable experiment registry are available; they have not yet been qualified against real broker history or a production strategy. None of these analytics authorizes orders.
+
+See docs/30_MARKET_DATA_QUALITY.md, docs/31_OHLC_MARKET_HISTORY_REPLAY.md, docs/32_FIBONACCI_SMC_TPO_ANALYSIS.md, docs/34_ELLIOTT_WYCKOFF_CANDIDATE_ENGINES.md, docs/35_MULTI_TIMEFRAME_EVENT_AND_COST_GATES.md, docs/36_ANALYSIS_ROUTING_AND_SCENARIO_SYNTHESIS.md, docs/37_PROVIDER_NEUTRAL_MODEL_GATEWAY.md, docs/38_BACKTEST_AND_WALK_FORWARD.md, docs/39_STRATEGY_LAB_EXPERIMENTS.md and docs/21_PHASE_STATUS.md.
 
 ## Design and evidence
 
