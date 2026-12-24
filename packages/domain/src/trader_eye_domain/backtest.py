@@ -297,10 +297,12 @@ def run_bar_backtest(
             net = gross
             last_exit_index = len(bars) - 1
         else:
+            assert exit_price is not None
             gross, total_cost, net = _pnl(
                 signal.direction, entry, exit_price, signal.volume_lots, costs
             )
             last_exit_index = exit_index
+        assert exit_price is not None
         trades.append(BacktestTrade(
             signal.signal_id, signal.strategy_id, signal.strategy_version,
             signal.direction, entry_bar.open_time_utc, entry,
