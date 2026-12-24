@@ -23,7 +23,7 @@ On the Windows machine where the MetaTrader 5 desktop terminal is installed and 
 py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-python -m pip install -e ".[mt5]"
+python -m pip install -e ".[mt5,policy]"
 $env:TRADER_EYE_MODE = "READ_ONLY"
 $env:TRADER_EYE_SYMBOLS = "EURUSD,GBPUSD"
 $env:TRADER_EYE_JOURNAL = ".\runtime\agent-journal.sqlite3"
@@ -34,8 +34,8 @@ $env:TRADER_EYE_AGENT_ID = "owner-windows-01"
 $env:TRADER_EYE_AGENT_HMAC_KEY_B64 = "<provisioned-base64-key>"
 $env:TRADER_EYE_SEQUENCE_DB = ".\runtime\agent-sequence.sqlite3"
 # Optional signed risk policy. If absent, account_risk_state remains SAFE_HOLD.
-# Use a separate key from the Cloud Agent HMAC key.
-# $env:TRADER_EYE_POLICY_SIGNING_KEY_B64 = "<policy-signing-secret>"
+# Ed25519 public verification key only; the private signing key stays with the trusted issuer.
+# $env:TRADER_EYE_POLICY_VERIFY_KEY_B64 = "<base64-public-key>"
 # $env:TRADER_EYE_POLICY_CACHE = ".\runtime\risk-policy.json"
 $env:TRADER_EYE_AGENT_INTERVAL_SECONDS = "15"
 $env:TRADER_EYE_HISTORY_REFRESH_SECONDS = "60"
@@ -51,7 +51,7 @@ The Agent loads a locally signed, account-bound risk policy when configured and 
 
 The `trader_eye` schema remains private and is not exposed through PostgREST. Cloud Core connects directly to Supabase PostgreSQL over TLS using the restricted `trader_eye_runtime` login, not a service-role API key. See `docs/23_SUPABASE_BACKEND_INTEGRATION.md` and `docs/24_SUPABASE_RUNTIME_ROLE.md` for role provisioning and runtime setup.
 
-Install the optional dependencies with `python -m pip install -e ".[postgres,cloud]"`. Configure `TRADER_EYE_DATABASE_URL` and `TRADER_EYE_AGENT_KEYS_JSON` only in the Cloud Core secret manager. Each agent credential is bound to one exact broker login, server and deposit currency. Do not put credentials in the Windows client, repository, `.env.example`, or chat.
+Install the optional dependencies with `python -m pip install -e ".[postgres,cloud,policy]"`. Configure `TRADER_EYE_DATABASE_URL` and `TRADER_EYE_AGENT_KEYS_JSON` only in the Cloud Core secret manager. Each agent credential is bound to one exact broker login, server and deposit currency. Do not put credentials in the Windows client, repository, `.env.example`, or chat.
 
 Run the internal API behind TLS ingress:
 
@@ -66,7 +66,7 @@ A real authenticated database write/read smoke test remains pending until the op
 ## Development checks
 
 ```bash
-python -m pip install -e ".[dev]"
+python -m pip install -e ".[dev,policy]"
 ruff format .
 ruff check .
 mypy packages/domain/src packages/contracts/src packages/risk-engine/src packages/persistence/src packages/position-management/src packages/reconciliation/src apps/windows-agent/src apps/cloud-core/src

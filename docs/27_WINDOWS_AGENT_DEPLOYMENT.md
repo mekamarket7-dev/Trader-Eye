@@ -8,8 +8,8 @@ The Agent is a foreground supervised Python process. For a personal MT5 desktop 
 ## Install
 
 1. Install MT5 and log in to the intended DEMO account.
-2. Create/activate the project virtual environment and install the mt5 extra.
-3. Provision non-secret settings and protected credentials. Policy signing key and Cloud Agent HMAC key must be separate. Windows Credential Manager integration is not yet implemented; do not store real secrets in source control or share them in chat.
+2. Create/activate the project virtual environment and install the mt5 and policy extras.
+3. Provision non-secret settings and protected credentials. Only the Ed25519 public verification key belongs on Windows; the private policy-signing key remains with the trusted issuer/Cloud Core. It is distinct from the Cloud Agent ingress HMAC key. Windows Credential Manager integration for the ingress HMAC key is not yet implemented; do not store private secrets in source control or share them in chat.
 4. In a PowerShell session under the MT5 user, run:
 
     .\scripts\install_windows_agent_task.ps1 -RepositoryPath "C:\Trader-Eye" -PythonExe "C:\Trader-Eye\.venv\Scripts\python.exe"

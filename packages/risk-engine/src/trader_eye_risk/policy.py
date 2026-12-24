@@ -1,12 +1,10 @@
-"""Validated, immutable risk policies and authenticated policy envelopes.
+"""Validated risk policies with asymmetric Ed25519 signatures.
 
-The HMAC key must be provisioned outside the repository (Windows secret store in
-production). This module intentionally has no model-gateway dependency.
+The signing private key belongs only to a trusted policy issuer. Windows Agents
+receive the public verification key and cannot forge or loosen their own policy.
 """
 from __future__ import annotations
 
-import hashlib
-import hmac
 import json
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -57,8 +55,11 @@ class RiskPolicy:
         _utc(self.expires_at_utc, "expires_at_utc")
         if self.expires_at_utc <= self.issued_at_utc:
             raise ValueError("policy expiry must follow issue time")
-        if (not self.allowed_symbols or any(not item.strip() for item in self.allowed_symbols)
-                or len(set(self.allowed_symbols)) != len(self.allowed_symbols)):
+        if (
+            not self.allowed_symbols
+            or any(not item.strip() for item in self.allowed_symbols)
+            or len(set(self.allowed_symbols)) != len(self.allowed_symbols)
+        ):
             raise ValueError("allowed_symbols must be non-empty and unique")
         for name in (
             "risk_per_trade_fraction", "max_daily_loss_fraction",
@@ -125,33 +126,57 @@ class RiskPolicy:
             "max_drawdown_fraction": str(self.max_drawdown_fraction),
             "max_spread_points": str(self.max_spread_points),
             "max_margin_utilization_fraction": str(self.max_margin_utilization_fraction),
-            "max_open_positions": self.max_open_positions, "kill_switch": self.kill_switch,
+            "max_open_positions": self.max_open_positions,
+            "kill_switch": self.kill_switch,
         }
 
 
 def canonical_policy_bytes(payload: dict[str, Any]) -> bytes:
-    return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode()
+    return json.dumps(
+        payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True
+    ).encode()
 
 
-def sign_policy(policy: RiskPolicy, secret: bytes) -> dict[str, Any]:
-    if len(secret) < 32:
-        raise ValueError("policy signing secret must contain at least 32 bytes")
+def sign_policy(policy: RiskPolicy, private_key_bytes: bytes) -> dict[str, Any]:
+    """Sign a policy with a 32-byte Ed25519 private key (trusted issuer only)."""
+    if len(private_key_bytes) != 32:
+        raise ValueError("Ed25519 private key must contain exactly 32 bytes")
+    try:
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    except ImportError as exc:
+        raise RuntimeError("Install the [policy] extra to sign/verify risk policies") from exc
+    private_key = Ed25519PrivateKey.from_private_bytes(private_key_bytes)
     payload = policy.to_payload()
-    signature = hmac.new(secret, canonical_policy_bytes(payload), hashlib.sha256).hexdigest()
-    return {"payload": payload, "signature": signature, "algorithm": "HMAC-SHA256"}
+    signature = private_key.sign(canonical_policy_bytes(payload)).hex()
+    return {"payload": payload, "signature": signature, "algorithm": "Ed25519"}
 
 
-def verify_policy_envelope(envelope: dict[str, Any], secret: bytes) -> RiskPolicy:
+def verify_policy_envelope(envelope: dict[str, Any], public_key_bytes: bytes) -> RiskPolicy:
+    """Verify a signed policy using only the 32-byte Ed25519 public key."""
     if set(envelope) != {"payload", "signature", "algorithm"}:
         raise ValueError("invalid policy envelope schema")
-    if envelope["algorithm"] != "HMAC-SHA256":
+    if envelope["algorithm"] != "Ed25519":
         raise ValueError("unsupported policy signature algorithm")
-    if len(secret) < 32:
-        raise ValueError("policy signing secret must contain at least 32 bytes")
+    if len(public_key_bytes) != 32:
+        raise ValueError("Ed25519 public key must contain exactly 32 bytes")
     payload = envelope["payload"]
-    if not isinstance(payload, dict) or not isinstance(envelope["signature"], str):
+    signature_hex = envelope["signature"]
+    if not isinstance(payload, dict) or not isinstance(signature_hex, str):
         raise ValueError("invalid policy envelope values")
-    expected = hmac.new(secret, canonical_policy_bytes(payload), hashlib.sha256).hexdigest()
-    if not hmac.compare_digest(expected, envelope["signature"]):
-        raise ValueError("policy signature verification failed")
+    try:
+        signature = bytes.fromhex(signature_hex)
+    except ValueError as exc:
+        raise ValueError("policy signature encoding is invalid") from exc
+    if len(signature) != 64:
+        raise ValueError("Ed25519 signature must contain exactly 64 bytes")
+    try:
+        from cryptography.exceptions import InvalidSignature
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+    except ImportError as exc:
+        raise RuntimeError("Install the [policy] extra to sign/verify risk policies") from exc
+    public_key = Ed25519PublicKey.from_public_bytes(public_key_bytes)
+    try:
+        public_key.verify(signature, canonical_policy_bytes(payload))
+    except InvalidSignature as exc:
+        raise ValueError("policy signature verification failed") from exc
     return RiskPolicy.from_payload(payload)

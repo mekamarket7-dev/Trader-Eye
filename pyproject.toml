@@ -14,6 +14,7 @@ dependencies = []
 mt5 = ["MetaTrader5>=5.0.45; platform_system == 'Windows'"]
 postgres = ["psycopg[binary]>=3.2,<4"]
 cloud = ["fastapi>=0.115,<1", "uvicorn[standard]>=0.30,<1"]
+policy = ["cryptography>=43,<50"]
 dev = ["pytest>=9.0.3,<10", "ruff>=0.9,<1", "mypy>=1.13,<2"]
 
 [tool.setuptools.packages.find]

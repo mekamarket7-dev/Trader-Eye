@@ -111,6 +111,6 @@ The Windows Agent now loads a signed policy from `LocalPolicyCache`, converts th
 
 ## Runtime policy configuration
 
-The Windows Agent accepts a separate `TRADER_EYE_POLICY_SIGNING_KEY_B64` (at least 32 random bytes) and `TRADER_EYE_POLICY_CACHE` path. This key is distinct from the Cloud Core agent-ingress HMAC key. The cache verifies HMAC-SHA256, account binding, policy expiry and monotonic policy versions. Do not reuse the agent-ingress key. The key should be injected through a protected Windows secret store; the current CLI environment-variable hook is a bootstrap mechanism, not the final secret-management integration.
+The Windows Agent accepts `TRADER_EYE_POLICY_VERIFY_KEY_B64`, an Ed25519 public verification key of exactly 32 bytes, and a `TRADER_EYE_POLICY_CACHE` path. The private signing key remains only with a trusted policy issuer/Cloud Core and is never installed on Windows Agents. The cache verifies Ed25519, account binding, policy expiry and monotonic policy versions. The public verification key is distinct from the Cloud Agent ingress HMAC key.
 
-No policy is bundled by default. If the cache or signing key is absent, the runtime explicitly reports `account_risk_state_status=SAFE_HOLD` and does not invent risk limits. A signed policy issuer, operator approval workflow and authenticated policy delivery are not yet deployed.
+No policy is bundled by default. If the cache or public verification key is absent, the runtime explicitly reports `account_risk_state_status=SAFE_HOLD` and does not invent risk limits. A signed policy issuer, operator approval workflow and authenticated policy delivery are not yet deployed.

@@ -23,16 +23,16 @@ def _require_utc(value: datetime) -> None:
 
 
 class LocalPolicyCache:
-    def __init__(self, path: Path, signing_secret: bytes) -> None:
-        if len(signing_secret) < 32:
-            raise ValueError("policy signing secret must contain at least 32 bytes")
+    def __init__(self, path: Path, verification_key: bytes) -> None:
+        if len(verification_key) != 32:
+            raise ValueError("policy verification key must contain exactly 32 bytes")
         self._path = path
-        self._secret = signing_secret
+        self._public_key = verification_key
 
     def install(self, envelope: dict[str, Any], now_utc: datetime | None = None) -> RiskPolicy:
         now = now_utc or datetime.now(timezone.utc)
         _require_utc(now)
-        policy = verify_policy_envelope(envelope, self._secret)
+        policy = verify_policy_envelope(envelope, self._public_key)
         if not policy.issued_at_utc <= now < policy.expires_at_utc:
             raise PolicyCacheError("refusing expired or not-yet-valid policy")
 
@@ -41,7 +41,7 @@ class LocalPolicyCache:
         if self._path.exists():
             try:
                 existing_envelope = json.loads(self._path.read_text(encoding="utf-8"))
-                current = verify_policy_envelope(existing_envelope, self._secret)
+                current = verify_policy_envelope(existing_envelope, self._public_key)
             except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
                 raise PolicyCacheError("existing policy cache is corrupt; manual recovery required") from exc
             if policy.account_login != current.account_login or policy.broker_server != current.broker_server:

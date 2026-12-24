@@ -58,19 +58,19 @@ def main() -> int:
         os.getenv("TRADER_EYE_HISTORY_COVERAGE_CONFIRMED", "false").strip().lower() == "true"
     )
     history_refresh_seconds = int(os.getenv("TRADER_EYE_HISTORY_REFRESH_SECONDS", "60"))
-    raw_policy_key = os.getenv("TRADER_EYE_POLICY_SIGNING_KEY_B64", "").strip()
+    raw_policy_key = os.getenv("TRADER_EYE_POLICY_VERIFY_KEY_B64", "").strip()
     policy_cache = None
     if raw_policy_key:
         try:
-            policy_secret = base64.b64decode(raw_policy_key, validate=True)
-            if len(policy_secret) < 32:
-                raise ValueError("policy signing key must contain at least 32 bytes")
+            policy_public_key = base64.b64decode(raw_policy_key, validate=True)
+            if len(policy_public_key) != 32:
+                raise ValueError("Ed25519 policy verification key must contain exactly 32 bytes")
             policy_cache = LocalPolicyCache(
                 Path(os.getenv("TRADER_EYE_POLICY_CACHE", "runtime/risk-policy.json")),
-                policy_secret,
+                policy_public_key,
             )
         except (ValueError, binascii.Error) as exc:
-            print(f"Invalid policy signing key configuration: {exc}", file=sys.stderr)
+            print(f"Invalid policy verification key configuration: {exc}", file=sys.stderr)
             return 5
 
     cloud_url = os.getenv("TRADER_EYE_CLOUD_URL", "").strip()

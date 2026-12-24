@@ -1,4 +1,6 @@
 from datetime import datetime, timedelta, timezone
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from decimal import Decimal
 
 from trader_eye_agent.local_state.policy_cache import LocalPolicyCache
@@ -255,9 +257,12 @@ def test_runtime_binds_account_ledger_to_signed_policy_and_holds_without_day_anc
         max_spread_points=Decimal("30"), max_margin_utilization_fraction=Decimal("0.50"),
         max_open_positions=3, kill_switch=False,
     )
-    secret = b"p" * 32
-    policy_cache = LocalPolicyCache(tmp_path / "risk-policy.json", secret)
-    policy_cache.install(sign_policy(policy, secret), now_utc=now)
+    private_key = bytes(range(32))
+    public_key = Ed25519PrivateKey.from_private_bytes(private_key).public_key().public_bytes(
+        Encoding.Raw, PublicFormat.Raw
+    )
+    policy_cache = LocalPolicyCache(tmp_path / "risk-policy.json", public_key)
+    policy_cache.install(sign_policy(policy, private_key), now_utc=now)
 
     broker = FakeBroker()
     broker.account_time = now.replace(hour=12, minute=0, second=0, microsecond=0)
