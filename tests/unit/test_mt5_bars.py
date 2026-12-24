@@ -27,7 +27,10 @@ def test_mt5_adapter_returns_only_closed_sorted_ohlc_bars():
     now = datetime.now(timezone.utc)
     earlier = int((now - timedelta(minutes=15)).timestamp())
     later = int((now - timedelta(minutes=10)).timestamp())
+    forming = int((now - timedelta(minutes=2)).timestamp())
     rows = [
+        {"time": forming, "open": 1.1, "high": 1.11, "low": 1.09, "close": 1.105,
+         "tick_volume": 200, "spread": 15, "real_volume": 0},
         {"time": later, "open": 1.1, "high": 1.11, "low": 1.09, "close": 1.105,
          "tick_volume": 100, "spread": 12, "real_volume": 0},
         {"time": earlier, "open": 1.0, "high": 1.01, "low": 0.99, "close": 1.005,
