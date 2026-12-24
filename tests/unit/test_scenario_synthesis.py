@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
@@ -63,7 +64,15 @@ def test_scenario_does_not_majority_vote_or_double_count_same_source():
         ),
         active_regime="TRENDING", now_utc=NOW,
     )
+    overlapping = synthesize_scenario(
+        (
+            agent("a", "PA", "price"),
+            replace(agent("b", "SMC", "macro"), source_ids=("source:price",)),
+        ),
+        active_regime="TRENDING", now_utc=NOW,
+    )
     assert same_source.status is ScenarioStatus.WAIT_INSUFFICIENT_INDEPENDENCE
+    assert overlapping.status is ScenarioStatus.WAIT_INSUFFICIENT_INDEPENDENCE
     assert conflict.status is ScenarioStatus.WAIT_CONFLICT
     assert conflict.direction is None
 
