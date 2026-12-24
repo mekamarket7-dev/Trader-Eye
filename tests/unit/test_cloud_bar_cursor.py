@@ -1,5 +1,3 @@
-from datetime import datetime, timezone
-
 from trader_eye_agent.cloud_client import SQLiteRequestSequenceStore
 
 
