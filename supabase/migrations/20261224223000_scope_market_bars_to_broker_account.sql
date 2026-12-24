@@ -16,8 +16,8 @@ CREATE INDEX market_bars_account_series_idx
     ON trader_eye.market_bars(account_id, symbol, timeframe, open_time_utc DESC)
     WHERE account_id IS NOT NULL;
 
-CREATE UNIQUE INDEX market_bars_account_bar_uidx
-    ON trader_eye.market_bars(account_id, symbol, timeframe, open_time_utc)
+CREATE UNIQUE INDEX market_bars_account_source_bar_uidx
+    ON trader_eye.market_bars(account_id, source_id, symbol, timeframe, open_time_utc)
     WHERE account_id IS NOT NULL;
 
 GRANT SELECT, INSERT ON trader_eye.market_bars TO trader_eye_backend;
