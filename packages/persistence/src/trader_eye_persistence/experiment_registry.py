@@ -46,11 +46,11 @@ class ExperimentRecord:
         ):
             if len(value) != length or re.fullmatch(r"[0-9a-fA-F]+", value) is None:
                 raise ValueError(f"{name} must be a {length}-character hexadecimal hash")
-        for name, value in (
+        for name, timestamp in (
             ("started_at_utc", self.started_at_utc),
             ("completed_at_utc", self.completed_at_utc),
         ):
-            if value.tzinfo is None or value.utcoffset() != timezone.utc.utcoffset(value):
+            if timestamp.tzinfo is None or timestamp.utcoffset() != timezone.utc.utcoffset(timestamp):
                 raise ValueError(f"{name} must be normalized to UTC")
         if self.completed_at_utc < self.started_at_utc:
             raise ValueError("completed_at_utc cannot precede started_at_utc")
