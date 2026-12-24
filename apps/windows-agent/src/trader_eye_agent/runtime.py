@@ -535,14 +535,15 @@ class ReadOnlyAgentRuntime:
                 "POSITION_OBSERVATIONS",
                 {"observations": _json_value([asdict(item) for item in observations])},
             )
-            self._journal.append(
-                "OHLC_HISTORY_SYNC",
-                {
-                    "status": bar_history_status,
-                    "series": _json_value(bar_history),
-                    "errors": bar_history_errors,
-                },
-            )
+            if self._bar_timeframes:
+                self._journal.append(
+                    "OHLC_HISTORY_SYNC",
+                    {
+                        "status": bar_history_status,
+                        "series": _json_value(bar_history),
+                        "errors": bar_history_errors,
+                    },
+                )
             self._journal.append(
                 "MARKET_DATA_QUALITY",
                 cast(dict[str, Any], _json_value(asdict(market_data_quality_report))),
