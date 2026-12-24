@@ -1,67 +1,74 @@
 # Phase Status and Evidence
 
-| User-approved order | Workstream | Status | Closure evidence still required |
+آخر تحديث: 2026-12-24  
+الفرع المعتمد: `main` فقط  
+آخر إصدار اجتاز بوابات CI/Package/Security: `0ddf0754a832a6b9c1461e7c07654b8fc3649292`
+
+## الترتيب التنفيذي المعتمد
+
+| الترتيب | المسار | الحالة الحالية | ما يمنع الإغلاق |
 |---:|---|---|---|
-| 1 | Account Risk Ledger | IN_PROGRESS — deterministic calculator hardened; durable UTC risk-day/high-water-mark store added with 9 tests; broker-deal persistence adapter added | Durable day-open/high-water-mark lifecycle, broker tick-value/currency qualification, portfolio correlation/concentration, cost buffers and final Risk Authority binding |
-| 2 | Cloud Core ↔ Supabase | IN_PROGRESS — private PostgreSQL adapter, restricted role, backend-only RLS, HMAC ingress, atomic replay sequence and Windows Agent HTTPS sender implemented | Provision runtime LOGIN/HMAC secrets; deploy Cloud Core; run authenticated database and actual Windows/MT5 end-to-end smoke tests |
-| 3 | Broker Reconciliation | IN_PROGRESS — account-scoped broker order/deal/position-to-intent engine, local intent enumeration, durable journal reporting and MT5 position-identifier correlation added | Independently verify full broker history coverage; correlate unknown submissions using a broker-side intent tag; persist/synchronize intents/events; run actual-account reconciliation drills |
-| 4 | Windows Agent continuity and recovery | IN_PROGRESS — local journal, policy cache, read-only snapshot capture, history observations and durable outbound sequence counter exist | Convert one-shot runtime to supervised service; watchdog, reconnect/backoff, sleep-resume/crash drills, Windows Credential Manager integration and actual MT5 qualification |
-| 5 | Risk Authority gates | IN_PROGRESS — policy validation and deterministic trade assessment exist | Bind account ledger and broker reconciliation to final gate; verify signed policy freshness, margin/correlation/concentration and kill-switch behavior |
-| 6 | Demo Execution | NOT STARTED — order submission intentionally absent | Must pass workstreams 1–5 P0 gates; explicit demo-only enablement and owner approval required |
-| 7 | Market Intelligence and analysis schools | NOT STARTED | Data-quality/replay/regime engine, school-specific evidence, no-lookahead and source-capability checks |
-| 8 | Multi-AI Orchestration | NOT STARTED | Typed agent protocol, model gateway, timeout/fallback/cost governor, prompt-injection defenses and abstention tests |
-| 9 | Strategy Lab and controlled learning | NOT STARTED | Backtest, OOS, walk-forward, cost/slippage models, experiment registry, promotion and rollback evidence |
-| 10 | Personal Assistant, voice and telephony | NOT STARTED | Authenticated command boundary, text/voice, call provider qualification for Egypt, privacy and user-controlled contact windows |
-| 11 | Operator Console and production operations | NOT STARTED | Dashboard, alerts, audit, signed installer/update, rollback, backups, runbooks and operational acceptance |
+| 1 | Account Risk Ledger | IN_PROGRESS — حساب حتمي لمخاطر الحساب، risk-day state دائم، cash-flow-adjusted HWM، ربط runtime بسياسة موقعة، وpre-trade assessment مرتبط بنفس policy version | ربط broker-calculated margin، تأهيل tick value لكل وسيط/رمز/عملة، correlation/concentration، تكاليف/فجوات/انزلاق، وإثبات دورة حساب فعلية مستمرة |
+| 2 | Cloud Core ↔ Supabase | IN_PROGRESS — PostgreSQL adapter خاص، صلاحيات backend محدودة، RLS، HMAC account-bound ingress، sequence ضد replay، وWindows HTTPS sender | إنشاء runtime LOGIN role، حفظ الأسرار في Cloud Core، نشر API خلف TLS ingress، وإجراء write/read smoke test حقيقي |
+| 3 | Broker Reconciliation | IN_PROGRESS — مطابقة intents/orders/deals/positions، MT5 position identifier، تقرير محلي durable، وfull-history opt-in مع cache | تأهيل "All History" فعليًا على حساب الوسيط، مطابقة كل intent تاريخيًا، broker-side intent tag، ومصالحة تشغيلية على حساب حقيقي/تجريبي |
+| 4 | Windows Agent continuity/recovery | IN_PROGRESS — supervised foreground loop كل 15 ثانية، bounded backoff، SQLite WAL journal، risk-day store، history cache، وsequence store | تثبيت Windows Service/Task Scheduler، watchdog/auto-start، sleep-resume/crash drills، Windows Credential Manager، واختبار MT5 فعلي |
+| 5 | Risk Authority gates | IN_PROGRESS — signed local policy cache، policy version binding، AccountRiskState، وassessment يرفض stale/mismatched/SAFE_HOLD state | trusted policy issuer/distribution، تشغيل دورة policy→ledger→assessment على بيانات MT5 حقيقية، broker margin calculation، kill-switch operator workflow، واستكمال حدود المحفظة |
+| 6 | Demo Execution | NOT STARTED — لا يوجد order send/modify/close | لا يبدأ قبل إغلاق P0 في المسارات 1–5 واجتياز demo-only acceptance وموافقة المالك |
+| 7 | Market Intelligence ومدارس التحليل | NOT STARTED | بيانات سوق موثقة، quality/replay، regime engine، مدارس تحليل قابلة للقياس، no-lookahead |
+| 8 | Multi-AI Orchestration | NOT STARTED | typed agent protocol، model gateway، timeout/fallback/cost governor، prompt-injection defenses وabstention |
+| 9 | Strategy Lab والتعلم المنضبط | NOT STARTED | backtest/OOS/walk-forward، cost/slippage، experiment registry، promotion/rollback |
+| 10 | المساعد الشخصي والصوت والمكالمات | NOT STARTED | command authorization، text/voice، مزود اتصالات مؤهل لمصر، نوافذ اتصال وخصوصية |
+| 11 | لوحة التحكم والتشغيل الإنتاجي | NOT STARTED | dashboard، alerts، audit، signed installer/update، rollback، backups، runbooks وoperational acceptance |
 
-## Verified repository and platform evidence
+## أدلة GitHub الحالية
 
-- Repository: `mekamarket7-dev/Trader-Eye`; default branch: `main`.
-- Current verified commit: `1575f5ef07bd57777610eb93ae9dafffeecf302a`.
-- GitHub CI, Package Check and Security all passed on that commit. CI reports Ruff passed, mypy found no issues in 33 source files, 97 tests passed, and source/wheel distributions built successfully. Security includes dependency audit and Gitleaks secret scan.
-- Supabase project `sbgrzhvgahyxrsbthrid` is ACTIVE_HEALTHY. Eight migrations are deployed and 15 tables exist in private schema `trader_eye`; all 15 have RLS enabled.
-- `anon` and `authenticated` have no schema usage. The private schema is not exposed through PostgREST.
-- The `trader_eye_backend` group is NOLOGIN, non-superuser, cannot create databases/roles, and cannot bypass RLS. It has no DELETE or execution-intent access. Backend-only RLS policies and column-level grants are limited to ingestion tables.
-- Supabase Security/Performance/Health Advisor returned no warning-level issues after the latest migration.
-- Existing implementation includes canonical domain snapshots; read-only MT5 account/symbol/quote/order/position/history adapter; SQLite WAL journal with SHA-256 hash chain; account-scoped local broker history store; position observation/reconciliation primitives; durable execution intent state machine and restart recovery; signed/expiring policy validation; deterministic trade assessment; and account risk-ledger calculation foundation.
+- المستودع: `mekamarket7-dev/Trader-Eye`
+- الفرع: `main`
+- آخر commit اجتاز جميع البوابات: `0ddf0754a832a6b9c1461e7c07654b8fc3649292`
+- GitHub CI: Ruff passed، mypy بلا أخطاء في 35 ملف مصدر، و135 اختبارًا ناجحًا.
+- Package Check: success.
+- Security: success، بما يشمل dependency audit وsecret scan.
+- لا يعني نجاح CI أن MT5 أو Windows أو Supabase runtime قد تم تشغيلهم فعليًا.
 
-## Account Risk Ledger increment
+## Account Risk Ledger وRisk Authority
 
-- The deterministic calculator computes cash-flow-adjusted daily PnL, daily loss, drawdown, current margin utilization, aggregate open-position stop risk, remaining daily risk capacity and dynamic new-trade cash budget. A separate SQLite WAL risk-day state store now persists opening anchors and cash-flow-adjusted high-water marks, invalidating continuity after missed sampling windows.
-- Open-position stop risk is measured from current executable liquidation quote (Bid for BUY, Ask for SELL), not the entry price.
-- Freshness gates cover account, position snapshot, symbol specification and quote. Missing/stale evidence, missing quotes, duplicate position/deal IDs, unprotected/breached stops, incomplete history, wrong currency, unknown non-zero deal components, max position count, margin limit, policy mismatch and kill switch fail closed.
-- `tests/unit/test_risk_ledger.py` contains 18 focused tests for calculation and fail-closed behavior.
-- Durable day-open equity/high-water-mark lifecycle, broker-specific tick-value currency qualification, cross-asset correlation/concentration, transaction-cost/gap buffers and final Risk Authority binding remain open.
+- يحسب ledger: daily net PnL بعد فصل cash flows، daily loss، drawdown من cash-flow-adjusted high-water mark، margin utilization، stop risk للمراكز المفتوحة من executable liquidation quote، remaining daily capacity وdynamic new-trade budget.
+- يقرأ Windows Agent `trade_tick_value_loss` من MT5 لحساب stop-loss risk. غياب القيمة ينتج صفرًا ويمنع التقييم بدل الرجوع إلى قيمة عامة غير مؤكدة.
+- `SQLiteRiskDayStateStore` يحفظ UTC risk-day anchor وcash-flow-adjusted high-water mark في SQLite WAL، ويستخدم hash لحساب الحساب بدل تخزين المفتاح الأصلي.
+- أول anchor وأي rollover يجب أن يحدثا ضمن 30 ثانية بعد منتصف الليل UTC. يفشل النظام إذا بدأ منتصف اليوم أو فاتت نافذة rollover. فجوة sampling تتجاوز 60 ثانية تجعل HWM غير صالح ويظل النظام SAFE_HOLD حتى إعادة تأهيل مستقلة.
+- Windows Agent يحمّل سياسة موقعة من `LocalPolicyCache` عند توفير `TRADER_EYE_POLICY_SIGNING_KEY_B64` وملف سياسة صالح. السياسة مرتبطة بالحساب، لها expiry، وترفض rollback أو تكرار version.
+- runtime يحول MT5 deals إلى ledger categories، يحسب `AccountRiskState` ويربطه بـ `policy_id` و`policy_version`. غياب policy أو history أو day anchor أو freshness يؤدي إلى SAFE_HOLD.
+- pre-trade assessment لا يقبل أرقام daily loss/drawdown/open positions من proposal؛ يأخذها من AccountRiskState. كما يرفض ledger قديمًا أو مرتبطًا بإصدار سياسة مختلف، ويستخدم remaining risk budget ويحسب projected margin مع الهامش الحالي.
+- SAFE_HOLD يعرض `null` للقياسات غير المتاحة بدل الإيحاء بأن المخاطر صفر، بينما new-trade budget يساوي صفرًا.
+- الاختبارات المتخصصة: 21 لـ Account Risk Ledger، 9 لـ risk-day state، و19 لـ policy/pre-trade assessment.
+- ما زال يلزم: margin estimate من MT5/الوسيط بدل إدخاله كحقل proposal، qualification للعملات والعقود، cross-asset correlation/concentration، تكاليف العمولة/السواب/الانزلاق والفجوات، واختبار فعلي على حساب محدد.
 
-## Supabase and Cloud Core integration increment
+## Cloud Core وSupabase
 
-- Added `PostgresBrokerSnapshotRepository` for direct TLS PostgreSQL access to the private schema. It persists account snapshots, symbol specifications, market quotes, positions (including separate MT5 position identifier), active/historical orders, append-only order observations, immutable deals, idempotent risk-ledger entries and agent heartbeats in one transaction.
-- The repository uses parameterized SQL, account identity checks, snapshot fingerprints, stale-snapshot rejection, immutable deal conflict detection, account-scoped risk idempotency keys and fail-closed incomplete-position handling.
-- Added a restricted non-login `trader_eye_backend` group, column-level grants and RLS policies targeted only to that group. It has no DELETE, DDL, execution-intent or broker-order-submission privileges.
-- Added an internal FastAPI ingestion endpoint with per-agent HMAC-SHA256 authentication, a 30-second timestamp window, a 2 MB request limit and an atomic monotonically increasing request sequence in `agent_heartbeats`. Replay/out-of-order sequence rejects and rolls back the full snapshot transaction.
-- Added a Windows Agent HTTPS sender using the same HMAC wire contract, exact-body signing, a durable SQLite WAL sequence counter, HTTPS-only transport and redirect rejection. It preserves the local journal if Cloud Core cannot be reached.
-- Windows Agent capture adds every open-position and pending-order symbol to the symbol-spec/quote set and collects the current UTC-day history window. History is deliberately flagged incomplete until broker coverage is independently qualified; the Risk Ledger therefore remains in `SAFE_HOLD`.
-- Added optional PostgreSQL and Cloud Core dependencies, with no credentials in source. `TRADER_EYE_DATABASE_URL`, `TRADER_EYE_AGENT_KEYS_JSON` and the Windows agent HMAC key are runtime secrets only.
-- Supabase migration `20261224123846_add_mt5_position_identifier.sql` adds a nullable, constrained and indexed `position_identifier` column to `broker_positions`. It is deployed and RLS remains enabled.
-- Added tests for HMAC signing/verification, durable sequence persistence, request replay, snapshot decoding, transactional persistence, MT5 position identifiers and fail-closed evidence.
-- The endpoint and Windows sender are ingestion-only and hardcode `READ_ONLY`; no broker order-send/modify/close route exists.
+- Supabase project: `sbgrzhvgahyxrsbthrid`، الحالة `ACTIVE_HEALTHY`، المنطقة `eu-west-1`.
+- ثماني migrations منشورة، و15 جدولًا في schema خاص `trader_eye`; RLS enabled على جميع الجداول، والـ15 جدولًا حاليًا بلا بيانات تشغيلية.
+- schema غير مكشوف عبر PostgREST. `anon` و`authenticated` لا يملكان schema usage.
+- مجموعة `trader_eye_backend` هي NOLOGIN، ليست superuser، لا تتجاوز RLS، ولا تملك DELETE أو DDL أو صلاحية تنفيذ أوامر وسيط.
+- Cloud Core يستخدم direct PostgreSQL TLS عبر `TRADER_EYE_DATABASE_URL` وليس service-role API key. HMAC ingress يربط كل agent بـ broker login/server/currency، ويتحقق من timestamp window وbody signature وmonotonic request sequence.
+- Windows sender يوقّع body نفسه، يرفض redirect، ويحتفظ بالsequence في SQLite WAL.
+- لم يُنشأ بعد `trader_eye_runtime` LOGIN role، ولم تُضبط database URL أو agent keys في runtime secret manager؛ لذلك لا يوجد authenticated write/read smoke test.
+- Cloud Core API غير منشور بعد خلف TLS ingress مع network restrictions/rate limits/monitoring.
 
-## Broker Reconciliation increment
+## Broker Reconciliation وWindows Agent
 
-- Added deterministic `reconcile_broker_state` to compare local execution intents with active orders, historical orders, broker deals and current positions.
-- Added `ExecutionStateStore.list_all()` to load the durable account-local intent set in deterministic order.
-- The Windows Agent runs reconciliation on each read-only snapshot and stores the report in the hash-chained local journal as `BROKER_RECONCILIATION`.
-- Matching uses broker order ticket to local `broker_order_id`, then MT5 deal `position_id` to the distinct `PositionSnapshot.position_identifier`; it never assumes a position ticket equals a position identifier.
-- Unmatched broker activity, duplicate tickets, unknown deal types, contradictory rejected intents, unresolved submissions, missing position identifiers and incomplete evidence fail closed. Evidence found for an unresolved intent is reported but never automatically advances the state machine.
-- The engine is read-only and does not send/modify/cancel/close orders.
+- `reconcile_broker_state` يطابق local intents مع active/historical orders وdeals وopen positions.
+- الربط يعتمد على broker order ticket ثم MT5 `position_id` مع `position_identifier`؛ لا يفترض أن position ticket هو position identifier.
+- unmatched/manual activity، duplicate tickets، unknown deal types، unresolved submissions، contradicted rejected intents، missing position identifiers أو incomplete evidence تؤدي إلى SAFE_HOLD. العثور على دليل لـSUBMISSION_UNKNOWN لا يغيّر state تلقائيًا؛ يتطلب guarded transition.
+- full-history opt-in يستخدم `TRADER_EYE_HISTORY_START_UTC` و`TRADER_EYE_HISTORY_COVERAGE_CONFIRMED=true` بعد أن يتحقق المشغل يدويًا من "All History" وأقدم سجل في MT5. هذا operator attestation وليس إثباتًا آليًا من الوسيط.
+- يعيد Windows Agent طلب history على فاصل افتراضي 60 ثانية ويخزن آخر نتيجة ناجحة في الذاكرة؛ الحساب والمراكز والأوامر والquotes تتحدث كل 15 ثانية.
+- supervisor يعمل في foreground، يعيد المحاولة بـbounded exponential backoff، ويحافظ على journal المحلي إذا فشل Cloud sync. لم يتحول بعد إلى Windows Service ولم تُجرَ crash/reboot/sleep-resume drills.
+- لا يوجد حتى الآن تنفيذ broker order send/modify/close.
 
-## Remaining blockers and qualification
+## الحالة الفعلية والقيود
 
-- The restricted PostgreSQL LOGIN role and HMAC keys have not yet been provisioned in Cloud Core/Windows runtime secrets. Therefore a real authenticated Supabase write/read smoke test has not been performed.
-- The Cloud Core API has not yet been deployed behind managed TLS ingress, network restrictions, rate limiting and operational monitoring.
-- The Windows Agent sender has not yet been exercised on the owner's actual Windows terminal and broker account. Windows Credential Manager integration remains open; current environment variables are placeholders for protected secret provisioning.
-- Broker history is deliberately marked incomplete until the MT5 terminal/account history range is independently verified. The current UTC-day request does not cover the full lifetime of all open positions; no reconciliation or risk authorization can proceed while this flag is false.
-- Local execution intents are not yet mirrored to Supabase; no broker-side client intent tag is implemented to recover a lost submission response when the order ticket is unknown.
-- Broker-specific ticket semantics, deal-type mappings, account mode (netting/hedging), and history completeness must be qualified against the actual MT5 account.
-- No broker order submission/modify/close implementation exists. Demo and live trading remain disabled.
-- Linux CI does not certify Windows service behavior, MT5 connectivity, terminal restarts, or broker-side execution.
+- لم يتم تشغيل MetaTrader 5 على Windows فعلي للمشروع من خلال هذه الجلسة؛ لا توجد بيانات وسيط حقيقية مؤكدة.
+- لم يتم إجراء authenticated Supabase write/read من Cloud Core runtime.
+- لم يتم provision لسياسة مخاطر موقعة؛ إذا لم توجد سياسة صالحة، يعرض runtime SAFE_HOLD.
+- لا تُفعّل `TRADER_EYE_HISTORY_COVERAGE_CONFIRMED=true` إلا بعد تحقق يدوي من تاريخ الحساب بالكامل.
+- لا يوجد Demo أو Live execution. لا توجد صلاحية للتداول الحقيقي، ولا يتم الانتقال إلى Live تلقائيًا.
+- كل المستندات والخطط تصف التصميم؛ الإثبات هو الاختبار أو التشغيل الفعلي فقط.
