@@ -39,8 +39,8 @@ def test_price_action_reports_structure_without_future_bar_access():
     bars = make_bars(
         ["1.1010", "1.1040", "1.1020", "1.1060", "1.1030",
          "1.1080", "1.1040", "1.1100", "1.1050"],
-        ["1.0990", "1.0980", "1.1000", "1.0990", "1.1010",
-         "1.1000", "1.1020", "1.1010", "1.1030"],
+        ["1.0900", "1.0850", "1.0920", "1.0880", "1.0950",
+         "1.0910", "1.0970", "1.0940", "1.0990"],
     )
     report = analyze_price_action(bars, left_bars=1, right_bars=1)
     assert report.as_of_utc == bars[-1].close_time_utc
