@@ -146,7 +146,10 @@ class ReadOnlyAgentRuntime:
                     self._history_cache = None
                     self._history_cache_at = None
             else:
-                historical_orders, deals = self._history_cache
+                cached_history = self._history_cache
+                if cached_history is None:
+                    raise RuntimeError("broker history cache invariant violated")
+                historical_orders, deals = cached_history
             history_end = self._history_cache_at or history_now
 
             unique_deal_tickets = len({deal.ticket for deal in deals}) == len(deals)
