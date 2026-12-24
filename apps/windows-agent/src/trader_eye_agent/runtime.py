@@ -19,7 +19,7 @@ from trader_eye_risk.ledger import (
     calculate_account_risk_state,
     safe_hold_account_risk_state,
 )
-from trader_eye_persistence.bar_store import BarHistoryConflict, SQLiteOHLCBarStore
+from trader_eye_persistence.bar_store import SQLiteOHLCBarStore
 from trader_eye_persistence.history_store import (
     BrokerHistoryConflict,
     SQLiteBrokerHistoryStore,

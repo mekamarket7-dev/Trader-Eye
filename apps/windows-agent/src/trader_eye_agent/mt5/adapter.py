@@ -292,7 +292,7 @@ class MetaTrader5ReadOnlyAdapter:
             )
         ordered = tuple(sorted(result, key=lambda bar: bar.open_time_utc))
         if any(left.open_time_utc == right.open_time_utc
-               for left, right in zip(ordered, ordered[1:])):
+               for left, right in zip(ordered, ordered[1:], strict=False)):
             raise BrokerConnectionError("MT5 returned duplicate OHLC bar timestamps")
         return ordered
 
