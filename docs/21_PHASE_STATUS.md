@@ -2,7 +2,7 @@
 
 آخر تحديث: 2026-12-24  
 الفرع المعتمد: `main` فقط  
-آخر إصدار اجتاز بوابات CI/Package/Security: `8ecc4053a823e43aacea2635634ef0c108efe1f6`
+آخر إصدار اجتاز بوابات CI/Package/Security: `2fbf8e1e9d2dcd78973ed2fd80fee216463e4290`
 
 ## الترتيب التنفيذي المعتمد
 
@@ -10,8 +10,8 @@
 |---:|---|---|---|
 | 1 | Account Risk Ledger | IN_PROGRESS — حساب حتمي، risk-day/HWM دائم، signed-policy binding، pre-trade sizing، MT5 hypothetical margin calculation، وسقف مستقل لإجمالي مخاطر المراكز المفتوحة محسوب ديناميكيًا من Equity | تأهيل broker tick/margin semantics على حساب فعلي، حدود concentration/correlation، buffers للتكاليف والفجوات والانزلاق، واختبار دورة حساب مستمرة على بيانات وسيط موثوقة |
 | 2 | Cloud Core ↔ Supabase | IN_PROGRESS — PostgreSQL adapter خاص، صلاحيات backend محدودة، RLS، HMAC account-bound ingress، sequence ضد replay، Windows HTTPS sender، mounted secret-file support، hardened Docker Compose template، readiness least-privilege، وruntime role template NOLOGIN منشور ومتحقق | تفعيل LOGIN بكلمة مرور قوية خارج المحادثة، حفظ database URL وagent keys في secret manager، نشر API خلف TLS ingress، وإجراء authenticated write/read + replay smoke test |
-| 3 | Broker Reconciliation | IN_PROGRESS — مطابقة intents/orders/deals/positions، MT5 position identifier، التحقق من symbol وopening/in-out deal origin، تقرير محلي durable، full-history opt-in مع cache، وimmutable intent creation timestamp مع legacy backfill | تأهيل "All History" فعليًا على حساب الوسيط، broker-side intent tag، ومصالحة تشغيلية على حساب حقيقي/تجريبي |
-| 4 | Windows Agent continuity/recovery | IN_PROGRESS — supervised foreground loop كل 15 ثانية، bounded backoff، SQLite WAL journal، risk-day store، history cache، sequence store، Task Scheduler bootstrap، وWindows Credential Manager adapter | تنفيذ Task Scheduler على جهاز Windows، sleep-resume/crash/reboot drills، وتأكيد Credential Manager وMT5 فعليًا |
+| 3 | Broker Reconciliation | IN_PROGRESS — مطابقة intents/orders/deals/positions، MT5 position identifier، التحقق من symbol وopening/in-out deal origin، tags حتمية account-scoped بـmagic/comment لاستعادة SUBMISSION_UNKNOWN، وتخزين تاريخ الوسيط محليًا بصورة durable | توصيل tag في MT5 submission adapter، تأهيل احتفاظ الوسيط بالـmagic/comment، تأهيل "All History" فعليًا، ومصالحة تشغيلية على حساب Demo |
+| 4 | Windows Agent continuity/recovery | IN_PROGRESS — supervised foreground loop كل 15 ثانية، bounded backoff، SQLite WAL journal مع تحقق hash-chain عند startup فقط، risk-day store، durable broker-history store، sequence store، stale-history fail-closed بعد 60 ثانية، Task Scheduler bootstrap، وWindows Credential Manager adapter | تنفيذ Task Scheduler على جهاز Windows، sleep-resume/crash/reboot drills، وتأكيد Credential Manager وMT5 فعليًا |
 | 5 | Risk Authority gates | IN_PROGRESS — Ed25519 policy verification، offline signer، Windows policy installer، policy version binding، AccountRiskState، broker-calculated hypothetical margin، وfail-closed assessment | policy issuer/approval/distribution المركزي، تثبيت سياسة kill-switch على Windows في تمرين فعلي، تشغيل دورة كاملة على MT5، واستكمال حدود المحفظة والتأهيل التشغيلي |
 | 6 | Demo Execution | NOT STARTED — لا يوجد order send/modify/close | لا يبدأ قبل إغلاق P0 في المسارات 1–5 واجتياز demo-only acceptance وموافقة المالك |
 | 7 | Market Intelligence ومدارس التحليل | NOT STARTED | بيانات سوق موثقة، quality/replay، regime engine، مدارس تحليل قابلة للقياس، no-lookahead |
@@ -24,29 +24,29 @@
 
 - المستودع: `mekamarket7-dev/Trader-Eye`
 - الفرع: `main`
-- آخر commit اجتاز جميع البوابات: `851c106fec6a3bf24e7831a6d19df314865c1666`
-- GitHub CI: Ruff passed، mypy بلا أخطاء في 39 ملف مصدر، و194 اختبارًا ناجحًا؛ كما نجح بناء التوزيعات وصورة Cloud Core.
+- آخر commit اجتاز جميع البوابات: `2fbf8e1e9d2dcd78973ed2fd80fee216463e4290`
+- GitHub CI: Ruff passed، mypy بلا أخطاء في 39 ملف مصدر، و202 اختبار ناجح؛ كما نجح بناء التوزيعات وصورة Cloud Core.
 - Package Check: success.
 - Security: success، بما يشمل dependency audit وsecret scan.
 - لا يعني نجاح CI أن MT5 أو Windows أو Supabase runtime قد تم تشغيلهم فعليًا.
 
 ## Account Risk Ledger وRisk Authority
 
-- يحسب ledger: daily net PnL بعد فصل cash flows، daily loss، drawdown من cash-flow-adjusted high-water mark، margin utilization، stop risk للمراكز المفتوحة من executable liquidation quote، remaining daily capacity، remaining drawdown capacity، وdynamic new-trade budget bounded by both ceilings.
+- يحسب ledger: daily net PnL بعد فصل cash flows، daily loss، drawdown من cash-flow-adjusted high-water mark، margin utilization، stop risk للمراكز المفتوحة، remaining daily capacity، remaining drawdown capacity، وremaining total-open-risk capacity. حجم الصفقة الجديدة هو الحد الأدنى من per-trade budget والثلاثة remaining capacities.
 - يقرأ Windows Agent `trade_tick_value_loss` من MT5 لحساب stop-loss risk. غياب القيمة ينتج صفرًا ويمنع التقييم بدل الرجوع إلى قيمة عامة غير مؤكدة.
 - `SQLiteRiskDayStateStore` يحفظ UTC risk-day anchor وcash-flow-adjusted high-water mark في SQLite WAL، ويستخدم hash لحساب الحساب بدل تخزين المفتاح الأصلي.
 - أول anchor وأي rollover يجب أن يحدثا ضمن 30 ثانية بعد منتصف الليل UTC. يفشل النظام إذا بدأ منتصف اليوم أو فاتت نافذة rollover. فجوة sampling تتجاوز 60 ثانية تجعل HWM غير صالح ويظل النظام SAFE_HOLD حتى إعادة تأهيل مستقلة.
 - Windows Agent يتحقق من سياسة Ed25519 عبر `LocalPolicyCache` عند توفير `TRADER_EYE_POLICY_VERIFY_KEY_B64` وملف صالح؛ private key لا يصل إلى Windows. أداة الإصدار offline هي `scripts/sign_risk_policy.py` وتقرأ private key من secret environment للجهة المصدرة فقط؛ installer هو `python -m trader_eye_agent.policy_install`. السياسة مرتبطة بالحساب، لها expiry، وترفض تغيير policy identity أو account binding أو rollback/تكرار version.
 - runtime يحول MT5 deals إلى ledger categories، يحسب `AccountRiskState` ويربطه بـ `policy_id` و`policy_version`. غياب policy أو history أو day anchor أو freshness يؤدي إلى SAFE_HOLD.
-- pre-trade assessment لا يقبل أرقام daily loss/drawdown/open positions أو margin assumptions من proposal؛ يأخذ قياسات الحساب من AccountRiskState ويحسب الحجم من remaining risk budget. يطلب MT5 `order_calc_margin` للكمية النهائية بالضبط، ويرفض نتيجة margin غير صالحة أو غير متاحة، ويشترط بقاء الهامش المتوقع دون حد السياسة.
+- السياسة الموقعة تتضمن `max_total_open_risk_fraction`، ويشترط أن تكون بين per-trade risk وdaily-loss limit. pre-trade assessment يتحقق من تطابق remaining open-risk capacity مع Equity وopen-position risk، ولا يقبل ميزانية تتجاوز أي capacity. لا يقبل أرقام daily loss/drawdown/open positions أو margin assumptions من proposal؛ يأخذ قياسات الحساب من AccountRiskState ويحسب الحجم من remaining risk budget. يطلب MT5 `order_calc_margin` للكمية النهائية بالضبط، ويرفض نتيجة margin غير صالحة أو غير متاحة، ويشترط بقاء الهامش المتوقع دون حد السياسة.
 - SAFE_HOLD يعرض `null` للقياسات غير المتاحة بدل الإيحاء بأن المخاطر صفر، بينما new-trade budget يساوي صفرًا.
-- الاختبارات المتخصصة: 26 لـ Account Risk Ledger، 9 لـ risk-day state، 29 لـ policy/pre-trade assessment، 4 لـ offline kill-switch issuance/resume guard، 18 لـ Broker Reconciliation، و2 لـ Windows Credential Manager secret validation.
-- تم نشر migration رقم 10 لإضافة عمود `remaining_drawdown_capacity` إلى `account_risk_states` والتحقق من وجوده وقيد READY على Supabase. ما زال يلزم qualification فعلي لـ `trade_tick_value_loss` و`order_calc_margin` على حساب الوسيط ولكل فئة أصول/عملة، حدود concentration/correlation قابلة للتدقيق، احتياطيات commission/swap/slippage/gap، واختبار دورة حساب كاملة على حساب محدد. تكلفة commission/swap لا تخصم مرة ثانية من PnL لأنها داخلة بالفعل في Equity.
+- الاختبارات المتخصصة: 29 لـ Account Risk Ledger، 9 لـ risk-day state، 31 لـ policy/pre-trade assessment، 4 لـ offline kill-switch issuance/resume guard، 18 لـ Broker Reconciliation، و2 لـ Windows Credential Manager secret validation.
+- تم نشر migration رقم 12. أضيف `remaining_open_risk_capacity` إلى `account_risk_states` مع قيد non-negative، ويخزن Cloud Core القيمة ويشترط ألا تتجاوز READY new-trade budget هذه السعة. ما زال يلزم qualification فعلي لـ `trade_tick_value_loss` و`order_calc_margin` على حساب الوسيط ولكل فئة أصول/عملة، حدود concentration/correlation قابلة للتدقيق، احتياطيات commission/swap/slippage/gap، واختبار دورة حساب كاملة على حساب محدد. تكلفة commission/swap لا تخصم مرة ثانية من PnL لأنها داخلة بالفعل في Equity.
 
 ## Cloud Core وSupabase
 
 - Supabase project: `sbgrzhvgahyxrsbthrid`، الحالة `ACTIVE_HEALTHY`، المنطقة `eu-west-1`.
-- 12 migration منشورة، وآخرها `20261224193053_create_trader_eye_runtime_login_template`؛ تم إنشاء `trader_eye_runtime` كـNOLOGIN template مع عضوية backend verified. توجد 16 جدولًا في schema خاص `trader_eye`; RLS enabled على الجداول الـ16، ولا توجد بيانات تشغيلية حتى آخر فحص.
+- 12 migration منشورة، وآخرها `20261224195952_add_remaining_open_risk_capacity`؛ تم إنشاء `trader_eye_runtime` كـNOLOGIN template مع عضوية backend verified. توجد 16 جدولًا في schema خاص `trader_eye`; RLS enabled على الجداول الـ16، ولا توجد بيانات تشغيلية حتى آخر فحص.
 - schema غير مكشوف عبر PostgREST. `anon` و`authenticated` لا يملكان schema usage.
 - مجموعة `trader_eye_backend` هي NOLOGIN، ليست superuser، لا تتجاوز RLS، ولا تملك DELETE أو DDL أو صلاحية تنفيذ أوامر وسيط. تم التحقق من column grants مباشرة: يسمح بتحديث حقول الحالة المصرح بها فقط ويرفض تحديث account login وposition stop وorder ticket وagent identity؛ ولا يوجد table-wide UPDATE.
 - Cloud Core يستخدم direct PostgreSQL TLS عبر `TRADER_EYE_DATABASE_URL` وليس service-role API key. HMAC ingress يربط كل agent بـ broker login/server/currency، ويتحقق من timestamp window وbody signature وmonotonic request sequence. API يتحقق من HMAC وحدود الجسم قبل تحليل JSON. readiness يفحص أن runtime هو LOGIN+INHERIT وعضو في `trader_eye_backend`، إضافة إلى column-level UPDATE grants المطلوبة، ويرفض table-wide UPDATE وأي تعديل لحقول هوية الحساب/الأمر/الوكيل.
@@ -56,12 +56,12 @@
 
 ## Broker Reconciliation وWindows Agent
 
-- `reconcile_broker_state` يطابق local intents مع active/historical orders وdeals وopen positions. يتطلب الآن deal افتتاح/INOUT مربوطًا بالـintent نفسه، ويتحقق من تطابق symbol؛ ويتجاهل non-trading cost rows في إثبات أصل المركز.
+- `reconcile_broker_state` يطابق local intents مع active/historical orders وdeals وopen positions. يتطلب deal افتتاح/INOUT بنفس symbol، ويستبعد non-trading cost rows. tag حتمي account-scoped يستخدم magic/comment؛ عند وجود دليل لـSUBMISSION_UNKNOWN يطلب guarded state advance ولا ينفذه تلقائيًا.
 - الربط يعتمد على broker order ticket ثم MT5 `position_id` مع `position_identifier`؛ لا يفترض أن position ticket هو position identifier.
 - local intents تحفظ `created_at_utc` بشكل immutable. قواعد البيانات القديمة تستعيده من أول `PREPARED` event؛ السجلات التي لا يمكن إثبات وقت إنشائها تبقى unverified وتمنع full-history completeness.
 - unmatched/manual activity، duplicate tickets، unknown deal types، unresolved submissions، contradicted rejected intents، missing position identifiers أو incomplete evidence تؤدي إلى SAFE_HOLD. العثور على دليل لـSUBMISSION_UNKNOWN لا يغيّر state تلقائيًا؛ يتطلب guarded transition.
 - full-history opt-in يستخدم `TRADER_EYE_HISTORY_START_UTC` و`TRADER_EYE_HISTORY_COVERAGE_CONFIRMED=true` بعد أن يتحقق المشغل يدويًا من "All History" وأقدم سجل في MT5. هذا operator attestation وليس إثباتًا آليًا من الوسيط.
-- يعيد Windows Agent طلب history على فاصل افتراضي 60 ثانية ويخزن آخر نتيجة ناجحة في الذاكرة؛ الحساب والمراكز والأوامر والquotes تتحدث كل 15 ثانية.
+- يعيد Windows Agent طلب history على فاصل افتراضي 60 ثانية، ويحفظ كل refresh ناجح في `SQLiteBrokerHistoryStore` مع idempotent immutable deals وhistorical-order observations. أي تعارض deal يوقف التاريخ ويؤدي إلى SAFE_HOLD. cache أقدم من 60 ثانية لا يعتبر complete/fresh؛ الحساب والمراكز والأوامر والquotes تتحدث كل 15 ثانية.
 - supervisor يعمل في foreground، يعيد المحاولة بـbounded exponential backoff، ويحافظ على journal المحلي إذا فشل Cloud sync. توجد الآن أداة Task Scheduler وقراءة HMAC من Windows Credential Manager عبر keyring؛ لم تُنفذ بعد على Windows ولم تُجرَ crash/reboot/sleep-resume drills.
 - لا يوجد حتى الآن تنفيذ broker order send/modify/close.
 
