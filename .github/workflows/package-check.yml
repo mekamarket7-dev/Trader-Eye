@@ -1,0 +1,28 @@
+name: Package Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Build wheel and source archive
+        run: |
+          python -m pip install --upgrade pip build
+          python -m build
+      - name: Verify distribution contents
+        run: |
+          python -m pip install dist/*.whl
+          python -c "import trader_eye_domain.models, trader_eye_contracts.envelope, trader_eye_persistence.sqlite_journal, trader_eye_agent.runtime"

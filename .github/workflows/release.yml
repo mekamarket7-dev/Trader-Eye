@@ -1,0 +1,48 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (for example 0.2.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build and publish source release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Verify version and clean build
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          python - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+          version = os.environ["RELEASE_VERSION"]
+          if not re.fullmatch(r"0|[1-9][0-9]*\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", version):
+              raise SystemExit("Version must be semantic MAJOR.MINOR.PATCH")
+          text = Path("pyproject.toml").read_text()
+          current = re.search(r'^version = "([^"]+)"$', text, re.M)
+          if current is None or current.group(1) != version:
+              raise SystemExit("pyproject.toml version must match requested release version")
+          PY
+          python -m pip install --upgrade pip build
+          python -m build
+      - name: Publish GitHub release artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          gh release create "v${RELEASE_VERSION}" dist/* --title "Trader Eye v${RELEASE_VERSION}" --notes "Build from main. This release does not enable or deploy live trading."

@@ -1,0 +1,21 @@
+# Position Management
+
+Position management is deterministic and local to the Windows Agent. It must
+continue during Cloud Core loss only while Windows, Agent, MT5 and broker
+connectivity remain healthy and a valid local policy permits the action.
+
+## Initial read-only stage
+Observe positions, protective SL/TP, exposure and broker timestamps. Detect
+missing protection, manual/unknown positions, stale snapshots and differences
+from the previous observation. Do not modify or close anything in this phase.
+
+## Future demo controls
+Break-even, trailing stop, partial close and time-based exit must be strategy
+versioned, policy bounded, broker-capability aware and independently tested.
+Never widen a stop to increase risk unless a separately approved policy allows
+it. A rejected protection update means the position is not confirmed protected.
+
+## Failure behavior
+MT5/broker disconnection means no claim of active management. Broker-side SL/TP
+is the primary protection when available, subject to gaps and slippage.
+Shutdown does not imply close-all. Kill switch semantics must be explicit.
