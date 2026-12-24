@@ -3,13 +3,16 @@
 from dataclasses import asdict
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
-from typing import Any, cast
+from typing import Any, Mapping, cast
 
 from trader_eye_agent.broker import ReadOnlyBroker
 from trader_eye_agent.local_state.policy_cache import LocalPolicyCache, PolicyCacheError
 from trader_eye_domain.models import PositionSnapshot, SystemState
 from trader_eye_domain.market_data import BarTimeframe
 from trader_eye_domain.replay import replay_bars
+from trader_eye_domain.price_action import analyze_price_action
+from trader_eye_domain.regime import RegimeThresholds, classify_market_regime
+from trader_eye_domain.technical import calculate_technical_indicators
 from trader_eye_risk.policy import RiskPolicy
 from trader_eye_risk.market_data_quality import evaluate_market_data_quality
 from trader_eye_risk.ledger import (
@@ -87,6 +90,7 @@ class ReadOnlyAgentRuntime:
         bar_store: SQLiteOHLCBarStore | None = None,
         bar_timeframes: tuple[BarTimeframe, ...] = (),
         bar_history_start_utc: datetime | None = None,
+        regime_thresholds: Mapping[str, RegimeThresholds] | None = None,
     ) -> None:
         normalized = tuple(dict.fromkeys(symbol.strip() for symbol in symbols if symbol.strip()))
         if not normalized:
@@ -132,6 +136,7 @@ class ReadOnlyAgentRuntime:
         self._bar_history_start_utc = (
             bar_history_start_utc or datetime.now(timezone.utc) - timedelta(days=30)
         )
+        self._regime_thresholds = dict(regime_thresholds or {})
         self.state = SystemState.STARTING
 
     def capture_once(self) -> dict[str, Any]:
@@ -447,6 +452,52 @@ class ReadOnlyAgentRuntime:
                             )
                             replay = replay_bars(stored)
                             gaps = tuple(frame.gap_before for frame in replay if frame.gap_before)
+                            analysis: dict[str, Any] = {}
+                            try:
+                                analysis["price_action"] = {
+                                    "status": "READY",
+                                    "report": asdict(analyze_price_action(stored)),
+                                }
+                            except ValueError as exc:
+                                analysis["price_action"] = {
+                                    "status": "INSUFFICIENT_HISTORY",
+                                    "reason": str(exc),
+                                }
+                            try:
+                                analysis["technical_indicators"] = {
+                                    "status": "READY",
+                                    "report": asdict(calculate_technical_indicators(stored)),
+                                }
+                            except ValueError as exc:
+                                analysis["technical_indicators"] = {
+                                    "status": "INSUFFICIENT_HISTORY",
+                                    "reason": str(exc),
+                                }
+                            thresholds = self._regime_thresholds.get(key)
+                            if thresholds is None:
+                                analysis["regime"] = {
+                                    "status": "NOT_CONFIGURED",
+                                    "reason": "PER_SYMBOL_TIMEFRAME_CALIBRATION_REQUIRED",
+                                }
+                            else:
+                                try:
+                                    analysis["regime"] = {
+                                        "status": "READY",
+                                        "report": asdict(classify_market_regime(stored, thresholds)),
+                                    }
+                                except ValueError as exc:
+                                    analysis["regime"] = {
+                                        "status": "INSUFFICIENT_HISTORY",
+                                        "reason": str(exc),
+                                    }
+                            analysis_status = (
+                                "INCOMPLETE"
+                                if any(item["status"] == "INSUFFICIENT_HISTORY"
+                                       for item in analysis.values())
+                                else "PARTIAL"
+                                if analysis["regime"]["status"] == "NOT_CONFIGURED"
+                                else "READY"
+                            )
                             bar_history[key] = {
                                 "status": "READY" if stored else "NO_DATA",
                                 "bar_count": len(stored),
@@ -463,6 +514,8 @@ class ReadOnlyAgentRuntime:
                                     stored[-1].open_time_utc.isoformat() if stored else None
                                 ),
                                 "sync": sync,
+                                "analysis_status": analysis_status,
+                                "analysis": analysis,
                             }
                         except Exception as exc:
                             bar_history_errors[key] = type(exc).__name__
@@ -505,6 +558,7 @@ class ReadOnlyAgentRuntime:
                 "bar_history": bar_history,
                 "bar_history_errors": bar_history_errors,
                 "bar_history_status": bar_history_status,
+                "market_analysis": {key: value.get("analysis", {}) for key, value in bar_history.items()},
                 "market_data_quality_status": market_data_quality_report.status.value,
                 "account_risk_state": (
                     asdict(account_risk_state) if account_risk_state is not None else None
@@ -536,6 +590,15 @@ class ReadOnlyAgentRuntime:
                 {"observations": _json_value([asdict(item) for item in observations])},
             )
             if self._bar_timeframes:
+                self._journal.append(
+                    "MARKET_ANALYSIS",
+                    {
+                        "status": bar_history_status,
+                        "analysis": _json_value({
+                            key: value.get("analysis", {}) for key, value in bar_history.items()
+                        }),
+                    },
+                )
                 self._journal.append(
                     "OHLC_HISTORY_SYNC",
                     {

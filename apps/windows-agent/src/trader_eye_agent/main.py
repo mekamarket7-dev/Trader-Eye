@@ -3,11 +3,13 @@ from __future__ import annotations
 
 import base64
 import binascii
+import json
 import os
 import signal
 import sys
 import threading
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +23,7 @@ from trader_eye_agent.local_state.policy_cache import LocalPolicyCache
 from trader_eye_agent.mt5.adapter import MetaTrader5ReadOnlyAdapter
 from trader_eye_agent.runtime import ReadOnlyAgentRuntime
 from trader_eye_domain.market_data import BarTimeframe
+from trader_eye_domain.regime import RegimeThresholds
 from trader_eye_agent.supervisor import run_supervised
 from trader_eye_persistence.bar_store import SQLiteOHLCBarStore
 from trader_eye_persistence.history_store import SQLiteBrokerHistoryStore
@@ -77,6 +80,32 @@ def main() -> int:
         print(f"Invalid OHLC history configuration: {exc}", file=sys.stderr)
         return 6
     bar_history_start = datetime.now(timezone.utc) - timedelta(days=bar_history_days)
+    regime_thresholds = {}
+    raw_regime_thresholds = os.getenv("TRADER_EYE_REGIME_THRESHOLDS_JSON", "").strip()
+    if raw_regime_thresholds:
+        try:
+            configured = json.loads(raw_regime_thresholds)
+            if not isinstance(configured, dict):
+                raise ValueError("regime thresholds must be a JSON object")
+            for series_key, values in configured.items():
+                if not isinstance(series_key, str) or not isinstance(values, dict):
+                    raise ValueError("each regime entry must map SERIES_KEY to an object")
+                regime_thresholds[series_key.upper()] = RegimeThresholds(
+                    lookback=int(values["lookback"]),
+                    minimum_bars=int(values["minimum_bars"]),
+                    trending_adx=Decimal(str(values["trending_adx"])),
+                    ranging_adx=Decimal(str(values["ranging_adx"])),
+                    trending_efficiency=Decimal(str(values["trending_efficiency"])),
+                    high_volatility_atr_fraction=Decimal(
+                        str(values["high_volatility_atr_fraction"])
+                    ),
+                    breakout_atr_expansion_ratio=Decimal(
+                        str(values["breakout_atr_expansion_ratio"])
+                    ),
+                )
+        except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
+            print(f"Invalid per-series regime calibration: {exc}", file=sys.stderr)
+            return 7
     bar_store_path = Path(
         os.getenv("TRADER_EYE_BAR_HISTORY_DB", "runtime/ohlc-bars.sqlite3")
     )
@@ -140,6 +169,7 @@ def main() -> int:
                 bar_store=bar_store,
                 bar_timeframes=bar_timeframes,
                 bar_history_start_utc=bar_history_start,
+                regime_thresholds=regime_thresholds,
             )
             sender: CloudSnapshotSender | None = None
 
