@@ -24,8 +24,8 @@
 
 - المستودع: `mekamarket7-dev/Trader-Eye`
 - الفرع: `main`
-- آخر commit اجتاز جميع البوابات: `19c7dd0c9213c564bfe0fb9d8e51a1a964e96f63`
-- GitHub CI: Ruff passed، mypy بلا أخطاء في 37 ملف مصدر، و161 اختبارًا ناجحًا؛ كما نجح بناء التوزيعات وصورة Cloud Core.
+- آخر commit اجتاز جميع البوابات: `05ff6ef4b4a3516d947ef7e0617cba2b9bbb8dca`
+- GitHub CI: Ruff passed، mypy بلا أخطاء في 37 ملف مصدر، و163 اختبارًا ناجحًا؛ كما نجح بناء التوزيعات وصورة Cloud Core.
 - Package Check: success.
 - Security: success، بما يشمل dependency audit وsecret scan.
 - لا يعني نجاح CI أن MT5 أو Windows أو Supabase runtime قد تم تشغيلهم فعليًا.
@@ -40,13 +40,13 @@
 - runtime يحول MT5 deals إلى ledger categories، يحسب `AccountRiskState` ويربطه بـ `policy_id` و`policy_version`. غياب policy أو history أو day anchor أو freshness يؤدي إلى SAFE_HOLD.
 - pre-trade assessment لا يقبل أرقام daily loss/drawdown/open positions أو margin assumptions من proposal؛ يأخذ قياسات الحساب من AccountRiskState ويحسب الحجم من remaining risk budget. يطلب MT5 `order_calc_margin` للكمية النهائية بالضبط، ويرفض نتيجة margin غير صالحة أو غير متاحة، ويشترط بقاء الهامش المتوقع دون حد السياسة.
 - SAFE_HOLD يعرض `null` للقياسات غير المتاحة بدل الإيحاء بأن المخاطر صفر، بينما new-trade budget يساوي صفرًا.
-- الاختبارات المتخصصة: 23 لـ Account Risk Ledger (تشمل pending-order fail-closed)، 9 لـ risk-day state، 24 لـ policy/pre-trade assessment، و2 لـ Windows Credential Manager secret validation.
-- ما زال يلزم: persisted dedicated Supabase column for `remaining_drawdown_capacity` (currently present in canonical payload), qualification فعلي لـ `trade_tick_value_loss` و`order_calc_margin` على حساب الوسيط ولكل فئة أصول/عملة، حدود concentration/correlation قابلة للتدقيق، احتياطيات commission/swap/slippage/gap، واختبار دورة حساب كاملة على حساب محدد. تكلفة commission/swap لا تخصم مرة ثانية من PnL لأنها داخلة بالفعل في Equity.
+- الاختبارات المتخصصة: 23 لـ Account Risk Ledger (تشمل pending-order fail-closed وdrawdown headroom)، 9 لـ risk-day state، 26 لـ policy/pre-trade assessment، و2 لـ Windows Credential Manager secret validation.
+- تم نشر migration رقم 10 لإضافة عمود `remaining_drawdown_capacity` إلى `account_risk_states` والتحقق من وجوده وقيد READY على Supabase. ما زال يلزم qualification فعلي لـ `trade_tick_value_loss` و`order_calc_margin` على حساب الوسيط ولكل فئة أصول/عملة، حدود concentration/correlation قابلة للتدقيق، احتياطيات commission/swap/slippage/gap، واختبار دورة حساب كاملة على حساب محدد. تكلفة commission/swap لا تخصم مرة ثانية من PnL لأنها داخلة بالفعل في Equity.
 
 ## Cloud Core وSupabase
 
 - Supabase project: `sbgrzhvgahyxrsbthrid`، الحالة `ACTIVE_HEALTHY`، المنطقة `eu-west-1`.
-- تسع migrations منشورة، و16 جدولًا في schema خاص `trader_eye`; RLS enabled على الجداول الـ16، ولا توجد بيانات تشغيلية حتى آخر فحص.
+- عشر migrations منشورة، و16 جدولًا في schema خاص `trader_eye`; RLS enabled على الجداول الـ16، ولا توجد بيانات تشغيلية حتى آخر فحص.
 - schema غير مكشوف عبر PostgREST. `anon` و`authenticated` لا يملكان schema usage.
 - مجموعة `trader_eye_backend` هي NOLOGIN، ليست superuser، لا تتجاوز RLS، ولا تملك DELETE أو DDL أو صلاحية تنفيذ أوامر وسيط. تم التحقق من column grants مباشرة: يسمح بتحديث حقول الحالة المصرح بها فقط ويرفض تحديث account login وposition stop وorder ticket وagent identity؛ ولا يوجد table-wide UPDATE.
 - Cloud Core يستخدم direct PostgreSQL TLS عبر `TRADER_EYE_DATABASE_URL` وليس service-role API key. HMAC ingress يربط كل agent بـ broker login/server/currency، ويتحقق من timestamp window وbody signature وmonotonic request sequence. readiness الآن يفحص column-level UPDATE grants المطلوبة، ويرفض table-wide UPDATE وأي تعديل لحقول هوية الحساب/الأمر/الوكيل.

@@ -68,7 +68,6 @@ this must be confirmed against the actual broker and instrument.
 ## Still outstanding
 
 - Wire `SQLiteRiskDayStateStore` into a supervised Windows Agent that captures at least every 60 seconds and around UTC midnight; feed it independently verified complete lifetime cash-flow history and pass its anchor/high-water-mark validity into the ledger.
-- Persisting `remaining_drawdown_capacity` as a dedicated Supabase account-risk-state column (currently included in the canonical risk payload). 
 - Reconciliation of every deal to orders, positions and execution intents.
 - Currency conversion where tick value is not supplied in deposit currency.
 - Correlation, concentration, notional exposure and cross-asset portfolio limits.
@@ -151,3 +150,17 @@ cash budget is the minimum of equity-scaled per-trade risk, remaining daily
 capacity and remaining drawdown capacity. The pre-trade assessor and persistence
 adapter reject any READY state whose proposed cash budget exceeds drawdown
 headroom.
+
+
+## Drawdown headroom persistence
+
+The deterministic ledger now calculates an independent remaining maximum-drawdown
+capacity and caps the new-trade budget by the minimum of per-trade equity risk,
+remaining daily-loss capacity and remaining drawdown capacity. The pre-trade
+assessor and persistence adapter both reject a READY state if its budget exceeds
+the drawdown headroom.
+
+Supabase migration `20261224134722_add_remaining_drawdown_capacity_to_account_risk_states`
+has been applied. The dedicated numeric column and READY-state non-null check
+were verified directly in the hosted database. The full account-risk payload
+continues to be retained for audit/evidence hashing.
