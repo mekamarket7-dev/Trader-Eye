@@ -9,6 +9,7 @@ from typing import Mapping
 
 from trader_eye_domain.models import (
     AccountSnapshot,
+    OrderSnapshot,
     PositionSnapshot,
     QuoteSnapshot,
     SymbolSpec,
@@ -129,6 +130,7 @@ def calculate_account_risk_state(
     account: AccountSnapshot,
     positions: tuple[PositionSnapshot, ...],
     symbol_specs: Mapping[str, SymbolSpec],
+    pending_orders: tuple[OrderSnapshot, ...] = (),
     quotes: Mapping[str, QuoteSnapshot],
     deals: tuple[RiskLedgerDeal, ...],
     day_start_utc: datetime,
@@ -202,6 +204,10 @@ def calculate_account_risk_state(
         reasons.append("HIGH_WATERMARK_CONTINUITY_LOST")
     if len({position.ticket for position in positions}) != len(positions):
         reasons.append("DUPLICATE_OPEN_POSITION_TICKET")
+    if pending_orders:
+        # Until pending-order stop risk is valued and reserved, any active pending
+        # order could fill outside the live-position risk budget.
+        reasons.append("PENDING_ORDERS_RISK_UNQUALIFIED")
     if len(positions) >= policy.max_open_positions:
         reasons.append("MAX_OPEN_POSITIONS")
 

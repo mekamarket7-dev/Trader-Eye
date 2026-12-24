@@ -285,6 +285,7 @@ class ReadOnlyAgentRuntime:
                             policy=policy,
                             account=account,
                             positions=positions,
+                            pending_orders=orders,
                             symbol_specs=specs,
                             quotes=quotes,
                             deals=risk_deals,

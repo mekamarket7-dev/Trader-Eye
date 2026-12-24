@@ -19,6 +19,9 @@ cash-denominated budget for a possible new trade.
 
 Missing, stale, future-dated, duplicated, incomplete or inconsistent evidence
 fails closed. A missing position quote is not interpreted as zero exposure.
+Any active pending order currently forces SAFE_HOLD because its potential fill
+risk is not yet reserved in the account ledger. This prevents an order from
+filling later and pushing aggregate risk beyond the approved budget.
 
 ## Calculations
 
@@ -125,3 +128,15 @@ The trusted issuer signing utility is `scripts/sign_risk_policy.py`. It reads th
 ## Broker-calculated hypothetical margin
 
 The pre-trade assessor no longer accepts a model- or proposal-supplied margin-per-lot estimate. It requires a trusted callback that invokes the connected MT5 terminal's `order_calc_margin` for the exact risk-sized volume, side and current executable entry price. This API calculates hypothetical margin only; it does not create, send, modify or close an order. Missing, failed, non-finite or non-positive results fail closed. The approved size remains bounded by both the cash risk budget and the broker-reported free-margin capacity.
+
+
+## Pending-order safety gate
+
+The Windows runtime now passes every active MT5 pending order into the account
+risk calculation. Until the system values pending-order stop risk against its
+intended entry, accounts for partial fills and reserves that risk alongside
+open positions, any pending order produces `PENDING_ORDERS_RISK_UNQUALIFIED`
+and a zero new-trade budget. This is deliberately conservative and has a
+dedicated regression test. It is not a permanent restriction; the later
+pending-order risk model must be qualified against MT5 order semantics before
+this gate can be relaxed.

@@ -2,7 +2,9 @@ from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
-from trader_eye_domain.models import AccountSnapshot, PositionSnapshot, QuoteSnapshot, SymbolSpec
+from trader_eye_domain.models import (
+    AccountSnapshot, OrderSnapshot, PositionSnapshot, QuoteSnapshot, SymbolSpec,
+)
 from trader_eye_risk.ledger import (
     DealCategory,
     RiskLedgerDeal,
@@ -277,3 +279,22 @@ def test_non_trading_cost_is_not_double_counted_outside_equity():
     # MT5 account equity already reflects commission/swap; do not subtract deal cost twice.
     assert state.daily_net_pnl == Decimal("-100")
     assert state.daily_loss_amount == Decimal("100")
+
+
+
+def test_any_pending_order_fails_closed_until_its_fill_risk_is_reserved():
+    pending = OrderSnapshot(
+        ticket=99,
+        symbol="EURUSD",
+        order_type="BUY_LIMIT",
+        volume_initial=Decimal("0.10"),
+        volume_current=Decimal("0.10"),
+        price_open=Decimal("1.09500"),
+        stop_loss=Decimal("1.09000"),
+        take_profit=Decimal("1.10500"),
+        time_setup_utc=NOW - timedelta(minutes=1),
+    )
+    state = calculate(pending_orders=(pending,))
+    assert state.status is RiskLedgerStatus.SAFE_HOLD
+    assert "PENDING_ORDERS_RISK_UNQUALIFIED" in state.reason_codes
+    assert state.new_trade_risk_budget == Decimal("0")
