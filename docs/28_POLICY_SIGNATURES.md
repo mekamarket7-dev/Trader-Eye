@@ -42,3 +42,27 @@ The installer verifies the Ed25519 signature, expiry, account binding, policy id
 - The Windows Agent must never receive the private key.
 - The production policy issuer, owner approval workflow, key rotation overlap, revocation channel and automatic policy delivery remain unimplemented.
 - No policy is shipped by default. Until a valid policy is provisioned, the account risk state remains SAFE_HOLD and Demo Execution is prohibited.
+
+## Offline emergency kill switch
+
+The new `scripts/set_risk_kill_switch.py` utility issues a strictly newer
+Ed25519-signed policy version with `kill_switch=true`. It requires the
+private key only through `TRADER_EYE_POLICY_PRIVATE_KEY_B64` in the trusted
+offline issuer environment, writes the envelope atomically with restrictive
+file permissions, and never embeds the private key in the artifact.
+
+Example:
+
+```powershell
+python scripts/set_risk_kill_switch.py .\\policy.json .\\emergency-stop.json --enable --version 2 --expires-at-utc 2026-12-25T12:00:00+00:00
+```
+
+Transfer the signed envelope to the Windows Agent through an approved secure
+channel, then install it with `python -m trader_eye_agent.policy_install
+emergency-stop.json`. The next runtime policy read blocks new-trade
+eligibility. Disabling the switch requires a newer policy version and the
+explicit phrase `--confirm-resume RESUME_TRADING`.
+
+**Scope:** this is a new-entry kill switch only. It does not liquidate, modify,
+or close existing broker positions. MT5/SL/TP and the operator's emergency
+position-management procedure remain separate.
