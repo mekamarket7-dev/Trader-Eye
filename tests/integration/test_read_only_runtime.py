@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from decimal import Decimal
@@ -14,7 +15,7 @@ from trader_eye_domain.models import (
     SystemState,
 )
 from trader_eye_persistence.risk_day_state import SQLiteRiskDayStateStore
-from trader_eye_persistence.sqlite_journal import SQLiteEventJournal
+from trader_eye_persistence.sqlite_journal import JournalIntegrityError, SQLiteEventJournal
 from trader_eye_reconciliation.execution_state import ExecutionStateStore
 from trader_eye_risk.ledger import RiskLedgerStatus
 from trader_eye_risk.policy import RiskPolicy, sign_policy
@@ -313,3 +314,35 @@ def test_unverified_or_pre_window_execution_intent_blocks_full_history_coverage(
         assert snapshot["history_errors"]["coverage"] == (
             "unverified_intent_or_duplicate_or_out_of_window_broker_history"
         )
+
+
+
+def test_runtime_verifies_journal_once_at_startup_not_on_every_capture(tmp_path, monkeypatch):
+    broker = FakeBroker()
+    with SQLiteEventJournal(tmp_path / "journal.sqlite3") as journal:
+        original = journal.verify_integrity
+        calls = 0
+
+        def counted_verify():
+            nonlocal calls
+            calls += 1
+            return original()
+
+        monkeypatch.setattr(journal, "verify_integrity", counted_verify)
+        runtime = ReadOnlyAgentRuntime(broker, journal, ("EURUSD",))
+        assert calls == 1
+        runtime.capture_once()
+        runtime.capture_once()
+        assert calls == 1
+
+
+def test_runtime_refuses_to_start_when_local_journal_hash_chain_is_tampered(tmp_path):
+    broker = FakeBroker()
+    with SQLiteEventJournal(tmp_path / "journal.sqlite3") as journal:
+        journal.append("TEST_EVENT", {"value": "original"})
+        journal._connection.execute(
+            "UPDATE journal_events SET payload_json=? WHERE sequence=1",
+            ('{"value":"tampered"}',),
+        )
+        with pytest.raises(JournalIntegrityError, match="event hash mismatch"):
+            ReadOnlyAgentRuntime(broker, journal, ("EURUSD",))

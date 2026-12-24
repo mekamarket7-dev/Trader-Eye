@@ -101,7 +101,6 @@ def main() -> int:
 
     journal = SQLiteEventJournal(journal_path)
     try:
-        journal.verify_integrity()
         with (
             ExecutionStateStore(execution_state_path) as execution_state_store,
             SQLiteRiskDayStateStore(risk_state_path) as risk_day_state_store,

@@ -38,3 +38,15 @@ Remove the task without deleting local state:
 ## Not yet qualified
 
 These scripts have not been executed on the owner's Windows/MT5 machine in this session. Actual Windows Task Scheduler behavior, MT5 attach/reconnect, sleep/resume, reboot, power loss, terminal auto-update and credential provisioning require a supervised DEMO qualification drill. The scheduled task is a deployment helper, not a certified Windows Service.
+
+
+## Journal integrity and cycle cost
+
+The complete SQLite hash chain is verified once when the runtime is constructed
+at process startup. It is not rescanned on every 15-second market capture,
+because that would make per-cycle CPU and memory cost grow linearly with the
+entire journal history. Appends remain transactional and hash-linked. A
+startup integrity failure prevents the Agent from starting; protect the
+runtime directory with Windows ACLs and retain backups. This detects offline
+tampering before recovery/startup, but is not a claim of tamper-proof storage
+against a privileged local administrator.

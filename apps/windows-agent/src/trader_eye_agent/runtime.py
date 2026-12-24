@@ -79,6 +79,9 @@ class ReadOnlyAgentRuntime:
         normalized = tuple(dict.fromkeys(symbol.strip() for symbol in symbols if symbol.strip()))
         if not normalized:
             raise ValueError("at least one configured symbol is required")
+        # Verify the full hash chain once per process start, not every 15-second
+        # capture cycle (which would make verification cost grow with journal size).
+        journal.verify_integrity()
         self._broker = broker
         self._journal = journal
         self._symbols = normalized
@@ -106,7 +109,6 @@ class ReadOnlyAgentRuntime:
     def capture_once(self) -> dict[str, Any]:
         self.state = SystemState.CONNECTING
         try:
-            self._journal.verify_integrity()
             self._broker.connect()
             if not self._broker.is_connected():
                 raise RuntimeError("broker did not report a healthy connection")
