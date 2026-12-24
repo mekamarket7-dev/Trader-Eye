@@ -118,7 +118,7 @@ def evaluate_trade_costs(inputs: TradeCostInputs) -> TradeCostReport:
         ("stop_price", inputs.stop_price),
         ("target_price", inputs.target_price),
     ):
-        if value <= 0:
+        if value.is_finite() and value <= 0:
             reasons.append(f"NON_POSITIVE_INPUT:{name}")
     for name, value in (
         ("volume_lots", inputs.volume_lots),
@@ -134,7 +134,7 @@ def evaluate_trade_costs(inputs: TradeCostInputs) -> TradeCostReport:
         ("slippage_points_per_side", inputs.slippage_points_per_side),
         ("swap_cost_total", inputs.swap_cost_total),
     ):
-        if value is not None and value < 0:
+        if value is not None and value.is_finite() and value < 0:
             reasons.append(f"NEGATIVE_COST_INPUT:{name}")
     if type(inputs.spread_points) is not int or type(inputs.max_spread_points) is not int:
         reasons.append("SPREAD_POINTS_MUST_BE_INTEGERS")
