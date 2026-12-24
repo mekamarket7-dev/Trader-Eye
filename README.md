@@ -32,6 +32,12 @@ python -m trader_eye_agent.main
 
 The terminal must already be installed and connected. The adapter never logs in with credentials; it attaches to the locally running terminal session. Do not put broker passwords in environment files.
 
+## Trusted Cloud Core → Supabase persistence
+
+The `trader_eye` schema remains private and is not exposed through PostgREST. The Cloud Core adapter connects directly to Supabase PostgreSQL over TLS using a dedicated restricted database login, not a service-role API key. See `docs/23_SUPABASE_BACKEND_INTEGRATION.md` and `docs/24_SUPABASE_RUNTIME_ROLE.md` for role provisioning and runtime setup.
+
+Install the optional driver with `python -m pip install -e ".[postgres]"` and set `TRADER_EYE_DATABASE_URL` only in the Cloud Core secret manager. Do not put credentials in the Windows client, repository, `.env.example`, or chat. The adapter persists broker observations only; it has no order-submission methods. A real authenticated database smoke test remains pending until the restricted runtime login is provisioned.
+
 ## Development checks
 
 ```bash

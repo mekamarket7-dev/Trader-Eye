@@ -1,0 +1,185 @@
+from datetime import datetime, timezone
+from decimal import Decimal
+from urllib.parse import parse_qs, urlsplit
+
+import pytest
+
+from trader_eye_domain.history import DealSnapshot
+from trader_eye_domain.models import AccountSnapshot, OrderSnapshot, PositionSnapshot, SymbolSpec
+from trader_eye_persistence.postgres_repository import (
+    PostgresBrokerSnapshotRepository,
+    _secure_dsn,
+)
+
+
+NOW = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
+
+
+class Cursor:
+    def __init__(self, row=None):
+        self._row = row
+        self.rowcount = 1 if row is not None else 0
+
+    def fetchone(self):
+        return self._row
+
+
+class FakeConnection:
+    def __init__(self, *, fail_on=None):
+        self.statements = []
+        self.committed = False
+        self.rolled_back = False
+        self.closed = False
+        self.fail_on = fail_on
+
+    def execute(self, query, params=()):
+        self.statements.append((query, tuple(params)))
+        if self.fail_on and self.fail_on in query:
+            raise RuntimeError("simulated database failure")
+        if "INSERT INTO trader_eye.broker_accounts" in query:
+            return Cursor({"id": "00000000-0000-0000-0000-000000000001"})
+        if "SELECT MAX(" in query:
+            return Cursor({"latest": None})
+        if "RETURNING id" in query:
+            return Cursor({"id": 1})
+        return Cursor()
+
+    def commit(self):
+        self.committed = True
+
+    def rollback(self):
+        self.rolled_back = True
+
+    def close(self):
+        self.closed = True
+
+
+def fixtures():
+    account = AccountSnapshot(
+        login=123456, server="Demo-Server", currency="USD",
+        balance=Decimal("10000"), equity=Decimal("10000"),
+        margin=Decimal("0"), margin_free=Decimal("10000"), leverage=100,
+        captured_at_utc=NOW,
+    )
+    spec = SymbolSpec(
+        symbol="EURUSD", digits=5, point=Decimal("0.00001"),
+        tick_size=Decimal("0.00001"), tick_value=Decimal("1"),
+        contract_size=Decimal("100000"), volume_min=Decimal("0.01"),
+        volume_max=Decimal("100"), volume_step=Decimal("0.01"),
+        trade_mode=4, captured_at_utc=NOW,
+    )
+    position = PositionSnapshot(
+        ticket=101, symbol="EURUSD", side="BUY", volume=Decimal("0.10"),
+        price_open=Decimal("1.10000"), stop_loss=Decimal("1.09500"),
+        take_profit=Decimal("1.11000"), profit=Decimal("0"), time_utc=NOW,
+    )
+    order = OrderSnapshot(
+        ticket=201, symbol="EURUSD", order_type="2",
+        volume_initial=Decimal("0.10"), volume_current=Decimal("0.10"),
+        price_open=Decimal("1.09000"), stop_loss=Decimal("1.08500"),
+        take_profit=Decimal("1.10000"), time_setup_utc=NOW,
+    )
+    deal = DealSnapshot(
+        ticket=301, order_ticket=201, position_id=101, symbol="EURUSD",
+        deal_type="0", entry_type="0", volume=Decimal("0.10"),
+        price=Decimal("1.10000"), commission=Decimal("-0.05"),
+        swap=Decimal("0"), profit=Decimal("2.00"), fee=Decimal("0"),
+        time_utc=NOW, time_msc=1000, magic=0, reason=0,
+    )
+    return account, {"EURUSD": spec}, (position,), (order,), (deal,)
+
+
+def test_secure_dsn_adds_tls_and_rejects_plaintext():
+    dsn = _secure_dsn("postgresql://runtime:secret@db.example.test:5432/postgres")
+    assert parse_qs(urlsplit(dsn).query)["sslmode"] == ["require"]
+    assert _secure_dsn(
+        "postgresql://runtime:secret@db.example.test/postgres?sslmode=verify-full"
+    ).endswith("sslmode=verify-full")
+    with pytest.raises(ValueError, match="SSL mode"):
+        _secure_dsn(
+            "postgresql://runtime:secret@db.example.test/postgres?sslmode=disable"
+        )
+
+
+def test_snapshot_sync_is_transactional_and_persists_account_evidence():
+    connection = FakeConnection()
+    account, specs, positions, orders, deals = fixtures()
+    repository = PostgresBrokerSnapshotRepository(lambda: connection)
+
+    result = repository.sync_snapshot(
+        account=account, symbol_specs=specs, positions=positions,
+        orders=orders, deals=deals, history_complete=True,
+    )
+
+    assert result.account_id == "00000000-0000-0000-0000-000000000001"
+    assert result.account_snapshot_inserted is True
+    assert result.symbol_specs_inserted == 1
+    assert result.positions_inserted == 1
+    assert result.orders_upserted == 1
+    assert result.order_observations_inserted == 1
+    assert result.deals_inserted == 1
+    assert result.risk_entries_inserted == 1
+    assert connection.committed is True
+    assert connection.rolled_back is False
+    assert connection.closed is True
+    sql = "\n".join(query for query, _ in connection.statements)
+    assert "trader_eye.broker_accounts" in sql
+    assert "trader_eye.account_snapshots" in sql
+    assert "trader_eye.broker_positions" in sql
+    assert "trader_eye.broker_deals" in sql
+    assert "trader_eye.risk_ledger_entries" in sql
+    assert "trader_eye.agent_heartbeats" in sql
+    assert all("service_role" not in str(params) for _, params in connection.statements)
+
+
+def test_sync_rolls_back_all_writes_on_database_failure():
+    connection = FakeConnection(fail_on="INSERT INTO trader_eye.broker_deals")
+    account, specs, positions, orders, deals = fixtures()
+    repository = PostgresBrokerSnapshotRepository(lambda: connection)
+
+    with pytest.raises(RuntimeError, match="simulated database failure"):
+        repository.sync_snapshot(
+            account=account, symbol_specs=specs, positions=positions,
+            orders=orders, deals=deals,
+        )
+
+    assert connection.rolled_back is True
+    assert connection.committed is False
+    assert connection.closed is True
+
+
+def test_duplicate_position_and_deal_tickets_are_rejected_before_connect():
+    account, specs, positions, orders, deals = fixtures()
+    called = False
+
+    def connect():
+        nonlocal called
+        called = True
+        return FakeConnection()
+
+    repository = PostgresBrokerSnapshotRepository(connect)
+    with pytest.raises(ValueError, match="duplicate position"):
+        repository.sync_snapshot(
+            account=account, symbol_specs=specs,
+            positions=(positions[0], positions[0]), orders=orders, deals=deals,
+        )
+    with pytest.raises(ValueError, match="duplicate deal"):
+        repository.sync_snapshot(
+            account=account, symbol_specs=specs, positions=positions,
+            orders=orders, deals=(deals[0], deals[0]),
+        )
+    assert called is False
+
+
+def test_unknown_mt5_deal_type_is_not_silently_classified_as_cash_flow():
+    assert PostgresBrokerSnapshotRepository._deal_category("2") == "CASH_FLOW"
+    assert PostgresBrokerSnapshotRepository._deal_category("7") == "NON_TRADING_COST"
+    assert PostgresBrokerSnapshotRepository._deal_category("0") == "TRADING"
+    assert PostgresBrokerSnapshotRepository._deal_category("999") == "OTHER"
+
+
+def test_ledger_key_is_account_scoped_and_bounded():
+    first = PostgresBrokerSnapshotRepository._ledger_key("account-a", 99)
+    second = PostgresBrokerSnapshotRepository._ledger_key("account-b", 99)
+    assert first != second
+    assert len(first) <= 200
