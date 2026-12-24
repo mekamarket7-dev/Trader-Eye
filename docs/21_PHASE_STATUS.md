@@ -14,7 +14,7 @@
 | 4 | Windows Agent continuity/recovery | IN_PROGRESS — supervised foreground loop كل 15 ثانية، bounded backoff، SQLite WAL journal مع تحقق hash-chain عند startup فقط، risk-day store، durable broker-history store، sequence store، stale-history fail-closed بعد 60 ثانية، Task Scheduler bootstrap، وWindows Credential Manager adapter | تنفيذ Task Scheduler على جهاز Windows، sleep-resume/crash/reboot drills، وتأكيد Credential Manager وMT5 فعليًا |
 | 5 | Risk Authority gates | IN_PROGRESS — Ed25519 policy verification، offline signer، Windows policy installer، policy version binding، AccountRiskState، broker-calculated hypothetical margin، وfail-closed assessment | policy issuer/approval/distribution المركزي، تثبيت سياسة kill-switch على Windows في تمرين فعلي، تشغيل دورة كاملة على MT5، واستكمال حدود المحفظة والتأهيل التشغيلي |
 | 6 | Demo Execution | NOT STARTED — لا يوجد order send/modify/close | لا يبدأ قبل إغلاق P0 في المسارات 1–5 واجتياز demo-only acceptance وموافقة المالك |
-| 7 | Market Intelligence ومدارس التحليل | NOT STARTED | بيانات سوق موثقة، quality/replay، regime engine، مدارس تحليل قابلة للقياس، no-lookahead |
+| 7 | Market Intelligence ومدارس التحليل | IN PROGRESS — أضيف Market Data Quality Gate حتميًا ومربوطًا بـWindows Agent وRisk SAFE_HOLD، مع unit/runtime tests وسجل تدقيق محلي | Historical Replay، فجوات/ترتيب ticks، regime engine، مدارس تحليل قابلة للقياس، no-lookahead، وتأهيل broker feed فعلي |
 | 8 | Multi-AI Orchestration | NOT STARTED | typed agent protocol، model gateway، timeout/fallback/cost governor، prompt-injection defenses وabstention |
 | 9 | Strategy Lab والتعلم المنضبط | NOT STARTED | backtest/OOS/walk-forward، cost/slippage، experiment registry، promotion/rollback |
 | 10 | المساعد الشخصي والصوت والمكالمات | NOT STARTED | command authorization، text/voice، مزود اتصالات مؤهل لمصر، نوافذ اتصال وخصوصية |
@@ -65,6 +65,14 @@
 - يعيد Windows Agent طلب history على فاصل افتراضي 60 ثانية، ويحفظ كل refresh ناجح في `SQLiteBrokerHistoryStore` مع idempotent immutable deals وhistorical-order observations. أي تعارض deal يوقف التاريخ ويؤدي إلى SAFE_HOLD. cache أقدم من 60 ثانية لا يعتبر complete/fresh؛ الحساب والمراكز والأوامر والquotes تتحدث كل 15 ثانية.
 - supervisor يعمل في foreground، يعيد المحاولة بـbounded exponential backoff، ويحافظ على journal المحلي إذا فشل Cloud sync. توجد الآن أداة Task Scheduler وقراءة HMAC من Windows Credential Manager عبر keyring؛ لم تُنفذ بعد على Windows ولم تُجرَ crash/reboot/sleep-resume drills.
 - لا يوجد حتى الآن تنفيذ broker order send/modify/close.
+
+## Market Data Quality Gate — implementation evidence
+
+- أضيفت الوحدة `packages/risk-engine/src/trader_eye_risk/market_data_quality.py` للتحقق الحتمي من وجود quote/spec لكل رمز مطلوب، تطابق هوية الرمز، حداثة وقت الالتقاط ووقت tick المصدر بصورة مستقلة، حداثة مواصفات الرمز، وقياس spread بوحدات `point` الفعلية.
+- عند تحميل سياسة موقعة، يطبق الحد `max_spread_points` من السياسة نفسها؛ لا توجد قيمة spread عامة أو تحويل pip مفترض.
+- يدمج Windows Agent التقرير في كل snapshot ويضيف حدث `MARKET_DATA_QUALITY` إلى السجل المحلي. أي تقرير REJECTED يحول AccountRiskState إلى SAFE_HOLD قبل السماح بحالة READY.
+- الاختبارات الجديدة: `tests/unit/test_market_data_quality.py` واختبارات runtime integration التي تتحقق من ظهور التقرير في snapshot وسجل الأحداث.
+- هذا لا يثبت جودة feed الوسيط فعليًا ولا يضيف Historical Replay أو Tick Volume/Order Flow أو Regime Engine؛ هذه أعمال لاحقة وتتطلب بيانات حقيقية وتأهيلًا مستقلًا.
 
 ## الحالة الفعلية والقيود
 
