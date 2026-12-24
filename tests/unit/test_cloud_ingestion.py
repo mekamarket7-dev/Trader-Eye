@@ -1,4 +1,5 @@
 import base64
+from dataclasses import replace
 import json
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -68,7 +69,7 @@ def test_valid_hmac_request_is_forwarded_with_monotonic_sequence():
 
 def test_tampered_body_and_invalid_signature_are_rejected_before_persistence():
     repository = FakeRepository()
-    service = CloudIngestionService(repository, AgentKeyring({"agent-1": SECRET}))
+    service = CloudIngestionService(repository, AgentKeyring({"agent-1": AgentCredential(SECRET, 123456, "Demo-Server", "USD")}))
     signed = headers(b'{"snapshot":1}')
     with pytest.raises(AgentAuthenticationError, match="signature"):
         service.ingest(
@@ -158,8 +159,11 @@ def test_agent_credential_is_bound_to_exact_broker_account_before_persistence():
         repository,
         AgentKeyring({"agent-1": AgentCredential(SECRET, 123456, "Demo-Server", "USD")}),
     )
-    wrong_account = payload()
-    object.__setattr__(wrong_account.account, "login", 999999)
+    valid_payload = payload()
+    wrong_account = replace(
+        valid_payload,
+        account=replace(valid_payload.account, login=999999),
+    )
     body = b'{"snapshot":1}'
     with pytest.raises(AgentAuthenticationError, match="not authorized for this broker account"):
         service.ingest(
