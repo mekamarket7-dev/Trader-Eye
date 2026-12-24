@@ -127,7 +127,7 @@ def evaluate_trade_costs(inputs: TradeCostInputs) -> TradeCostReport:
         ("tick_value_loss_per_lot", inputs.tick_value_loss_per_lot),
         ("minimum_net_reward_to_risk", inputs.minimum_net_reward_to_risk),
     ):
-        if value <= 0:
+        if value.is_finite() and value <= 0:
             reasons.append(f"NON_POSITIVE_INPUT:{name}")
     for name, value in (
         ("commission_per_lot_round_turn", inputs.commission_per_lot_round_turn),
@@ -142,13 +142,13 @@ def evaluate_trade_costs(inputs: TradeCostInputs) -> TradeCostReport:
         reasons.append("SPREAD_POINTS_MUST_BE_NON_NEGATIVE")
     elif inputs.spread_points > inputs.max_spread_points:
         reasons.append("SPREAD_ABOVE_POLICY_LIMIT")
-    for name, value in (
+    for name, metric_value in (
         ("estimated_latency_ms", inputs.estimated_latency_ms),
         ("max_latency_ms", inputs.max_latency_ms),
         ("quote_age_ms", inputs.quote_age_ms),
         ("max_quote_age_ms", inputs.max_quote_age_ms),
     ):
-        if type(value) is not int or value < 0:
+        if type(metric_value) is not int or metric_value < 0:
             reasons.append(f"INVALID_EXECUTION_METRIC:{name}")
     if (
         type(inputs.estimated_latency_ms) is int
@@ -223,7 +223,7 @@ def evaluate_trade_costs(inputs: TradeCostInputs) -> TradeCostReport:
 def _rejected(inputs: TradeCostInputs, reasons: tuple[str, ...]) -> TradeCostReport:
     return TradeCostReport(
         CostGateStatus.REJECTED, inputs.symbol, reasons,
-        None, None, None, None, None, None, None, None, None,
+        None, None, None, None, None, None, None, None, None, None,
         "PRE_TRADE_COST_GATE_ONLY",
         ("MISSING_OR_INVALID_INPUTS_FAIL_CLOSED",
          "THIS_MODULE_DOES_NOT_SUBMIT_OR_MODIFY_ORDERS"),
