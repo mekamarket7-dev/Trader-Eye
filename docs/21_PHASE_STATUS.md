@@ -71,7 +71,7 @@
 - عند تحميل سياسة موقعة، يطبق الحد `max_spread_points` من السياسة نفسها؛ لا توجد قيمة spread عامة أو تحويل pip مفترض.
 - يدمج Windows Agent التقرير في كل snapshot ويضيف حدث `MARKET_DATA_QUALITY` إلى السجل المحلي. أي تقرير REJECTED يحول AccountRiskState إلى SAFE_HOLD قبل السماح بحالة READY.
 - الاختبارات الجديدة: `tests/unit/test_market_data_quality.py` واختبارات runtime integration التي تتحقق من ظهور التقرير في snapshot وسجل الأحداث.
-- هذا gate لا يثبت جودة feed الوسيط فعليًا. تم لاحقًا تنفيذ Historical OHLC Replay وRegime/Price Action/Technical analysis؛ ما زال Tick-level feed وVolume/Order Flow الحقيقيان غير متاحين ويحتاجان مصدرًا مؤهلًا.
+- هذا gate لا يثبت جودة feed الوسيط فعليًا. أضيفت لاحقًا مدارس Fibonacci وSMC/Liquidity وTPO وElliott/Wyckoff، وMTF وevent-risk وcost gates. ما زال Tick-level feed وVolume/Order Flow الحقيقيان غير متاحين ويحتاجان مصدرًا مؤهلًا.
 
 ## Analysis, AI Gateway and Strategy Lab — implementation evidence 2026-12-24
 
@@ -92,7 +92,7 @@
 - كل المستندات والخطط تصف التصميم؛ الإثبات هو الاختبار أو التشغيل الفعلي فقط.
 
 
-## تحقق تنفيذي حديث — 2026-12-24
+## تحقق تنفيذي سابق — 2026-12-24 (SHA تاريخي)
 
 - على SHA `ddb6d87ebf275e65300a73190b9a19e125568926`: CI وPackage Check وSecurity جميعها `success`.
 - سجل CI يثبت `248 passed`، وRuff بلا مخالفات، وmypy بلا أخطاء، وبناء التوزيعات وصورة Cloud Core ناجحان.
@@ -109,5 +109,5 @@
 - replay_bars يرفض التكرار والترتيب غير الصحيح والفواصل الزمنية غير المتوافقة، ويعرض الفجوات كـUNCLASSIFIED_SESSION_GAP لعدم وجود broker session calendar.
 - price_action.py لا يؤكد swing إلا بعد إغلاق آخر شمعة في نافذة التأكيد؛ التقارير تستخدم close-time وليس open-time لتجنب look-ahead.
 - technical.py ينتج RSI/MACD/ATR/Bollinger/Stochastic. regime.py يستخدم Wilder ADX وATR/efficiency/breakout metrics. عتبات regime لا تُفعل افتراضيًا؛ يلزم ضبط per-series عبر TRADER_EYE_REGIME_THRESHOLDS_JSON.
-- Windows Agent يدمج OHLC ingestion والتحليل في snapshot وسجل محلي. هذه البيانات لا تدخل بعد في Cloud Core/Supabase ingestion contract؛ مزامنتها السحابية ما زالت مفتوحة.
-- اختبارات CI على SHA المذكور: 248 passed. هذه اختبارات deterministic fixtures وليست تأهيلًا لوسيط حقيقي.
+- Windows Agent يدمج OHLC ingestion والتحليل في snapshot وسجل محلي. أضيف Cloud OHLC batch sender وaccount-scoped repository وmigration رقم 13؛ migration لم تطبق على الإنتاج، وCloud Core لم ينشر بعد، لذلك لا يوجد authenticated cloud ingestion proof.
+- أحدث CI موثق على SHA 8365de94d97c32c53e68bef035360c297aa1abda: 291 passed. هذه اختبارات deterministic fixtures وليست تأهيلًا لوسيط حقيقي.
