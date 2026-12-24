@@ -41,8 +41,8 @@ class RiskPolicy:
     risk_per_trade_fraction: Decimal
     max_daily_loss_fraction: Decimal
     max_drawdown_fraction: Decimal
-    max_spread_points: Decimal
-    max_margin_utilization_fraction: Decimal
+    max_spread_points: Decimal    max_margin_utilization_fraction: Decimal
+    max_total_open_risk_fraction: Decimal
     max_open_positions: int
     kill_switch: bool = False
 
@@ -64,10 +64,15 @@ class RiskPolicy:
         for name in (
             "risk_per_trade_fraction", "max_daily_loss_fraction",
             "max_drawdown_fraction", "max_margin_utilization_fraction",
+            "max_total_open_risk_fraction",
         ):
             value = getattr(self, name)
             if not value.is_finite() or value <= 0 or value > 1:
                 raise ValueError(f"{name} must be in (0, 1]")
+        if self.max_total_open_risk_fraction < self.risk_per_trade_fraction:
+            raise ValueError("max_total_open_risk_fraction cannot be below risk_per_trade_fraction")
+        if self.max_total_open_risk_fraction > self.max_daily_loss_fraction:
+            raise ValueError("max_total_open_risk_fraction cannot exceed max_daily_loss_fraction")
         if not self.max_spread_points.is_finite() or self.max_spread_points <= 0:
             raise ValueError("max_spread_points must be positive")
         if self.max_open_positions <= 0:
@@ -82,7 +87,8 @@ class RiskPolicy:
             "issued_at_utc", "expires_at_utc", "allowed_symbols",
             "risk_per_trade_fraction", "max_daily_loss_fraction",
             "max_drawdown_fraction", "max_spread_points",
-            "max_margin_utilization_fraction", "max_open_positions", "kill_switch",
+            "max_margin_utilization_fraction", "max_total_open_risk_fraction",
+            "max_open_positions", "kill_switch",
         }
         if set(payload) != allowed:
             raise ValueError("policy payload fields do not match the schema")
@@ -110,6 +116,9 @@ class RiskPolicy:
             max_margin_utilization_fraction=_decimal(
                 payload["max_margin_utilization_fraction"], "max_margin_utilization_fraction"
             ),
+            max_total_open_risk_fraction=_decimal(
+                payload["max_total_open_risk_fraction"], "max_total_open_risk_fraction"
+            ),
             max_open_positions=payload["max_open_positions"],
             kill_switch=payload["kill_switch"],
         )
@@ -126,6 +135,7 @@ class RiskPolicy:
             "max_drawdown_fraction": str(self.max_drawdown_fraction),
             "max_spread_points": str(self.max_spread_points),
             "max_margin_utilization_fraction": str(self.max_margin_utilization_fraction),
+            "max_total_open_risk_fraction": str(self.max_total_open_risk_fraction),
             "max_open_positions": self.max_open_positions,
             "kill_switch": self.kill_switch,
         }

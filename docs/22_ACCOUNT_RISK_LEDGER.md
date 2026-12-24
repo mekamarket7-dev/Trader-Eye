@@ -179,3 +179,15 @@ returns SAFE_HOLD before volume sizing.
 key and Decimal amount. An unrecognized category is rejected at construction
 rather than silently skipped by the ledger's identity-based category branches.
 This is a fail-closed boundary for callers outside the Windows Agent as well.
+
+
+## Independent total open-risk ceiling
+
+The signed policy now includes `max_total_open_risk_fraction`, constrained to
+be at least the per-trade risk fraction and no greater than the daily-loss
+fraction. The ledger computes current stop-risk across every open position and
+reserves it against this separate equity-based ceiling. The new-trade cash
+budget is the minimum of per-trade, remaining daily-loss, remaining drawdown,
+and remaining total-open-risk capacity. If existing open risk already exceeds
+the signed ceiling, the ledger returns SAFE_HOLD. The ceiling scales with current
+Equity but cannot be raised by an AI proposal.

@@ -126,10 +126,14 @@ def assess_trade(
         or not isinstance(account_risk_state.drawdown_fraction, Decimal)
         or not isinstance(account_risk_state.remaining_daily_risk_capacity, Decimal)
         or not isinstance(account_risk_state.remaining_drawdown_capacity, Decimal)
+        or not isinstance(account_risk_state.open_position_risk, Decimal)
+        or not isinstance(account_risk_state.remaining_open_risk_capacity, Decimal)
         or not account_risk_state.daily_loss_fraction.is_finite()
         or not account_risk_state.drawdown_fraction.is_finite()
         or not account_risk_state.remaining_daily_risk_capacity.is_finite()
         or not account_risk_state.remaining_drawdown_capacity.is_finite()
+        or not account_risk_state.open_position_risk.is_finite()
+        or not account_risk_state.remaining_open_risk_capacity.is_finite()
     ):
         return _hold(policy, "ACCOUNT_RISK_METRICS_UNAVAILABLE")
     if (
@@ -145,8 +149,17 @@ def assess_trade(
         or account_risk_state.margin_utilization_fraction < 0
         or account_risk_state.remaining_daily_risk_capacity < 0
         or account_risk_state.remaining_drawdown_capacity < 0
+        or account_risk_state.open_position_risk < 0
+        or account_risk_state.remaining_open_risk_capacity < 0
     ):
         return _hold(policy, "ACCOUNT_RISK_METRICS_INVALID")
+    expected_open_risk_capacity = max(
+        Decimal("0"),
+        account.equity * policy.max_total_open_risk_fraction
+        - account_risk_state.open_position_risk,
+    )
+    if account_risk_state.remaining_open_risk_capacity != expected_open_risk_capacity:
+        return _hold(policy, "ACCOUNT_RISK_OPEN_RISK_CAPACITY_MISMATCH")
     if account_risk_state.open_positions >= policy.max_open_positions:
         return _reject(policy, "MAX_OPEN_POSITIONS")
     if account_risk_state.daily_loss_fraction >= policy.max_daily_loss_fraction:
@@ -158,6 +171,8 @@ def assess_trade(
         return _hold(policy, "ACCOUNT_RISK_DAILY_BUDGET_MISMATCH")
     if risk_budget > account_risk_state.remaining_drawdown_capacity:
         return _hold(policy, "ACCOUNT_RISK_DRAWDOWN_BUDGET_MISMATCH")
+    if risk_budget > account_risk_state.remaining_open_risk_capacity:
+        return _hold(policy, "ACCOUNT_RISK_OPEN_RISK_BUDGET_MISMATCH")
     if risk_budget > account.equity * policy.risk_per_trade_fraction:
         return _hold(policy, "ACCOUNT_RISK_PER_TRADE_BUDGET_MISMATCH")
     if risk_budget <= 0:

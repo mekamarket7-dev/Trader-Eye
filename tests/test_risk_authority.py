@@ -24,6 +24,7 @@ def make_policy(**overrides):
         "max_drawdown_fraction": Decimal("0.10"),
         "max_spread_points": Decimal("30"),
         "max_margin_utilization_fraction": Decimal("0.50"),
+        "max_total_open_risk_fraction": Decimal("0.02"),
         "max_open_positions": 3, "kill_switch": False,
     }
     values.update(overrides)
@@ -73,6 +74,7 @@ def ledger_state(policy=None, **overrides):
         "open_position_risk": Decimal("0"),
         "remaining_daily_risk_capacity": Decimal("500"),
         "remaining_drawdown_capacity": Decimal("500"),
+        "remaining_open_risk_capacity": Decimal("200"),
         "new_trade_risk_budget": Decimal("100"),
         "open_positions": 0,
         "calculated_at_utc": NOW,
@@ -334,3 +336,26 @@ def test_assessor_never_approves_more_than_policy_per_trade_equity_cap():
     )
     assert result.decision.verdict is RiskVerdict.SAFE_HOLD
     assert result.decision.reason_codes == ("ACCOUNT_RISK_PER_TRADE_BUDGET_MISMATCH",)
+
+
+
+def test_pretrade_assessment_rejects_budget_above_remaining_total_open_risk():
+    result = assess(
+        risk_state=ledger_state(
+            new_trade_risk_budget=Decimal("50"),
+            remaining_open_risk_capacity=Decimal("25"),
+        )
+    )
+    assert result.decision.verdict is RiskVerdict.SAFE_HOLD
+    assert "ACCOUNT_RISK_OPEN_RISK_BUDGET_MISMATCH" in result.decision.reason_codes
+
+
+def test_pretrade_assessment_rejects_forged_open_risk_capacity():
+    result = assess(
+        risk_state=ledger_state(
+            open_position_risk=Decimal("50"),
+            remaining_open_risk_capacity=Decimal("200"),
+        )
+    )
+    assert result.decision.verdict is RiskVerdict.SAFE_HOLD
+    assert "ACCOUNT_RISK_OPEN_RISK_CAPACITY_MISMATCH" in result.decision.reason_codes

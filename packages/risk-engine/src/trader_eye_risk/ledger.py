@@ -72,8 +72,8 @@ class AccountRiskState:
     remaining_daily_risk_capacity: Decimal | None
     new_trade_risk_budget: Decimal
     open_positions: int
-    calculated_at_utc: datetime
-    remaining_drawdown_capacity: Decimal | None = None
+    calculated_at_utc: datetime    remaining_drawdown_capacity: Decimal | None = None
+    remaining_open_risk_capacity: Decimal | None = None
 
 
 def _require_utc(value: datetime, field: str) -> None:
@@ -113,6 +113,7 @@ def _safe_hold(
         open_positions=positions_count,
         calculated_at_utc=now,
         remaining_drawdown_capacity=None,
+        remaining_open_risk_capacity=None,
     )
 
 
@@ -295,9 +296,14 @@ def calculate_account_risk_state(
         Decimal("0"),
         high_watermark * policy.max_drawdown_fraction - drawdown_amount - open_risk,
     )
+    total_open_risk_limit = account.equity * policy.max_total_open_risk_fraction
+    remaining_open_risk_capacity = max(
+        Decimal("0"), total_open_risk_limit - open_risk
+    )
     per_trade_budget = account.equity * policy.risk_per_trade_fraction
     new_trade_budget = min(
-        per_trade_budget, remaining_capacity, remaining_drawdown_capacity
+        per_trade_budget, remaining_capacity, remaining_drawdown_capacity,
+        remaining_open_risk_capacity,
     )
     if daily_loss_fraction >= policy.max_daily_loss_fraction:
         reasons.append("DAILY_LOSS_LIMIT")
@@ -307,6 +313,10 @@ def calculate_account_risk_state(
         reasons.append("DAILY_RISK_CAPACITY_EXHAUSTED")
     if remaining_drawdown_capacity <= 0:
         reasons.append("DRAWDOWN_RISK_CAPACITY_EXHAUSTED")
+    if open_risk > total_open_risk_limit:
+        reasons.append("MAX_TOTAL_OPEN_RISK_EXCEEDED")
+    if remaining_open_risk_capacity <= 0:
+        reasons.append("OPEN_RISK_CAPACITY_EXHAUSTED")
     if new_trade_budget <= 0 and not reasons:
         reasons.append("RISK_CAPACITY_EXHAUSTED")
 
@@ -330,4 +340,5 @@ def calculate_account_risk_state(
         open_positions=len(positions),
         calculated_at_utc=now,
         remaining_drawdown_capacity=remaining_drawdown_capacity,
+        remaining_open_risk_capacity=remaining_open_risk_capacity,
     )

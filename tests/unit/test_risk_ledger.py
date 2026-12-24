@@ -30,6 +30,7 @@ def policy(**overrides):
         "max_drawdown_fraction": Decimal("0.10"),
         "max_spread_points": Decimal("30"),
         "max_margin_utilization_fraction": Decimal("0.50"),
+        "max_total_open_risk_fraction": Decimal("0.02"),
         "max_open_positions": 5, "kill_switch": False,
     }
     values.update(overrides)
@@ -341,3 +342,26 @@ def test_ledger_deal_rejects_non_decimal_amount_and_invalid_identity():
         RiskLedgerDeal(
             "", NOW - timedelta(minutes=1), Decimal("1"), "USD", DealCategory.TRADING,
         )
+
+
+
+def test_dynamic_budget_is_capped_by_remaining_total_open_risk_capacity():
+    state = calculate(positions=(position(volume="0.30"),))
+    assert state.status is RiskLedgerStatus.READY
+    assert state.open_position_risk == Decimal("150.00")
+    assert state.remaining_open_risk_capacity == Decimal("50.00")
+    assert state.new_trade_risk_budget == Decimal("50.00")
+
+
+def test_open_position_risk_above_policy_total_cap_fails_closed():
+    state = calculate(positions=(position(volume="0.50"),))
+    assert state.status is RiskLedgerStatus.SAFE_HOLD
+    assert "MAX_TOTAL_OPEN_RISK_EXCEEDED" in state.reason_codes
+    assert state.new_trade_risk_budget == Decimal("0")
+
+
+def test_policy_total_open_risk_cap_must_cover_one_trade_but_not_exceed_daily_limit():
+    with pytest.raises(ValueError, match="below risk_per_trade_fraction"):
+        policy(max_total_open_risk_fraction=Decimal("0.005"))
+    with pytest.raises(ValueError, match="cannot exceed max_daily_loss_fraction"):
+        policy(max_total_open_risk_fraction=Decimal("0.04"))
