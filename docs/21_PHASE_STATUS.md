@@ -25,9 +25,8 @@
 - المستودع: `mekamarket7-dev/Trader-Eye`
 - الفرع: `main`
 - آخر commit برمجي اجتاز جميع البوابات: `ddb6d87ebf275e65300a73190b9a19e125568926`
-- GitHub CI: Ruff passed، mypy بلا أخطاء في 39 ملف مصدر، و213 اختبارًا ناجحًا؛ كما نجح بناء التوزيعات وصورة Cloud Core.
-- Package Check: success، وSecurity: success على نفس SHA.
-- Package Check: success.
+- GitHub CI على `ddb6d87ebf275e65300a73190b9a19e125568926`: Ruff passed، mypy passed، و248 اختبارًا ناجحًا؛ كما نجح بناء التوزيعات وصورة Cloud Core.
+- Package Check: success، وSecurity: success على SHA نفسه.
 - Security: success، بما يشمل dependency audit وsecret scan.
 - لا يعني نجاح CI أن MT5 أو Windows أو Supabase runtime قد تم تشغيلهم فعليًا.
 
