@@ -52,13 +52,13 @@ class AccountRiskState:
     account_currency: str
     equity: Decimal
     margin_utilization_fraction: Decimal
-    daily_net_pnl: Decimal
-    daily_loss_amount: Decimal
-    daily_loss_fraction: Decimal
-    drawdown_amount: Decimal
-    drawdown_fraction: Decimal
-    open_position_risk: Decimal
-    remaining_daily_risk_capacity: Decimal
+    daily_net_pnl: Decimal | None
+    daily_loss_amount: Decimal | None
+    daily_loss_fraction: Decimal | None
+    drawdown_amount: Decimal | None
+    drawdown_fraction: Decimal | None
+    open_position_risk: Decimal | None
+    remaining_daily_risk_capacity: Decimal | None
     new_trade_risk_budget: Decimal
     open_positions: int
     calculated_at_utc: datetime
@@ -87,13 +87,13 @@ def _safe_hold(
         account_currency=account.currency,
         equity=account.equity,
         margin_utilization_fraction=margin_utilization,
-        daily_net_pnl=zero,
-        daily_loss_amount=zero,
-        daily_loss_fraction=zero,
-        drawdown_amount=zero,
-        drawdown_fraction=zero,
-        open_position_risk=zero,
-        remaining_daily_risk_capacity=zero,
+        daily_net_pnl=None,
+        daily_loss_amount=None,
+        daily_loss_fraction=None,
+        drawdown_amount=None,
+        drawdown_fraction=None,
+        open_position_risk=None,
+        remaining_daily_risk_capacity=None,
         new_trade_risk_budget=zero,
         open_positions=positions_count,
         calculated_at_utc=now,

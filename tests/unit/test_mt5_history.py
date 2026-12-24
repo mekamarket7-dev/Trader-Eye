@@ -16,6 +16,7 @@ class FakeMT5:
         self.order_rows = orders
         self.deal_rows = deals
         self.position_rows = positions
+        self.symbol_info_value = None
         self.initialized = False
         self.order_error = False
         self.deal_error = False
@@ -32,6 +33,9 @@ class FakeMT5:
 
     def positions_get(self):
         return self.position_rows
+
+    def symbol_info(self, symbol):
+        return self.symbol_info_value
 
     def history_orders_get(self, start, end):
         return None if self.order_error else self.order_rows
@@ -143,4 +147,34 @@ def test_open_position_snapshot_preserves_distinct_mt5_position_identifier():
     positions = adapter.positions()
     assert positions[0].ticket == 9001
     assert positions[0].position_identifier == 7001
+    adapter.close()
+
+
+def test_symbol_spec_uses_mt5_loss_side_tick_value_for_risk():
+    module = FakeMT5()
+    module.symbol_info_value = SimpleNamespace(
+        digits=5, point=Decimal("0.00001"), trade_tick_size=Decimal("0.00001"),
+        trade_tick_value=Decimal("1.25"), trade_tick_value_loss=Decimal("1.10"),
+        trade_contract_size=Decimal("100000"), volume_min=Decimal("0.01"),
+        volume_max=Decimal("100"), volume_step=Decimal("0.01"), trade_mode=4,
+    )
+    adapter = MetaTrader5ReadOnlyAdapter(module)
+    adapter.connect()
+    spec = adapter.symbol_spec("EURUSD")
+    assert spec.tick_value == Decimal("1.10")
+    adapter.close()
+
+
+def test_missing_mt5_loss_side_tick_value_fails_closed_in_symbol_spec():
+    module = FakeMT5()
+    module.symbol_info_value = SimpleNamespace(
+        digits=5, point=Decimal("0.00001"), trade_tick_size=Decimal("0.00001"),
+        trade_tick_value=Decimal("1.25"),
+        trade_contract_size=Decimal("100000"), volume_min=Decimal("0.01"),
+        volume_max=Decimal("100"), volume_step=Decimal("0.01"), trade_mode=4,
+    )
+    adapter = MetaTrader5ReadOnlyAdapter(module)
+    adapter.connect()
+    spec = adapter.symbol_spec("EURUSD")
+    assert spec.tick_value == Decimal("0")
     adapter.close()

@@ -248,3 +248,14 @@ def test_missing_high_watermark_continuity_fails_closed_by_default():
     assert state.status is RiskLedgerStatus.SAFE_HOLD
     assert "HIGH_WATERMARK_CONTINUITY_LOST" in state.reason_codes
     assert state.new_trade_risk_budget == Decimal("0")
+
+
+def test_safe_hold_marks_unavailable_risk_metrics_as_unknown_not_zero():
+    state = calculate(history_complete=False)
+    assert state.status is RiskLedgerStatus.SAFE_HOLD
+    assert state.daily_net_pnl is None
+    assert state.daily_loss_amount is None
+    assert state.drawdown_fraction is None
+    assert state.open_position_risk is None
+    assert state.remaining_daily_risk_capacity is None
+    assert state.new_trade_risk_budget == Decimal("0")

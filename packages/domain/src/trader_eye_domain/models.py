@@ -70,6 +70,7 @@ class SymbolSpec:
     digits: int
     point: Decimal
     tick_size: Decimal
+    # Loss-side tick value in the account deposit currency; zero means unavailable.
     tick_value: Decimal
     contract_size: Decimal
     volume_min: Decimal

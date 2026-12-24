@@ -101,7 +101,9 @@ class MetaTrader5ReadOnlyAdapter:
             digits=int(info.digits),
             point=_decimal(info.point),
             tick_size=_decimal(getattr(info, "trade_tick_size", info.point)),
-            tick_value=_decimal(getattr(info, "trade_tick_value", 0)),
+            # Stop-loss risk must use MT5's loss-side value in the deposit currency.
+            # If the broker/terminal does not expose it, zero forces SAFE_HOLD.
+            tick_value=_decimal(getattr(info, "trade_tick_value_loss", 0)),
             contract_size=_decimal(getattr(info, "trade_contract_size", 0)),
             volume_min=_decimal(info.volume_min),
             volume_max=_decimal(info.volume_max),

@@ -88,3 +88,13 @@ Nine focused tests cover initial anchor qualification, deposits/withdrawals, res
 The read-only runtime now accepts `TRADER_EYE_HISTORY_START_UTC` plus the explicit operator switch `TRADER_EYE_HISTORY_COVERAGE_CONFIRMED=true`. Without both values it continues to request only the UTC-day window and sets `history_complete=false`. With both values it requests the configured lifetime range and still revokes completeness on broker API errors, duplicate history tickets or records outside the configured window. Open positions predating the configured start also block completeness.
 
 When full-history coverage is accepted, the runtime calculates cumulative cash flows from MT5 balance/credit/correction/bonus deal categories and feeds the durable risk-day state store. If the first risk-day anchor is missed, the state store reports unavailable rather than inventing opening equity. This remains an operator-attested path pending real terminal qualification; it is not yet a final risk authorization.
+
+
+## SAFE_HOLD reporting semantics
+
+When required evidence is missing or stale, the ledger returns `null` for risk metrics that cannot be established (daily PnL/loss, drawdown, open-position stop risk and remaining capacity). It does not report an unknown exposure as zero. The new-trade budget remains numeric zero. Consumers must render null as "unknown / not calculable" and must never coerce it to zero.
+
+
+## MT5 stop-loss valuation
+
+The Windows adapter now reads `trade_tick_value_loss`, not the generic `trade_tick_value`, for stop-loss exposure and sizing. If the connected terminal/broker does not expose a positive loss-side tick value, the domain snapshot records zero and the risk ledger rejects the open-position valuation with `OPEN_POSITION_TICK_VALUE_UNAVAILABLE`. This is intentionally fail-closed. The value's deposit-currency semantics and contract specifications still require qualification against the actual broker account and symbol.
