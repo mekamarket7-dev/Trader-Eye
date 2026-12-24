@@ -2,14 +2,14 @@
 
 آخر تحديث: 2026-12-24  
 الفرع المعتمد: `main` فقط  
-آخر إصدار اجتاز بوابات CI/Package/Security: `e6093118f5bf4607a92e0c7a049f11025f5c989b`
+آخر إصدار اجتاز بوابات CI/Package/Security: `b52b45d93cd7b699abd1a58c10e27c1ef52de3ee`
 
 ## الترتيب التنفيذي المعتمد
 
 | الترتيب | المسار | الحالة الحالية | ما يمنع الإغلاق |
 |---:|---|---|---|
 | 1 | Account Risk Ledger | IN_PROGRESS — حساب حتمي، risk-day/HWM دائم، signed-policy binding، pre-trade sizing، وMT5 hypothetical margin calculation للكمية الدقيقة | تأهيل broker tick/margin semantics على حساب فعلي، حدود concentration/correlation، buffers للتكاليف والفجوات والانزلاق، واختبار دورة حساب مستمرة على بيانات وسيط موثوقة |
-| 2 | Cloud Core ↔ Supabase | IN_PROGRESS — PostgreSQL adapter خاص، صلاحيات backend محدودة، RLS، HMAC account-bound ingress، sequence ضد replay، Windows HTTPS sender، وliveness/readiness probes تتحقق من least privilege | إنشاء runtime LOGIN role، حفظ الأسرار في Cloud Core، نشر API خلف TLS ingress، وإجراء write/read smoke test حقيقي |
+| 2 | Cloud Core ↔ Supabase | IN_PROGRESS — PostgreSQL adapter خاص، صلاحيات backend محدودة، RLS، HMAC account-bound ingress، sequence ضد replay، Windows HTTPS sender، mounted secret-file support، hardened Docker Compose template، وliveness/readiness probes تتحقق من least privilege | إنشاء runtime LOGIN role، حفظ الأسرار في Cloud Core، نشر API خلف TLS ingress، وإجراء write/read smoke test حقيقي |
 | 3 | Broker Reconciliation | IN_PROGRESS — مطابقة intents/orders/deals/positions، MT5 position identifier، تقرير محلي durable، full-history opt-in مع cache، وimmutable intent creation timestamp مع legacy backfill | تأهيل "All History" فعليًا على حساب الوسيط، broker-side intent tag، ومصالحة تشغيلية على حساب حقيقي/تجريبي |
 | 4 | Windows Agent continuity/recovery | IN_PROGRESS — supervised foreground loop كل 15 ثانية، bounded backoff، SQLite WAL journal، risk-day store، history cache، sequence store، Task Scheduler bootstrap، وWindows Credential Manager adapter | تنفيذ Task Scheduler على جهاز Windows، sleep-resume/crash/reboot drills، وتأكيد Credential Manager وMT5 فعليًا |
 | 5 | Risk Authority gates | IN_PROGRESS — Ed25519 policy verification، offline signer، Windows policy installer، policy version binding، AccountRiskState، broker-calculated hypothetical margin، وfail-closed assessment | policy issuer/approval/distribution، kill-switch operator workflow، تشغيل دورة كاملة على MT5، واستكمال حدود المحفظة والتأهيل التشغيلي |
@@ -24,8 +24,8 @@
 
 - المستودع: `mekamarket7-dev/Trader-Eye`
 - الفرع: `main`
-- آخر commit اجتاز جميع البوابات: `e6093118f5bf4607a92e0c7a049f11025f5c989b`
-- GitHub CI: Ruff passed، mypy بلا أخطاء في 37 ملف مصدر، و170 اختبارًا ناجحًا؛ كما نجح بناء التوزيعات وصورة Cloud Core.
+- آخر commit اجتاز جميع البوابات: `b52b45d93cd7b699abd1a58c10e27c1ef52de3ee`
+- GitHub CI: Ruff passed، mypy بلا أخطاء في 38 ملف مصدر، و176 اختبارًا ناجحًا؛ كما نجح بناء التوزيعات وصورة Cloud Core.
 - Package Check: success.
 - Security: success، بما يشمل dependency audit وsecret scan.
 - لا يعني نجاح CI أن MT5 أو Windows أو Supabase runtime قد تم تشغيلهم فعليًا.
@@ -52,7 +52,7 @@
 - Cloud Core يستخدم direct PostgreSQL TLS عبر `TRADER_EYE_DATABASE_URL` وليس service-role API key. HMAC ingress يربط كل agent بـ broker login/server/currency، ويتحقق من timestamp window وbody signature وmonotonic request sequence. readiness يفحص أن runtime هو LOGIN+INHERIT وعضو في `trader_eye_backend`، إضافة إلى column-level UPDATE grants المطلوبة، ويرفض table-wide UPDATE وأي تعديل لحقول هوية الحساب/الأمر/الوكيل. لم يتم إنشاء runtime login بعد.
 - Windows sender يوقّع body نفسه، يرفض redirect، ويحتفظ بالsequence في SQLite WAL.
 - لم يُنشأ بعد `trader_eye_runtime` LOGIN role، ولم تُضبط database URL أو agent keys في runtime secret manager؛ لذلك لا يوجد authenticated write/read smoke test.
-- Cloud Core API غير منشور بعد خلف TLS ingress مع network restrictions/rate limits/monitoring. يوجد Dockerfile مع CI image-build ناجح، لكن لا توجد عملية نشر أو runtime secrets بعد.
+- Cloud Core API غير منشور بعد خلف TLS ingress مع network restrictions/rate limits/monitoring. يوجد Dockerfile وCompose deployment template مع mounted secret files وCI image-build ناجح، لكن لا توجد عملية نشر أو runtime secrets بعد.
 
 ## Broker Reconciliation وWindows Agent
 
