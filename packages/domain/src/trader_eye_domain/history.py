@@ -57,7 +57,7 @@ class HistoricalOrderSnapshot:
             _utc(self.done_at_utc, "done_at_utc")
         if self.setup_time_msc <= 0 or self.done_time_msc < 0:
             raise ValueError("historical order millisecond timestamps are invalid")
-        if self.magic < 0 or not isinstance(self.comment, str) or len(self.comment) > 256:
+        if type(self.magic) is not int or self.magic < 0 or not isinstance(self.comment, str) or len(self.comment) > 256:
             raise ValueError("historical order magic/comment metadata is invalid")
 
 
@@ -94,5 +94,5 @@ class DealSnapshot:
         _utc(self.time_utc, "time_utc")
         if self.time_msc <= 0:
             raise ValueError("deal time_msc must be positive")
-        if self.magic < 0:
-            raise ValueError("deal magic must be non-negative")
+        if type(self.magic) is not int or self.magic < 0:
+            raise ValueError("deal magic must be a non-negative integer")

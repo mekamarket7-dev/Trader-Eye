@@ -288,3 +288,43 @@ def test_raw_ingress_parses_json_only_after_valid_hmac_and_never_persists_invali
             now_epoch=1000,
         )
     assert repository.calls == []
+
+
+
+def test_snapshot_decoder_preserves_mt5_order_magic_and_comment_tags():
+    body = {
+        "account": {
+            "login": 123456, "server": "Demo-Server", "currency": "USD",
+            "balance": "10000", "equity": "10000", "margin": "0",
+            "margin_free": "10000", "leverage": 100,
+            "captured_at_utc": NOW.isoformat(),
+        },
+        "symbol_specs": [],
+        "positions": [],
+        "orders": [{
+            "ticket": 201, "symbol": "EURUSD", "order_type": "BUY_LIMIT",
+            "volume_initial": "0.10", "volume_current": "0.10",
+            "price_open": "1.0900", "stop_loss": "1.0850",
+            "take_profit": "1.1000", "time_setup_utc": NOW.isoformat(),
+            "magic": 123456789, "comment": "TE1-aabbccddeeff001122334455",
+        }],
+        "deals": [],
+        "quotes": [],
+        "historical_orders": [{
+            "ticket": 202, "position_id": None, "symbol": "EURUSD",
+            "order_type": "BUY_LIMIT", "state": "PLACED",
+            "volume_initial": "0.10", "volume_current": "0.10",
+            "price_open": "1.0900", "price_current": "1.0900",
+            "stop_loss": "1.0850", "take_profit": "1.1000",
+            "setup_at_utc": NOW.isoformat(), "done_at_utc": None,
+            "setup_time_msc": 1000, "done_time_msc": 0,
+            "magic": 123456789, "comment": "TE1-aabbccddeeff001122334455",
+        }],
+        "account_kind": "DEMO", "observed_at_utc": NOW.isoformat(),
+        "history_complete": True, "positions_complete": True,
+    }
+    decoded = decode_snapshot_payload(body)
+    assert decoded.orders[0].magic == 123456789
+    assert decoded.orders[0].comment.startswith("TE1-")
+    assert decoded.historical_orders[0].magic == 123456789
+    assert decoded.historical_orders[0].comment == decoded.orders[0].comment
