@@ -2,7 +2,7 @@
 
 آخر تحديث: 2026-12-24  
 الفرع المعتمد: `main` فقط  
-آخر إصدار اجتاز بوابات CI/Package/Security: `c3bf9696a707e68340a2364d123bf1fd7a2ab9ff`
+آخر إصدار اجتاز بوابات CI/Package/Security: `8156d3e8cb807e7ac1cc9bb8399c057fc874e530`
 
 ## الترتيب التنفيذي المعتمد
 
@@ -24,8 +24,8 @@
 
 - المستودع: `mekamarket7-dev/Trader-Eye`
 - الفرع: `main`
-- آخر commit اجتاز جميع البوابات: `c3bf9696a707e68340a2364d123bf1fd7a2ab9ff`
-- GitHub CI: Ruff passed، mypy بلا أخطاء، و180 اختبارًا ناجحًا؛ كما نجح بناء التوزيعات وصورة Cloud Core.
+- آخر commit اجتاز جميع البوابات: `8156d3e8cb807e7ac1cc9bb8399c057fc874e530`
+- GitHub CI: Ruff passed، mypy بلا أخطاء، و185 اختبارًا ناجحًا؛ كما نجح بناء التوزيعات وصورة Cloud Core.
 - Package Check: success.
 - Security: success، بما يشمل dependency audit وsecret scan.
 - لا يعني نجاح CI أن MT5 أو Windows أو Supabase runtime قد تم تشغيلهم فعليًا.
@@ -40,7 +40,7 @@
 - runtime يحول MT5 deals إلى ledger categories، يحسب `AccountRiskState` ويربطه بـ `policy_id` و`policy_version`. غياب policy أو history أو day anchor أو freshness يؤدي إلى SAFE_HOLD.
 - pre-trade assessment لا يقبل أرقام daily loss/drawdown/open positions أو margin assumptions من proposal؛ يأخذ قياسات الحساب من AccountRiskState ويحسب الحجم من remaining risk budget. يطلب MT5 `order_calc_margin` للكمية النهائية بالضبط، ويرفض نتيجة margin غير صالحة أو غير متاحة، ويشترط بقاء الهامش المتوقع دون حد السياسة.
 - SAFE_HOLD يعرض `null` للقياسات غير المتاحة بدل الإيحاء بأن المخاطر صفر، بينما new-trade budget يساوي صفرًا.
-- الاختبارات المتخصصة: 26 لـ Account Risk Ledger (تشمل pending-order fail-closed وdrawdown headroom والتحقق runtime من DealCategory وDecimal)، 9 لـ risk-day state، 29 لـ policy/pre-trade assessment (تشمل daily/drawdown/per-trade budget ceilings)، و2 لـ Windows Credential Manager secret validation.
+- الاختبارات المتخصصة: 26 لـ Account Risk Ledger (تشمل pending-order fail-closed وdrawdown headroom والتحقق runtime من DealCategory وDecimal)، 9 لـ risk-day state، 29 لـ policy/pre-trade assessment، 4 لـ offline kill-switch policy issuance/resume guard، و2 لـ Windows Credential Manager secret validation.
 - تم نشر migration رقم 10 لإضافة عمود `remaining_drawdown_capacity` إلى `account_risk_states` والتحقق من وجوده وقيد READY على Supabase. ما زال يلزم qualification فعلي لـ `trade_tick_value_loss` و`order_calc_margin` على حساب الوسيط ولكل فئة أصول/عملة، حدود concentration/correlation قابلة للتدقيق، احتياطيات commission/swap/slippage/gap، واختبار دورة حساب كاملة على حساب محدد. تكلفة commission/swap لا تخصم مرة ثانية من PnL لأنها داخلة بالفعل في Equity.
 
 ## Cloud Core وSupabase
