@@ -378,7 +378,7 @@ def test_pretrade_assessment_applies_symbol_concentration_ceiling():
         ),
     )
     assert result.decision.verdict is RiskVerdict.SAFE_HOLD
-    assert "ACCOUNT_RISK_SYMBOL_BUDGET_MISMATCH" in result.decision.reason_codes
+    assert result.decision.reason_codes == ("NO_REMAINING_RISK_CAPACITY",)
 
 
 
