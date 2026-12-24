@@ -30,8 +30,8 @@ class RegimeThresholds:
     def __post_init__(self) -> None:
         if type(self.lookback) is not int or self.lookback < 5:
             raise ValueError("lookback must be an integer >= 5")
-        if type(self.minimum_bars) is not int or self.minimum_bars < self.lookback + 2:
-            raise ValueError("minimum_bars must be at least lookback + 2")
+        if type(self.minimum_bars) is not int or self.minimum_bars < 2 * self.lookback + 1:
+            raise ValueError("minimum_bars must be at least 2 * lookback + 1 for ADX warm-up")
         for name in (
             "trending_adx", "ranging_adx", "trending_efficiency",
             "high_volatility_atr_fraction", "breakout_atr_expansion_ratio",
@@ -81,8 +81,7 @@ def classify_market_regime(
     true_ranges: list[Decimal] = []
     plus_dm: list[Decimal] = []
     minus_dm: list[Decimal] = []
-    dx_values: list[Decimal] = []
-    for previous_bar, current in zip(window, window[1:], strict=False):
+    for previous_bar, current in zip(bars, bars[1:], strict=False):
         up = current.high - previous_bar.high
         down = previous_bar.low - current.low
         plus_dm.append(up if up > down and up > 0 else Decimal("0"))
@@ -92,21 +91,30 @@ def classify_market_regime(
             abs(current.high - previous_bar.close),
             abs(current.low - previous_bar.close),
         ))
-    atr = _mean(true_ranges)
-    tr_sum = sum(true_ranges, Decimal("0"))
-    plus_di = (
-        sum(plus_dm, Decimal("0")) * Decimal("100") / tr_sum
-        if tr_sum > 0 else Decimal("0")
-    )
-    minus_di = (
-        sum(minus_dm, Decimal("0")) * Decimal("100") / tr_sum
-        if tr_sum > 0 else Decimal("0")
-    )
-    di_sum = plus_di + minus_di
-    adx = (
-        abs(plus_di - minus_di) * Decimal("100") / di_sum
-        if di_sum > 0 else Decimal("0")
-    )
+
+    period = thresholds.lookback
+    smoothed_tr = sum(true_ranges[:period], Decimal("0"))
+    smoothed_plus = sum(plus_dm[:period], Decimal("0"))
+    smoothed_minus = sum(minus_dm[:period], Decimal("0"))
+    dx_values: list[Decimal] = []
+    for index in range(period, len(true_ranges)):
+        smoothed_tr = smoothed_tr - smoothed_tr / period + true_ranges[index]
+        smoothed_plus = smoothed_plus - smoothed_plus / period + plus_dm[index]
+        smoothed_minus = smoothed_minus - smoothed_minus / period + minus_dm[index]
+        plus_di = smoothed_plus * Decimal("100") / smoothed_tr if smoothed_tr > 0 else Decimal("0")
+        minus_di = smoothed_minus * Decimal("100") / smoothed_tr if smoothed_tr > 0 else Decimal("0")
+        di_sum = plus_di + minus_di
+        dx_values.append(
+            abs(plus_di - minus_di) * Decimal("100") / di_sum
+            if di_sum > 0 else Decimal("0")
+        )
+    if len(dx_values) < period:
+        raise ValueError("insufficient bars for ADX warm-up")
+    adx = _mean(dx_values[:period])
+    for dx in dx_values[period:]:
+        adx = (adx * Decimal(period - 1) + dx) / Decimal(period)
+
+    atr = smoothed_tr / Decimal(period)
     net_move = abs(window[-1].close - window[0].close)
     path_length = sum(
         (abs(right.close - left.close) for left, right in zip(window, window[1:], strict=False)),
@@ -115,15 +123,7 @@ def classify_market_regime(
     efficiency = net_move / path_length if path_length > 0 else Decimal("0")
     atr_fraction = atr / window[-1].close
 
-    prior_window = tuple(bars[-(2 * thresholds.lookback + 1):-(thresholds.lookback)])
-    prior_ranges = [
-        max(
-            current.high - current.low,
-            abs(current.high - previous_bar.close),
-            abs(current.low - previous_bar.close),
-        )
-        for previous_bar, current in zip(prior_window, prior_window[1:], strict=False)
-    ]
+    prior_ranges = true_ranges[-(2 * period):-period]
     prior_atr = _mean(prior_ranges) if prior_ranges else atr
     expansion = atr / prior_atr if prior_atr > 0 else Decimal("0")
 
