@@ -116,6 +116,7 @@ class ReadOnlyAgentRuntime:
             account = self._broker.account_snapshot()
             positions = self._broker.positions()
             orders = self._broker.orders()
+            positions_observed_at = datetime.now(timezone.utc)
             # Include every open-position and pending-order symbol, not only the watchlist.
             symbols_to_capture = tuple(dict.fromkeys(
                 (*self._symbols, *(position.symbol for position in positions),
@@ -164,8 +165,9 @@ class ReadOnlyAgentRuntime:
                     raise RuntimeError("broker history cache invariant violated")
                 historical_orders, deals = cached_history
             history_end = self._history_cache_at or history_now
+            history_freshness_now = datetime.now(timezone.utc)
             history_cache_age_seconds = (
-                (history_now - self._history_cache_at).total_seconds()
+                (history_freshness_now - self._history_cache_at).total_seconds()
                 if self._history_cache_at is not None else None
             )
             # Full-history coverage and freshness are separate guarantees. A
@@ -321,7 +323,7 @@ class ReadOnlyAgentRuntime:
                             ),
                             history_complete=history_complete,
                             positions_complete=True,
-                            positions_observed_at_utc=captured_at,
+                            positions_observed_at_utc=positions_observed_at,
                             now_utc=captured_at,
                             high_watermark_valid=bool(risk_day_state["high_watermark_valid"]),
                         )
@@ -362,6 +364,7 @@ class ReadOnlyAgentRuntime:
                 "deals": [asdict(item) for item in deals],
                 "history_window_start_utc": history_start,
                 "history_window_end_utc": history_end,
+                "positions_observed_at_utc": positions_observed_at,
                 "history_complete": history_complete,
                 "history_coverage_complete": history_coverage_complete,
                 "history_fresh": history_fresh,

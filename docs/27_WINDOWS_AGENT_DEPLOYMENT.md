@@ -62,3 +62,10 @@ keeps reconciliation in SAFE_HOLD until a fresh MT5 history read succeeds.
 Increasing `TRADER_EYE_HISTORY_REFRESH_SECONDS` above 60 seconds therefore
 does not silently weaken the risk gate: the Agent may continue read-only
 monitoring, but it cannot claim fresh complete history for risk eligibility.
+
+
+The freshness age is measured after the MT5 history call completes against the
+history query's actual end timestamp. Position freshness is timestamped
+immediately after the current positions/orders read, not at the end of the
+whole snapshot cycle; a slow history query therefore cannot make an old
+positions snapshot appear fresh.
