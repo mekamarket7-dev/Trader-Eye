@@ -107,16 +107,14 @@ class PostgresMarketBarsRepository:
                        (account_id,source_id,symbol,timeframe,open_time_utc,open,high,low,close,
                         tick_volume,spread,real_volume,is_complete,captured_at_utc)
                        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
-                       ON CONFLICT (account_id,source_id,symbol,timeframe,open_time_utc)
-                         WHERE account_id IS NOT NULL
-                       DO NOTHING RETURNING id""",
+                       ON CONFLICT DO NOTHING RETURNING id""",
                     values,
                 ).fetchone()
                 if row is not None:
                     inserted += 1
                     continue
                 old = db.execute(
-                    """SELECT open,high,low,close,tick_volume,spread,real_volume,
+                    """SELECT account_id,open,high,low,close,tick_volume,spread,real_volume,
                               is_complete,captured_at_utc
                        FROM trader_eye.market_bars
                        WHERE account_id=%s AND source_id=%s AND symbol=%s
@@ -124,14 +122,18 @@ class PostgresMarketBarsRepository:
                     (account_id, agent_id, bar.symbol, bar.timeframe.value, bar.open_time_utc),
                 ).fetchone()
                 expected = values[5:]
+                actual_account_id = _value(old, "account_id", 0)
                 actual = tuple(
-                    _value(old, name, index)
+                    _value(old, name, index + 1)
                     for index, name in enumerate((
                         "open", "high", "low", "close", "tick_volume", "spread",
                         "real_volume", "is_complete", "captured_at_utc",
                     ))
                 )
-                if old is None or actual != expected:
+                if (
+                    old is None or str(actual_account_id) != account_id
+                    or actual != expected
+                ):
                     raise PersistenceIntegrityError(
                         f"immutable market bar changed: {bar.symbol} {bar.timeframe.value} "
                         f"{bar.open_time_utc.isoformat()}"
