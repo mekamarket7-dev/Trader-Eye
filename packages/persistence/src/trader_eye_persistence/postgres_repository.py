@@ -143,6 +143,40 @@ class PostgresBrokerSnapshotRepository:
                        has_table_privilege(current_user, 'trader_eye.account_snapshots', 'INSERT') AS can_insert_snapshots,
                        has_table_privilege(current_user, 'trader_eye.account_risk_states', 'SELECT') AS can_select_risk_states,
                        has_table_privilege(current_user, 'trader_eye.account_risk_states', 'INSERT') AS can_insert_risk_states,
+                       (SELECT bool_and(
+                            NOT has_table_privilege(current_user, c.oid, 'UPDATE')
+                        ) FROM pg_class c
+                        JOIN pg_namespace n ON n.oid = c.relnamespace
+                        WHERE n.nspname = 'trader_eye' AND c.relkind = 'r') AS no_table_update,
+                       (
+                         has_column_privilege(current_user, 'trader_eye.broker_accounts', 'last_seen_at_utc', 'UPDATE')
+                         AND has_column_privilege(current_user, 'trader_eye.broker_accounts', 'account_kind', 'UPDATE')
+                         AND has_column_privilege(current_user, 'trader_eye.broker_positions', 'is_open', 'UPDATE')
+                         AND has_column_privilege(current_user, 'trader_eye.broker_orders', 'symbol', 'UPDATE')
+                         AND has_column_privilege(current_user, 'trader_eye.broker_orders', 'order_type', 'UPDATE')
+                         AND has_column_privilege(current_user, 'trader_eye.broker_orders', 'order_state', 'UPDATE')
+                         AND has_column_privilege(current_user, 'trader_eye.broker_orders', 'volume_initial', 'UPDATE')
+                         AND has_column_privilege(current_user, 'trader_eye.broker_orders', 'volume_current', 'UPDATE')
+                         AND has_column_privilege(current_user, 'trader_eye.broker_orders', 'price_open', 'UPDATE')
+                         AND has_column_privilege(current_user, 'trader_eye.broker_orders', 'stop_loss', 'UPDATE')
+                         AND has_column_privilege(current_user, 'trader_eye.broker_orders', 'take_profit', 'UPDATE')
+                         AND has_column_privilege(current_user, 'trader_eye.broker_orders', 'setup_at_utc', 'UPDATE')
+                         AND has_column_privilege(current_user, 'trader_eye.broker_orders', 'done_at_utc', 'UPDATE')
+                         AND has_column_privilege(current_user, 'trader_eye.broker_orders', 'observed_at_utc', 'UPDATE')
+                         AND has_column_privilege(current_user, 'trader_eye.broker_orders', 'raw_payload', 'UPDATE')
+                         AND has_column_privilege(current_user, 'trader_eye.agent_heartbeats', 'account_id', 'UPDATE')
+                         AND has_column_privilege(current_user, 'trader_eye.agent_heartbeats', 'agent_version', 'UPDATE')
+                         AND has_column_privilege(current_user, 'trader_eye.agent_heartbeats', 'operating_mode', 'UPDATE')
+                         AND has_column_privilege(current_user, 'trader_eye.agent_heartbeats', 'system_state', 'UPDATE')
+                         AND has_column_privilege(current_user, 'trader_eye.agent_heartbeats', 'last_seen_at_utc', 'UPDATE')
+                         AND has_column_privilege(current_user, 'trader_eye.agent_heartbeats', 'last_request_sequence', 'UPDATE')
+                         AND has_column_privilege(current_user, 'trader_eye.agent_heartbeats', 'payload', 'UPDATE')
+                       ) AS required_column_updates,
+                       NOT has_column_privilege(current_user, 'trader_eye.broker_accounts', 'login_id', 'UPDATE')
+                       AND NOT has_column_privilege(current_user, 'trader_eye.broker_positions', 'stop_loss', 'UPDATE')
+                       AND NOT has_column_privilege(current_user, 'trader_eye.broker_orders', 'ticket', 'UPDATE')
+                       AND NOT has_column_privilege(current_user, 'trader_eye.agent_heartbeats', 'agent_id', 'UPDATE')
+                       AS sensitive_columns_protected,
                        (SELECT count(*) FROM pg_class c
                         JOIN pg_namespace n ON n.oid = c.relnamespace
                         WHERE n.nspname = 'trader_eye' AND c.relkind = 'r') AS table_count,
@@ -170,6 +204,9 @@ class PostgresBrokerSnapshotRepository:
                 and _value(row, "can_create_schema") is False
                 and _value(row, "can_create_database") is False
                 and _value(row, "no_table_delete") is True
+                and _value(row, "no_table_update") is True
+                and _value(row, "required_column_updates") is True
+                and _value(row, "sensitive_columns_protected") is True
                 and _value(row, "schema_usage") is True
                 and _value(row, "can_select_accounts") is True
                 and _value(row, "can_insert_accounts") is True

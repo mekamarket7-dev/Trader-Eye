@@ -45,6 +45,8 @@ class FakeConnection:
             "can_select_accounts": True, "can_insert_accounts": True,
             "can_select_snapshots": True, "can_insert_snapshots": True,
             "can_select_risk_states": True, "can_insert_risk_states": True,
+            "no_table_update": True, "required_column_updates": True,
+            "sensitive_columns_protected": True,
             "table_count": 16, "rls_count": 16,
         }
 
@@ -326,3 +328,23 @@ def test_safe_hold_risk_state_cannot_persist_nonzero_new_trade_budget():
         )
     assert connection.rolled_back is True
     assert connection.committed is False
+
+
+
+def test_postgres_health_check_rejects_table_wide_update_or_sensitive_column_grants():
+    connection = FakeConnection()
+    connection.health_row["no_table_update"] = False
+    repository = PostgresBrokerSnapshotRepository(lambda: connection)
+    assert repository.health_check() is False
+
+    connection = FakeConnection()
+    connection.health_row["sensitive_columns_protected"] = False
+    repository = PostgresBrokerSnapshotRepository(lambda: connection)
+    assert repository.health_check() is False
+
+
+def test_postgres_health_check_rejects_missing_required_column_update_grant():
+    connection = FakeConnection()
+    connection.health_row["required_column_updates"] = False
+    repository = PostgresBrokerSnapshotRepository(lambda: connection)
+    assert repository.health_check() is False
