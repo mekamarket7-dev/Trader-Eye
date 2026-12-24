@@ -436,7 +436,7 @@ class ReadOnlyAgentRuntime:
                                 account_key, symbol, timeframe
                             )
                             fetch_start = (
-                                latest + timeframe.duration
+                                latest
                                 if latest is not None else self._bar_history_start_utc
                             )
                             if fetch_start < history_now:
@@ -523,7 +523,12 @@ class ReadOnlyAgentRuntime:
             bar_history_status = (
                 "DISABLED" if not self._bar_timeframes else
                 "INCOMPLETE" if bar_history_errors else
-                "READY" if any(item.get("bar_count", 0) for item in bar_history.values())
+                "READY" if bar_history and all(
+                    item.get("bar_count", 0) > 0 for item in bar_history.values()
+                )
+                else "INCOMPLETE" if any(
+                    item.get("bar_count", 0) > 0 for item in bar_history.values()
+                )
                 else "NO_DATA"
             )
 

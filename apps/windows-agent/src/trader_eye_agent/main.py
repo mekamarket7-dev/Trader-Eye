@@ -80,7 +80,7 @@ def main() -> int:
         print(f"Invalid OHLC history configuration: {exc}", file=sys.stderr)
         return 6
     bar_history_start = datetime.now(timezone.utc) - timedelta(days=bar_history_days)
-    regime_thresholds = {}
+    regime_thresholds: dict[str, RegimeThresholds] = {}
     raw_regime_thresholds = os.getenv("TRADER_EYE_REGIME_THRESHOLDS_JSON", "").strip()
     if raw_regime_thresholds:
         try:

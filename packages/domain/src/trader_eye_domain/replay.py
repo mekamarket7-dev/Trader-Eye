@@ -44,7 +44,10 @@ def replay_bars(bars: Iterable[OHLCBar], *, lookback: int = 0) -> tuple[ReplayFr
             delta = bar.open_time_utc - previous.open_time_utc
             if delta.total_seconds() <= 0:
                 raise ValueError("bars must be strictly chronological without duplicates")
-            intervals = int(delta.total_seconds() // bar.timeframe.seconds)
+            seconds = delta.total_seconds()
+            if seconds % bar.timeframe.seconds != 0:
+                raise ValueError("bar timestamps are not aligned to the timeframe interval")
+            intervals = int(seconds // bar.timeframe.seconds)
             gap = (
                 BarGap(
                     bar.symbol, bar.timeframe.value, previous.open_time_utc,
