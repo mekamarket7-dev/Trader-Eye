@@ -1,0 +1,123 @@
+import base64
+import json
+from datetime import datetime, timezone
+from decimal import Decimal
+
+import pytest
+
+from trader_eye_domain.models import AccountSnapshot
+from trader_eye_persistence.postgres_repository import BrokerSyncResult
+from trader_eye_cloud_core.ingestion import (
+    AgentAuthHeaders,
+    AgentAuthenticationError,
+    AgentKeyring,
+    BrokerSnapshotPayload,
+    CloudIngestionService,
+    decode_snapshot_payload,
+    sign_agent_request,
+)
+
+
+NOW = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
+SECRET = b"trader-eye-agent-test-key-material-32-bytes-minimum"
+
+
+class FakeRepository:
+    def __init__(self):
+        self.calls = []
+
+    def sync_snapshot(self, **kwargs):
+        self.calls.append(kwargs)
+        return BrokerSyncResult("account-uuid", True, 0, 0, 0, 0, 0, 0, 0)
+
+
+def payload():
+    account = AccountSnapshot(
+        login=123456, server="Demo-Server", currency="USD",
+        balance=Decimal("10000"), equity=Decimal("10000"),
+        margin=Decimal("0"), margin_free=Decimal("10000"), leverage=100,
+        captured_at_utc=NOW,
+    )
+    return BrokerSnapshotPayload(
+        account=account, symbol_specs={}, positions=(), orders=(), deals=(),
+        positions_complete=True, history_complete=True,
+    )
+
+
+def headers(body=b'{"snapshot":1}', *, sequence=1, timestamp=1000, agent="agent-1"):
+    return sign_agent_request(
+        agent_id=agent, secret=SECRET, timestamp_epoch=timestamp,
+        nonce="a" * 32, sequence=sequence, raw_body=body,
+    )
+
+
+def test_valid_hmac_request_is_forwarded_with_monotonic_sequence():
+    repository = FakeRepository()
+    service = CloudIngestionService(repository, AgentKeyring({"agent-1": SECRET}))
+    body = b'{"snapshot":1}'
+    result = service.ingest(
+        headers=headers(body, sequence=7), raw_body=body, snapshot=payload(), now_epoch=1000,
+    )
+    assert result.account_id == "account-uuid"
+    assert len(repository.calls) == 1
+    assert repository.calls[0]["agent_id"] == "agent-1"
+    assert repository.calls[0]["request_sequence"] == 7
+    assert repository.calls[0]["positions_complete"] is True
+
+
+def test_tampered_body_and_invalid_signature_are_rejected_before_persistence():
+    repository = FakeRepository()
+    service = CloudIngestionService(repository, AgentKeyring({"agent-1": SECRET}))
+    signed = headers(b'{"snapshot":1}')
+    with pytest.raises(AgentAuthenticationError, match="signature"):
+        service.ingest(
+            headers=signed, raw_body=b'{"snapshot":2}', snapshot=payload(), now_epoch=1000,
+        )
+    assert repository.calls == []
+
+
+def test_stale_timestamp_unknown_agent_and_invalid_sequence_are_rejected():
+    service = CloudIngestionService(FakeRepository(), AgentKeyring({"agent-1": SECRET}))
+    body = b'{"snapshot":1}'
+    with pytest.raises(AgentAuthenticationError, match="clock window"):
+        service.ingest(
+            headers=headers(body, timestamp=900), raw_body=body, snapshot=payload(), now_epoch=1000,
+        )
+    with pytest.raises(AgentAuthenticationError, match="unknown agent"):
+        service.ingest(
+            headers=headers(body, agent="agent-unknown"), raw_body=body,
+            snapshot=payload(), now_epoch=1000,
+        )
+    invalid = AgentAuthHeaders("agent-1", 1000, "a" * 32, 0, "0" * 64)
+    with pytest.raises(AgentAuthenticationError, match="positive"):
+        service.ingest(headers=invalid, raw_body=body, snapshot=payload(), now_epoch=1000)
+
+
+def test_agent_keyring_loads_base64_secrets_from_runtime_environment():
+    encoded = base64.b64encode(SECRET).decode("ascii")
+    keyring = AgentKeyring.from_environment({"TRADER_EYE_AGENT_KEYS_JSON": json.dumps({"agent-1": encoded})})
+    assert keyring.get("agent-1") == SECRET
+    with pytest.raises(RuntimeError, match="not configured"):
+        AgentKeyring.from_environment({})
+
+
+def test_snapshot_decoder_builds_validated_domain_account():
+    body = {
+        "account": {
+            "login": 123456, "server": "Demo-Server", "currency": "USD",
+            "balance": "10000", "equity": "10000", "margin": "0",
+            "margin_free": "10000", "leverage": 100,
+            "captured_at_utc": NOW.isoformat(),
+        },
+        "symbol_specs": [], "positions": [], "orders": [], "deals": [],
+        "quotes": [], "historical_orders": [], "account_kind": "DEMO",
+        "observed_at_utc": NOW.isoformat(), "history_complete": True,
+        "positions_complete": True,
+    }
+    decoded = decode_snapshot_payload(body)
+    assert decoded.account.login == 123456
+    assert decoded.account.equity == Decimal("10000")
+    assert decoded.positions_complete is True
+    body["positions_complete"] = "true"
+    with pytest.raises(ValueError, match="must be booleans"):
+        decode_snapshot_payload(body)

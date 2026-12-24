@@ -11,7 +11,7 @@ from typing import Any, Callable, Mapping, Protocol, Sequence, cast
 from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
 
 from trader_eye_domain.history import DealSnapshot, HistoricalOrderSnapshot
-from trader_eye_domain.models import AccountSnapshot, OrderSnapshot, PositionSnapshot, SymbolSpec
+from trader_eye_domain.models import AccountSnapshot, OrderSnapshot, PositionSnapshot, QuoteSnapshot, SymbolSpec
 
 
 class DatabaseConnection(Protocol):
@@ -33,11 +33,16 @@ class OutOfOrderSnapshot(PersistenceIntegrityError):
     """A stale snapshot arrived after newer account state was committed."""
 
 
+class ReplayDetected(PersistenceIntegrityError):
+    """An agent request sequence was already accepted or arrived out of order."""
+
+
 @dataclass(frozen=True, slots=True)
 class BrokerSyncResult:
     account_id: str
     account_snapshot_inserted: bool
     symbol_specs_inserted: int
+    quotes_inserted: int
     positions_inserted: int
     orders_upserted: int
     order_observations_inserted: int
@@ -128,6 +133,7 @@ class PostgresBrokerSnapshotRepository:
         positions: tuple[PositionSnapshot, ...],
         orders: tuple[OrderSnapshot, ...],
         deals: tuple[DealSnapshot, ...],
+        quotes: tuple[QuoteSnapshot, ...] = (),
         historical_orders: tuple[HistoricalOrderSnapshot, ...] = (),
         account_kind: str = "UNKNOWN",
         observed_at_utc: datetime | None = None,
@@ -137,6 +143,7 @@ class PostgresBrokerSnapshotRepository:
         system_state: str = "SNAPSHOTTING",
         history_complete: bool = False,
         positions_complete: bool = False,
+        request_sequence: int | None = None,
     ) -> BrokerSyncResult:
         observed = observed_at_utc or account.captured_at_utc
         _utc(observed, "observed_at_utc")
@@ -148,16 +155,21 @@ class PostgresBrokerSnapshotRepository:
             raise ValueError("agent identity and version are required")
         if not positions_complete:
             raise ValueError("refusing to persist an incomplete open-position snapshot")
+        if request_sequence is not None and (type(request_sequence) is not int or request_sequence <= 0):
+            raise ValueError("request_sequence must be a positive integer")
         if any(key != spec.symbol for key, spec in symbol_specs.items()):
             raise ValueError("symbol_specs keys must match SymbolSpec.symbol")
         for records, label in ((positions, "position"), (orders, "order"), (deals, "deal")):
             if len({item.ticket for item in records}) != len(records):
                 raise ValueError(f"duplicate {label} ticket in broker snapshot")
+        if len({(item.symbol, item.time_msc) for item in quotes}) != len(quotes):
+            raise ValueError("duplicate quote source timestamp in broker snapshot")
 
         fingerprint_data = {
             "account": asdict(account),
             "specs": {key: asdict(item) for key, item in sorted(symbol_specs.items())},
             "positions": [asdict(x) for x in sorted(positions, key=lambda x: x.ticket)],
+            "quotes": [asdict(x) for x in sorted(quotes, key=lambda x: (x.symbol, x.time_msc))],
             "orders": [asdict(x) for x in sorted(orders, key=lambda x: x.ticket)],
             "historical_orders": [asdict(x) for x in sorted(historical_orders, key=lambda x: x.ticket)],
             "deals": [asdict(x) for x in sorted(deals, key=lambda x: x.ticket)],
@@ -188,6 +200,22 @@ class PostgresBrokerSnapshotRepository:
             if account_row is None:
                 raise AccountIdentityConflict("account disabled or immutable account identity changed")
             account_id = str(_value(account_row, "id"))
+
+            if request_sequence is not None:
+                reservation = db.execute(
+                    """INSERT INTO trader_eye.agent_heartbeats
+                       (agent_id,account_id,agent_version,operating_mode,system_state,last_seen_at_utc,
+                        last_request_sequence,payload)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s::jsonb)
+                       ON CONFLICT (agent_id) DO UPDATE SET
+                         last_request_sequence=EXCLUDED.last_request_sequence
+                       WHERE trader_eye.agent_heartbeats.last_request_sequence < EXCLUDED.last_request_sequence
+                       RETURNING agent_id""",
+                    (agent_id, account_id, agent_version, operating_mode, system_state, observed,
+                     request_sequence, _json({"request_sequence_reserved": request_sequence})),
+                ).fetchone()
+                if reservation is None:
+                    raise ReplayDetected("agent request sequence was already used or is out of order")
 
             snap = db.execute(
                 """INSERT INTO trader_eye.account_snapshots
@@ -227,9 +255,22 @@ class PostgresBrokerSnapshotRepository:
                        ON CONFLICT (account_id,symbol,observed_at_utc) DO NOTHING RETURNING id""",
                     (account_id, spec.symbol, spec.digits, spec.point, spec.tick_size, spec.tick_value,
                      spec.contract_size, spec.volume_min, spec.volume_max, spec.volume_step,
-                     spec.trade_mode, observed),
+                     spec.trade_mode, spec.captured_at_utc),
                 ).fetchone()
                 specs_count += int(row is not None)
+
+            quotes_count = 0
+            for quote in quotes:
+                source_time = datetime.fromtimestamp(quote.time_msc / 1000, tz=timezone.utc)
+                row = db.execute(
+                    """INSERT INTO trader_eye.market_quotes
+                       (source_id,symbol,bid,ask,source_time_utc,captured_at_utc,source_time_msc)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s)
+                       ON CONFLICT (source_id,symbol,source_time_utc) DO NOTHING RETURNING id""",
+                    (agent_id, quote.symbol, quote.bid, quote.ask, source_time,
+                     quote.captured_at_utc, quote.time_msc),
+                ).fetchone()
+                quotes_count += int(row is not None)
 
             db.execute(
                 "UPDATE trader_eye.broker_positions SET is_open=false "
@@ -340,21 +381,26 @@ class PostgresBrokerSnapshotRepository:
 
             db.execute(
                 """INSERT INTO trader_eye.agent_heartbeats
-                   (agent_id,account_id,agent_version,operating_mode,system_state,last_seen_at_utc,payload)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s::jsonb)
+                   (agent_id,account_id,agent_version,operating_mode,system_state,last_seen_at_utc,
+                    last_request_sequence,payload)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s::jsonb)
                    ON CONFLICT (agent_id) DO UPDATE SET account_id=EXCLUDED.account_id,
                     agent_version=EXCLUDED.agent_version,operating_mode=EXCLUDED.operating_mode,
                     system_state=EXCLUDED.system_state,
                     last_seen_at_utc=GREATEST(trader_eye.agent_heartbeats.last_seen_at_utc,EXCLUDED.last_seen_at_utc),
+                    last_request_sequence=GREATEST(trader_eye.agent_heartbeats.last_request_sequence,
+                                                   EXCLUDED.last_request_sequence),
                     payload=EXCLUDED.payload""",
                 (agent_id, account_id, agent_version, operating_mode, system_state, observed,
+                 request_sequence or 0,
                  _json({"history_complete": history_complete, "positions_complete": positions_complete,
-                        "positions_seen": len(positions), "orders_seen": orders_count,
+                        "request_sequence": request_sequence, "positions_seen": len(positions),
+                        "quotes_seen": len(quotes), "orders_seen": orders_count,
                         "deals_seen": len(deals)})),
             )
             db.commit()
             return BrokerSyncResult(
-                account_id, snap is not None, specs_count, positions_count,
+                account_id, snap is not None, specs_count, quotes_count, positions_count,
                 orders_count, observations_count, deals_count, risk_count,
             )
         except Exception:

@@ -38,13 +38,15 @@ The `trader_eye` schema remains private and is not exposed through PostgREST. Th
 
 Install the optional driver with `python -m pip install -e ".[postgres]"` and set `TRADER_EYE_DATABASE_URL` only in the Cloud Core secret manager. Do not put credentials in the Windows client, repository, `.env.example`, or chat. The adapter persists broker observations only; it has no order-submission methods. A real authenticated database smoke test remains pending until the restricted runtime login is provisioned.
 
+Install the Cloud Core ingress dependencies with `python -m pip install -e ".[postgres,cloud]"`. Configure `TRADER_EYE_AGENT_KEYS_JSON` in the Cloud Core secret manager and start the internal API behind TLS ingress with `uvicorn --factory trader_eye_cloud_core.http_api:create_app_from_environment --host 127.0.0.1 --port 8080`. It authenticates each agent with HMAC-SHA256, a 30-second timestamp window and a persistent increasing request sequence. The Windows Agent sender remains to be implemented. See `docs/25_CLOUD_CORE_INGESTION.md`.
+
 ## Development checks
 
 ```bash
 python -m pip install -e ".[dev]"
 ruff format .
 ruff check .
-mypy packages/domain/src packages/contracts/src packages/risk-engine/src packages/persistence/src packages/position-management/src packages/reconciliation/src apps/windows-agent/src
+mypy packages/domain/src packages/contracts/src packages/risk-engine/src packages/persistence/src packages/position-management/src packages/reconciliation/src apps/windows-agent/src apps/cloud-core/src
 pytest
 python -m build
 ```

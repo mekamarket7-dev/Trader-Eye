@@ -1,0 +1,328 @@
+"""Authenticated Cloud Core ingress for MT5 broker snapshots."""
+from __future__ import annotations
+
+import base64
+import hashlib
+import hmac
+import json
+import os
+import re
+import time
+from dataclasses import dataclass
+from datetime import datetime
+from decimal import Decimal
+from typing import Mapping, Protocol
+
+from trader_eye_domain.history import DealSnapshot, HistoricalOrderSnapshot
+from trader_eye_domain.models import (
+    AccountSnapshot,
+    OrderSnapshot,
+    PositionSnapshot,
+    QuoteSnapshot,
+    SymbolSpec,
+)
+from trader_eye_persistence.postgres_repository import BrokerSyncResult
+
+
+class AgentAuthenticationError(PermissionError):
+    """Agent identity, signature or request freshness is invalid."""
+
+
+class SnapshotRepository(Protocol):
+    def sync_snapshot(
+        self,
+        *,
+        account: AccountSnapshot,
+        symbol_specs: Mapping[str, SymbolSpec],
+        positions: tuple[PositionSnapshot, ...],
+        orders: tuple[OrderSnapshot, ...],
+        deals: tuple[DealSnapshot, ...],
+        quotes: tuple[QuoteSnapshot, ...] = (),
+        historical_orders: tuple[HistoricalOrderSnapshot, ...] = (),
+        account_kind: str = "UNKNOWN",
+        observed_at_utc: datetime | None = None,
+        agent_id: str = "cloud-core",
+        agent_version: str = "unknown",
+        operating_mode: str = "READ_ONLY",
+        system_state: str = "SNAPSHOTTING",
+        history_complete: bool = False,
+        positions_complete: bool = False,
+        request_sequence: int | None = None,
+    ) -> BrokerSyncResult: ...
+
+
+@dataclass(frozen=True, slots=True)
+class AgentAuthHeaders:
+    agent_id: str
+    timestamp_epoch: int
+    nonce: str
+    sequence: int
+    signature: str
+
+
+@dataclass(frozen=True, slots=True)
+class BrokerSnapshotPayload:
+    account: AccountSnapshot
+    symbol_specs: Mapping[str, SymbolSpec]
+    positions: tuple[PositionSnapshot, ...]
+    orders: tuple[OrderSnapshot, ...]
+    deals: tuple[DealSnapshot, ...]
+    quotes: tuple[QuoteSnapshot, ...] = ()
+    historical_orders: tuple[HistoricalOrderSnapshot, ...] = ()
+    account_kind: str = "UNKNOWN"
+    observed_at_utc: datetime | None = None
+    history_complete: bool = False
+    positions_complete: bool = False
+
+
+class AgentKeyring:
+    """In-memory keyring; raw HMAC keys come only from runtime secrets."""
+
+    def __init__(self, keys: Mapping[str, bytes]) -> None:
+        if not keys:
+            raise ValueError("at least one agent key is required")
+        validated: dict[str, bytes] = {}
+        for agent_id, secret in keys.items():
+            if not agent_id.strip() or len(agent_id) > 100:
+                raise ValueError("agent_id must contain 1..100 characters")
+            if not isinstance(secret, bytes) or len(secret) < 32:
+                raise ValueError("each agent HMAC key must contain at least 32 bytes")
+            validated[agent_id] = bytes(secret)
+        self._keys = validated
+
+    @classmethod
+    def from_environment(cls, env: Mapping[str, str] | None = None) -> AgentKeyring:
+        source = os.environ if env is None else env
+        raw = source.get("TRADER_EYE_AGENT_KEYS_JSON", "").strip()
+        if not raw:
+            raise RuntimeError("TRADER_EYE_AGENT_KEYS_JSON is not configured")
+        try:
+            parsed = json.loads(raw)
+        except json.JSONDecodeError as exc:
+            raise ValueError("TRADER_EYE_AGENT_KEYS_JSON must be valid JSON") from exc
+        if not isinstance(parsed, dict) or not all(
+            isinstance(key, str) and isinstance(value, str) for key, value in parsed.items()
+        ):
+            raise ValueError("agent keyring must be a JSON object of base64 secrets")
+        keys: dict[str, bytes] = {}
+        for agent_id, encoded in parsed.items():
+            try:
+                keys[agent_id] = base64.b64decode(encoded, validate=True)
+            except ValueError as exc:
+                raise ValueError(f"agent key for {agent_id!r} is not valid base64") from exc
+        return cls(keys)
+
+    def get(self, agent_id: str) -> bytes | None:
+        return self._keys.get(agent_id)
+
+
+class CloudIngestionService:
+    """Verify signed agent requests before forwarding snapshots to persistence."""
+
+    MAX_BODY_BYTES = 2_000_000
+    NONCE_PATTERN = re.compile(r"^[A-Fa-f0-9]{32,128}$")
+    SIGNATURE_PATTERN = re.compile(r"^[A-Fa-f0-9]{64}$")
+
+    def __init__(
+        self,
+        repository: SnapshotRepository,
+        keyring: AgentKeyring,
+        *,
+        max_clock_skew_seconds: int = 30,
+    ) -> None:
+        if max_clock_skew_seconds <= 0:
+            raise ValueError("max_clock_skew_seconds must be positive")
+        self._repository = repository
+        self._keyring = keyring
+        self._clock_skew = max_clock_skew_seconds
+
+    def verify_request(
+        self,
+        *,
+        headers: AgentAuthHeaders,
+        raw_body: bytes,
+        now_epoch: int | None = None,
+    ) -> None:
+        if not headers.agent_id.strip() or len(headers.agent_id) > 100:
+            raise AgentAuthenticationError("invalid agent identity")
+        if type(headers.timestamp_epoch) is not int or type(headers.sequence) is not int:
+            raise AgentAuthenticationError("timestamp and sequence must be integers")
+        if headers.sequence <= 0:
+            raise AgentAuthenticationError("request sequence must be positive")
+        if not self.NONCE_PATTERN.fullmatch(headers.nonce):
+            raise AgentAuthenticationError("request nonce format is invalid")
+        if not self.SIGNATURE_PATTERN.fullmatch(headers.signature):
+            raise AgentAuthenticationError("request signature format is invalid")
+        if not raw_body or len(raw_body) > self.MAX_BODY_BYTES:
+            raise AgentAuthenticationError("request body is empty or exceeds the size limit")
+        current = int(time.time()) if now_epoch is None else now_epoch
+        if abs(current - headers.timestamp_epoch) > self._clock_skew:
+            raise AgentAuthenticationError("request timestamp is outside the allowed clock window")
+        secret = self._keyring.get(headers.agent_id)
+        if secret is None:
+            raise AgentAuthenticationError("unknown agent")
+        body_hash = hashlib.sha256(raw_body).hexdigest()
+        message = (
+            f"{headers.agent_id}\n{headers.timestamp_epoch}\n{headers.nonce}\n"
+            f"{headers.sequence}\n{body_hash}"
+        ).encode("utf-8")
+        expected = hmac.new(secret, message, hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(expected, headers.signature.lower()):
+            raise AgentAuthenticationError("request signature verification failed")
+
+    def ingest(
+        self,
+        *,
+        headers: AgentAuthHeaders,
+        raw_body: bytes,
+        snapshot: BrokerSnapshotPayload,
+        now_epoch: int | None = None,
+    ) -> BrokerSyncResult:
+        self.verify_request(headers=headers, raw_body=raw_body, now_epoch=now_epoch)
+        return self._repository.sync_snapshot(
+            account=snapshot.account,
+            symbol_specs=snapshot.symbol_specs,
+            positions=snapshot.positions,
+            orders=snapshot.orders,
+            deals=snapshot.deals,
+            quotes=snapshot.quotes,
+            historical_orders=snapshot.historical_orders,
+            account_kind=snapshot.account_kind,
+            observed_at_utc=snapshot.observed_at_utc,
+            agent_id=headers.agent_id,
+            operating_mode="READ_ONLY",
+            system_state="SNAPSHOTTING",
+            history_complete=snapshot.history_complete,
+            positions_complete=snapshot.positions_complete,
+            request_sequence=headers.sequence,
+        )
+
+
+def sign_agent_request(
+    *,
+    agent_id: str,
+    secret: bytes,
+    timestamp_epoch: int,
+    nonce: str,
+    sequence: int,
+    raw_body: bytes,
+) -> AgentAuthHeaders:
+    """Reference signer used by the Windows Agent and deterministic tests."""
+    body_hash = hashlib.sha256(raw_body).hexdigest()
+    message = f"{agent_id}\n{timestamp_epoch}\n{nonce}\n{sequence}\n{body_hash}".encode()
+    signature = hmac.new(secret, message, hashlib.sha256).hexdigest()
+    return AgentAuthHeaders(agent_id, timestamp_epoch, nonce, sequence, signature)
+
+
+def _decimal(value: object, field: str) -> Decimal:
+    try:
+        parsed = Decimal(str(value))
+    except Exception as exc:
+        raise ValueError(f"{field} must be a decimal string or number") from exc
+    if not parsed.is_finite():
+        raise ValueError(f"{field} must be finite")
+    return parsed
+
+
+def _datetime(value: object, field: str) -> datetime:
+    if not isinstance(value, str):
+        raise ValueError(f"{field} must be an ISO-8601 string")
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError(f"{field} must be a valid ISO-8601 timestamp") from exc
+
+
+def decode_snapshot_payload(payload: object) -> BrokerSnapshotPayload:
+    """Decode a strict JSON object into validated domain snapshots."""
+    if not isinstance(payload, dict):
+        raise ValueError("snapshot body must be a JSON object")
+    expected = {
+        "account", "symbol_specs", "positions", "orders", "deals", "quotes",
+        "historical_orders", "account_kind", "observed_at_utc", "history_complete",
+        "positions_complete",
+    }
+    if set(payload) != expected:
+        raise ValueError("snapshot payload fields do not match the contract")
+    a = payload["account"]
+    if not isinstance(a, dict):
+        raise ValueError("account must be an object")
+    account = AccountSnapshot(
+        login=int(a["login"]), server=str(a["server"]), currency=str(a["currency"]),
+        balance=_decimal(a["balance"], "balance"), equity=_decimal(a["equity"], "equity"),
+        margin=_decimal(a["margin"], "margin"), margin_free=_decimal(a["margin_free"], "margin_free"),
+        leverage=int(a["leverage"]), captured_at_utc=_datetime(a["captured_at_utc"], "captured_at_utc"),
+    )
+    specs: dict[str, SymbolSpec] = {}
+    for item in payload["symbol_specs"]:
+        spec = SymbolSpec(
+            symbol=str(item["symbol"]), digits=int(item["digits"]),
+            point=_decimal(item["point"], "point"), tick_size=_decimal(item["tick_size"], "tick_size"),
+            tick_value=_decimal(item["tick_value"], "tick_value"),
+            contract_size=_decimal(item["contract_size"], "contract_size"),
+            volume_min=_decimal(item["volume_min"], "volume_min"),
+            volume_max=_decimal(item["volume_max"], "volume_max"),
+            volume_step=_decimal(item["volume_step"], "volume_step"),
+            trade_mode=int(item["trade_mode"]),
+            captured_at_utc=_datetime(item["captured_at_utc"], "spec.captured_at_utc"),
+        )
+        if spec.symbol in specs:
+            raise ValueError("duplicate symbol specification")
+        specs[spec.symbol] = spec
+    positions = tuple(PositionSnapshot(
+        ticket=int(x["ticket"]), symbol=str(x["symbol"]), side=str(x["side"]),
+        volume=_decimal(x["volume"], "position.volume"),
+        price_open=_decimal(x["price_open"], "position.price_open"),
+        stop_loss=_decimal(x["stop_loss"], "position.stop_loss"),
+        take_profit=_decimal(x["take_profit"], "position.take_profit"),
+        profit=_decimal(x["profit"], "position.profit"),
+        time_utc=_datetime(x["time_utc"], "position.time_utc"),
+    ) for x in payload["positions"])
+    orders = tuple(OrderSnapshot(
+        ticket=int(x["ticket"]), symbol=str(x["symbol"]), order_type=str(x["order_type"]),
+        volume_initial=_decimal(x["volume_initial"], "order.volume_initial"),
+        volume_current=_decimal(x["volume_current"], "order.volume_current"),
+        price_open=_decimal(x["price_open"], "order.price_open"),
+        stop_loss=_decimal(x["stop_loss"], "order.stop_loss"),
+        take_profit=_decimal(x["take_profit"], "order.take_profit"),
+        time_setup_utc=_datetime(x["time_setup_utc"], "order.time_setup_utc"),
+    ) for x in payload["orders"])
+    deals = tuple(DealSnapshot(
+        ticket=int(x["ticket"]),
+        order_ticket=int(x["order_ticket"]) if x["order_ticket"] is not None else None,
+        position_id=int(x["position_id"]) if x["position_id"] is not None else None,
+        symbol=str(x["symbol"]), deal_type=str(x["deal_type"]), entry_type=str(x["entry_type"]),
+        volume=_decimal(x["volume"], "deal.volume"), price=_decimal(x["price"], "deal.price"),
+        commission=_decimal(x["commission"], "deal.commission"), swap=_decimal(x["swap"], "deal.swap"),
+        profit=_decimal(x["profit"], "deal.profit"), fee=_decimal(x["fee"], "deal.fee"),
+        time_utc=_datetime(x["time_utc"], "deal.time_utc"), time_msc=int(x["time_msc"]),
+        magic=int(x["magic"]), reason=int(x["reason"]),
+    ) for x in payload["deals"])
+    quotes = tuple(QuoteSnapshot(
+        symbol=str(x["symbol"]), bid=_decimal(x["bid"], "quote.bid"),
+        ask=_decimal(x["ask"], "quote.ask"), time_msc=int(x["time_msc"]),
+        captured_at_utc=_datetime(x["captured_at_utc"], "quote.captured_at_utc"),
+    ) for x in payload["quotes"])
+    historical_orders = tuple(HistoricalOrderSnapshot(
+        ticket=int(x["ticket"]),
+        position_id=int(x["position_id"]) if x["position_id"] is not None else None,
+        symbol=str(x["symbol"]), order_type=str(x["order_type"]), state=str(x["state"]),
+        volume_initial=_decimal(x["volume_initial"], "historical_order.volume_initial"),
+        volume_current=_decimal(x["volume_current"], "historical_order.volume_current"),
+        price_open=_decimal(x["price_open"], "historical_order.price_open"),
+        price_current=_decimal(x["price_current"], "historical_order.price_current"),
+        stop_loss=_decimal(x["stop_loss"], "historical_order.stop_loss"),
+        take_profit=_decimal(x["take_profit"], "historical_order.take_profit"),
+        setup_at_utc=_datetime(x["setup_at_utc"], "historical_order.setup_at_utc"),
+        done_at_utc=_datetime(x["done_at_utc"], "historical_order.done_at_utc") if x["done_at_utc"] else None,
+        setup_time_msc=int(x["setup_time_msc"]), done_time_msc=int(x["done_time_msc"]),
+    ) for x in payload["historical_orders"])
+    if type(payload["history_complete"]) is not bool or type(payload["positions_complete"]) is not bool:
+        raise ValueError("history_complete and positions_complete must be booleans")
+    return BrokerSnapshotPayload(
+        account=account, symbol_specs=specs, positions=positions, orders=orders, deals=deals,
+        quotes=quotes, historical_orders=historical_orders,
+        account_kind=str(payload["account_kind"]),
+        observed_at_utc=_datetime(payload["observed_at_utc"], "observed_at_utc") if payload["observed_at_utc"] else None,
+        history_complete=payload["history_complete"], positions_complete=payload["positions_complete"],
+    )

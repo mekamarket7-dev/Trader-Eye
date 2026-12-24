@@ -11,6 +11,7 @@ from trader_eye_persistence.postgres_repository import (
     OutOfOrderSnapshot,
     PersistenceIntegrityError,
     PostgresBrokerSnapshotRepository,
+    ReplayDetected,
 )
 from trader_eye_persistence.sqlite_journal import (
     JournalIntegrityError,
@@ -27,6 +28,7 @@ __all__ = [
     "OutOfOrderSnapshot",
     "PersistenceIntegrityError",
     "PostgresBrokerSnapshotRepository",
+    "ReplayDetected",
     "JournalIntegrityError",
     "JournalRecord",
     "SQLiteEventJournal",

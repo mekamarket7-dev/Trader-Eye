@@ -13,6 +13,7 @@ dependencies = []
 [project.optional-dependencies]
 mt5 = ["MetaTrader5>=5.0.45; platform_system == 'Windows'"]
 postgres = ["psycopg[binary]>=3.2,<4"]
+cloud = ["fastapi>=0.115,<1", "uvicorn[standard]>=0.30,<1"]
 dev = ["pytest>=9.0.3,<10", "ruff>=0.9,<1", "mypy>=1.13,<2"]
 
 [tool.setuptools.packages.find]
@@ -24,6 +25,7 @@ where = [
   "packages/position-management/src",
   "packages/reconciliation/src",
   "apps/windows-agent/src",
+  "apps/cloud-core/src",
 ]
 
 [tool.pytest.ini_options]
@@ -52,4 +54,5 @@ mypy_path = [
   "packages/position-management/src",
   "packages/reconciliation/src",
   "apps/windows-agent/src",
+  "apps/cloud-core/src",
 ]

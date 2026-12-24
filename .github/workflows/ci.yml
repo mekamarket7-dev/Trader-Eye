@@ -33,7 +33,7 @@ jobs:
       - name: Lint
         run: ruff check .
       - name: Type check
-        run: mypy packages/domain/src packages/contracts/src packages/risk-engine/src packages/persistence/src packages/position-management/src packages/reconciliation/src apps/windows-agent/src
+        run: mypy packages/domain/src packages/contracts/src packages/risk-engine/src packages/persistence/src packages/position-management/src packages/reconciliation/src apps/windows-agent/src apps/cloud-core/src
       - name: Unit and integration tests
         run: pytest
       - name: Build distributions

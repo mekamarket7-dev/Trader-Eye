@@ -5,9 +5,12 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 
 from trader_eye_domain.history import DealSnapshot
-from trader_eye_domain.models import AccountSnapshot, OrderSnapshot, PositionSnapshot, SymbolSpec
+from trader_eye_domain.models import (
+    AccountSnapshot, OrderSnapshot, PositionSnapshot, QuoteSnapshot, SymbolSpec,
+)
 from trader_eye_persistence.postgres_repository import (
     PostgresBrokerSnapshotRepository,
+    ReplayDetected,
     _secure_dsn,
 )
 
@@ -25,12 +28,13 @@ class Cursor:
 
 
 class FakeConnection:
-    def __init__(self, *, fail_on=None):
+    def __init__(self, *, fail_on=None, reject_sequence=False):
         self.statements = []
         self.committed = False
         self.rolled_back = False
         self.closed = False
         self.fail_on = fail_on
+        self.reject_sequence = reject_sequence
 
     def execute(self, query, params=()):
         self.statements.append((query, tuple(params)))
@@ -40,6 +44,8 @@ class FakeConnection:
             return Cursor({"id": "00000000-0000-0000-0000-000000000001"})
         if "SELECT MAX(" in query:
             return Cursor({"latest": None})
+        if "RETURNING agent_id" in query:
+            return Cursor(None if self.reject_sequence else {"agent_id": "agent-1"})
         if "RETURNING id" in query:
             return Cursor({"id": 1})
         return Cursor()
@@ -86,7 +92,11 @@ def fixtures():
         swap=Decimal("0"), profit=Decimal("2.00"), fee=Decimal("0"),
         time_utc=NOW, time_msc=1000, magic=0, reason=0,
     )
-    return account, {"EURUSD": spec}, (position,), (order,), (deal,)
+    quote = QuoteSnapshot(
+        symbol="EURUSD", bid=Decimal("1.10000"), ask=Decimal("1.10002"),
+        time_msc=int(NOW.timestamp() * 1000), captured_at_utc=NOW,
+    )
+    return account, {"EURUSD": spec}, (position,), (order,), (deal,), (quote,)
 
 
 def test_secure_dsn_adds_tls_and_rejects_plaintext():
@@ -101,19 +111,21 @@ def test_secure_dsn_adds_tls_and_rejects_plaintext():
         )
 
 
-def test_snapshot_sync_is_transactional_and_persists_account_evidence():
+def test_snapshot_sync_persists_quotes_and_evidence_transactionally():
     connection = FakeConnection()
-    account, specs, positions, orders, deals = fixtures()
+    account, specs, positions, orders, deals, quotes = fixtures()
     repository = PostgresBrokerSnapshotRepository(lambda: connection)
 
     result = repository.sync_snapshot(
         account=account, symbol_specs=specs, positions=positions,
-        orders=orders, deals=deals, history_complete=True, positions_complete=True,
+        orders=orders, deals=deals, quotes=quotes,
+        history_complete=True, positions_complete=True, request_sequence=7,
     )
 
     assert result.account_id == "00000000-0000-0000-0000-000000000001"
     assert result.account_snapshot_inserted is True
     assert result.symbol_specs_inserted == 1
+    assert result.quotes_inserted == 1
     assert result.positions_inserted == 1
     assert result.orders_upserted == 1
     assert result.order_observations_inserted == 1
@@ -125,22 +137,24 @@ def test_snapshot_sync_is_transactional_and_persists_account_evidence():
     sql = "\n".join(query for query, _ in connection.statements)
     assert "trader_eye.broker_accounts" in sql
     assert "trader_eye.account_snapshots" in sql
+    assert "trader_eye.market_quotes" in sql
     assert "trader_eye.broker_positions" in sql
     assert "trader_eye.broker_deals" in sql
     assert "trader_eye.risk_ledger_entries" in sql
+    assert "last_request_sequence" in sql
     assert "trader_eye.agent_heartbeats" in sql
     assert all("service_role" not in str(params) for _, params in connection.statements)
 
 
 def test_sync_rolls_back_all_writes_on_database_failure():
     connection = FakeConnection(fail_on="INSERT INTO trader_eye.broker_deals")
-    account, specs, positions, orders, deals = fixtures()
+    account, specs, positions, orders, deals, quotes = fixtures()
     repository = PostgresBrokerSnapshotRepository(lambda: connection)
 
     with pytest.raises(RuntimeError, match="simulated database failure"):
         repository.sync_snapshot(
             account=account, symbol_specs=specs, positions=positions,
-            orders=orders, deals=deals, positions_complete=True,
+            orders=orders, deals=deals, quotes=quotes, positions_complete=True,
         )
 
     assert connection.rolled_back is True
@@ -149,7 +163,7 @@ def test_sync_rolls_back_all_writes_on_database_failure():
 
 
 def test_duplicate_position_and_deal_tickets_are_rejected_before_connect():
-    account, specs, positions, orders, deals = fixtures()
+    account, specs, positions, orders, deals, quotes = fixtures()
     called = False
 
     def connect():
@@ -162,18 +176,32 @@ def test_duplicate_position_and_deal_tickets_are_rejected_before_connect():
         repository.sync_snapshot(
             account=account, symbol_specs=specs,
             positions=(positions[0], positions[0]), orders=orders, deals=deals,
-            positions_complete=True,
+            quotes=quotes, positions_complete=True,
         )
     with pytest.raises(ValueError, match="duplicate deal"):
         repository.sync_snapshot(
             account=account, symbol_specs=specs, positions=positions,
-            orders=orders, deals=(deals[0], deals[0]), positions_complete=True,
+            orders=orders, deals=(deals[0], deals[0]), quotes=quotes, positions_complete=True,
         )
     assert called is False
 
 
+def test_replayed_agent_sequence_rolls_back_the_snapshot_transaction():
+    connection = FakeConnection(reject_sequence=True)
+    account, specs, positions, orders, deals, quotes = fixtures()
+    repository = PostgresBrokerSnapshotRepository(lambda: connection)
+    with pytest.raises(ReplayDetected, match="already used or is out of order"):
+        repository.sync_snapshot(
+            account=account, symbol_specs=specs, positions=positions,
+            orders=orders, deals=deals, quotes=quotes,
+            positions_complete=True, request_sequence=7,
+        )
+    assert connection.rolled_back is True
+    assert connection.committed is False
+
+
 def test_incomplete_position_snapshot_is_rejected_before_database_connect():
-    account, specs, positions, orders, deals = fixtures()
+    account, specs, positions, orders, deals, quotes = fixtures()
     called = False
 
     def connect():
@@ -185,7 +213,7 @@ def test_incomplete_position_snapshot_is_rejected_before_database_connect():
     with pytest.raises(ValueError, match="incomplete open-position snapshot"):
         repository.sync_snapshot(
             account=account, symbol_specs=specs, positions=positions,
-            orders=orders, deals=deals,
+            orders=orders, deals=deals, quotes=quotes,
         )
     assert called is False
 

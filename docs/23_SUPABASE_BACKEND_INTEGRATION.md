@@ -18,7 +18,7 @@ Provision the restricted runtime login using `docs/24_SUPABASE_RUNTIME_ROLE.md`,
 
 ## Persisted evidence
 
-`PostgresBrokerSnapshotRepository.sync_snapshot` writes one account snapshot transactionally, including broker identity, account snapshots, versioned symbol specifications, open-position observations, active/historical orders, append-only order observations, immutable deals, account-scoped risk-ledger entries, and a Cloud Core heartbeat.
+`PostgresBrokerSnapshotRepository.sync_snapshot` writes one account snapshot transactionally, including broker identity, account snapshots, versioned symbol specifications, market quotes, open-position observations, active/historical orders, append-only order observations, immutable deals, account-scoped risk-ledger entries, and a Cloud Core heartbeat.
 
 The caller must explicitly pass `positions_complete=True`. The default is false and the repository rejects an incomplete position snapshot before opening a database connection; an MT5 API failure must never be treated as an empty book. `history_complete` defaults false and is retained in the heartbeat/fingerprint; the caller must prove the requested broker history range is complete before marking it true. Partial deal batches may be persisted for audit, but the risk engine must remain in `SAFE_HOLD` until history is complete.
 
@@ -32,10 +32,17 @@ The schema is not exposed through PostgREST. Migrations create a non-login,
 non-superuser `trader_eye_backend` group with no database/role creation and no
 RLS bypass. The group receives only the required SELECT/INSERT table privileges
 and column-level UPDATE for a small set of observation fields. Explicit RLS
-policies target only this group on nine ingestion tables. It receives no DELETE,
-DDL, execution-intent, or broker-order-submission privilege. `anon` and
-`authenticated` have no schema usage. The service-role API key is not used by
-this adapter.
+policies target only this group on the ingestion tables, including
+`market_quotes`. It receives no DELETE, DDL, execution-intent, or
+broker-order-submission privilege. `anon` and `authenticated` have no schema
+usage. The service-role API key is not used by this adapter.
+
+The optional Cloud Core HTTP ingress authenticates agent requests with
+HMAC-SHA256 and a per-agent key, a 30-second timestamp window, and a monotonic
+request sequence persisted atomically in `agent_heartbeats`. See
+`docs/25_CLOUD_CORE_INGESTION.md`. The database sequence reservation and the
+broker snapshot batch share one transaction, so replay rejection rolls back
+all writes.
 
 ## Verification status
 
