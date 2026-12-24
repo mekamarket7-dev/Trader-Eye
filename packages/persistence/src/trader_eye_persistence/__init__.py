@@ -1,5 +1,6 @@
 """Local and cloud persistence adapters."""
 
+from trader_eye_persistence.bar_store import BarHistoryConflict, SQLiteOHLCBarStore
 from trader_eye_persistence.history_store import (
     BrokerHistoryConflict,
     HistorySyncResult,
@@ -28,6 +29,8 @@ from trader_eye_persistence.sqlite_journal import (
 )
 
 __all__ = [
+    "BarHistoryConflict",
+    "SQLiteOHLCBarStore",
     "BrokerHistoryConflict",
     "HistorySyncResult",
     "SQLiteBrokerHistoryStore",
