@@ -119,7 +119,7 @@ def calculate_account_risk_state(
     max_positions_snapshot_age_seconds: int = 30,
     max_symbol_spec_age_seconds: int = 300,
     max_quote_age_seconds: int = 5,
-    high_watermark_valid: bool = True,
+    high_watermark_valid: bool = False,
 ) -> AccountRiskState:
     """Calculate account risk capacity; incomplete or stale evidence fails closed.
 

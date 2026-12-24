@@ -67,7 +67,7 @@ def position(ticket=11, stop="1.09500", side="BUY", volume="0.20"):
     )
 
 
-def calculate(**overrides):
+def risk_args(**overrides):
     args = {
         "policy": policy(), "account": account(), "positions": (),
         "symbol_specs": {"EURUSD": eurusd_spec()},
@@ -78,6 +78,12 @@ def calculate(**overrides):
         "positions_observed_at_utc": NOW,
     }
     args.update(overrides)
+    return args
+
+
+def calculate(**overrides):
+    args = risk_args(**overrides)
+    args.setdefault("high_watermark_valid", True)
     return calculate_account_risk_state(**args)
 
 
@@ -232,6 +238,13 @@ def test_wrong_deal_currency_fails_closed():
 
 def test_high_watermark_continuity_loss_blocks_new_trade_budget():
     state = calculate(high_watermark_valid=False)
+    assert state.status is RiskLedgerStatus.SAFE_HOLD
+    assert "HIGH_WATERMARK_CONTINUITY_LOST" in state.reason_codes
+    assert state.new_trade_risk_budget == Decimal("0")
+
+
+def test_missing_high_watermark_continuity_fails_closed_by_default():
+    state = calculate_account_risk_state(**risk_args())
     assert state.status is RiskLedgerStatus.SAFE_HOLD
     assert "HIGH_WATERMARK_CONTINUITY_LOST" in state.reason_codes
     assert state.new_trade_risk_budget == Decimal("0")
