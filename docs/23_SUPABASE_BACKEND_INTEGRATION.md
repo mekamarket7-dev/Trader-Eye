@@ -47,8 +47,8 @@ transaction, so replay rejection rolls back all writes.
 ## Verification status
 
 - GitHub CI, Package Check and Security passed on commit
-  `33a4e8ce7a023b28f9cb44c47ca7e1d786f612b8`: Ruff, mypy (32 source files),
-  82 tests, source/wheel build, dependency audit and secret scan.
+  `1575f5ef07bd57777610eb93ae9dafffeecf302a`: Ruff, mypy (33 source files),
+  97 tests, source/wheel build, dependency audit and secret scan.
 - Supabase verified `trader_eye_backend` has `rolsuper=false`,
   `rolcreatedb=false`, `rolcreaterole=false`, `rolcanlogin=false` and
   `rolbypassrls=false`.
