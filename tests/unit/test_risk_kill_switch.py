@@ -17,6 +17,14 @@ main = _script_module.main
 
 
 NOW = datetime(2026, 12, 24, 20, 0, tzinfo=timezone.utc)
+
+
+class FrozenDateTime(datetime):
+    @classmethod
+    def now(cls, tz=None):
+        return NOW if tz is not None else NOW.replace(tzinfo=None)
+
+
 PRIVATE = bytes(range(32))
 PUBLIC = Ed25519PrivateKey.from_private_bytes(PRIVATE).public_key().public_bytes(
     Encoding.Raw, PublicFormat.Raw
@@ -45,6 +53,7 @@ def payload():
 
 
 def test_cli_issues_new_signed_emergency_kill_switch_policy(tmp_path, monkeypatch):
+    monkeypatch.setattr(_script_module, "datetime", FrozenDateTime)
     source = tmp_path / "policy.json"
     output = tmp_path / "kill-switch.json"
     source.write_text(json.dumps(payload()), encoding="utf-8")
@@ -94,6 +103,7 @@ def test_cli_refuses_policy_version_rollback(tmp_path, monkeypatch):
 
 
 def test_cli_requires_explicit_phrase_to_resume_with_a_new_signed_policy(tmp_path, monkeypatch):
+    monkeypatch.setattr(_script_module, "datetime", FrozenDateTime)
     source = tmp_path / "policy.json"
     output = tmp_path / "resume.json"
     source.write_text(json.dumps(payload()), encoding="utf-8")
