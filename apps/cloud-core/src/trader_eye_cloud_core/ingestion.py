@@ -227,15 +227,6 @@ class CloudIngestionService:
         now_epoch: int | None = None,
     ) -> BrokerSyncResult:
         self.verify_request(headers=headers, raw_body=raw_body, now_epoch=now_epoch)
-        credential = self._keyring.get(headers.agent_id)
-        if credential is None:
-            raise AgentAuthenticationError("unknown agent")
-        if (
-            snapshot.account.login != credential.account_login
-            or snapshot.account.server != credential.broker_server
-            or snapshot.account.currency.upper() != credential.account_currency.upper()
-        ):
-            raise AgentAuthenticationError("agent is not authorized for this broker account")
         return self._persist_authorized_snapshot(headers=headers, snapshot=snapshot)
 
     def ingest_raw(

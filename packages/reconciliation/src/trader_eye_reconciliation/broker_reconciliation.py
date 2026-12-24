@@ -290,7 +290,11 @@ def reconcile_broker_state(
 
     deals_by_position: dict[int, list[DealSnapshot]] = {}
     for deal in deals:
-        if deal.position_id is not None and deal.position_id > 0:
+        if (
+            deal.deal_type in trading_types
+            and deal.position_id is not None
+            and deal.position_id > 0
+        ):
             deals_by_position.setdefault(deal.position_id, []).append(deal)
     for position in positions:
         if position.position_identifier is None:

@@ -182,3 +182,17 @@ def test_position_identifier_link_cannot_cross_symbol_boundaries():
         item.code is BrokerReconciliationCode.POSITION_DEAL_SYMBOL_MISMATCH
         for item in report.issues
     )
+
+
+
+def test_nontrading_cost_with_position_id_does_not_corrupt_position_origin_link():
+    commission = deal(
+        ticket=302,
+        order_ticket=None,
+        position_id=101,
+        deal_type="7",
+        symbol="",
+    )
+    report = reconcile(deals=(deal(), commission))
+    assert report.status is BrokerReconciliationStatus.CONSISTENT
+    assert report.issues == ()

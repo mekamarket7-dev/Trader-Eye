@@ -61,3 +61,10 @@ originating order ticket maps to a local execution intent. A closing-only deal
 or a cross-symbol position link is not accepted as proof of the position's
 origin and produces SAFE_HOLD. This remains read-only; it never advances an
 execution intent automatically.
+
+
+Non-trading commission/fee/balance deal rows are excluded from position-origin
+linkage. Some brokers may associate a cost row with a position identifier while
+leaving its symbol empty; only BUY/SELL trade deals are valid evidence of the
+position's opening origin. The full account ledger still retains and classifies
+those cost rows separately.
