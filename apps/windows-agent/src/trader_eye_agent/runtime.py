@@ -3,7 +3,7 @@
 from dataclasses import asdict
 from datetime import datetime, timezone
 from decimal import Decimal
-from typing import Any
+from typing import Any, cast
 
 from trader_eye_agent.broker import ReadOnlyBroker
 from trader_eye_domain.models import PositionSnapshot, SystemState
@@ -91,12 +91,12 @@ class ReadOnlyAgentRuntime:
                 "reconciliation": asdict(reconciliation),
                 "captured_at_utc": datetime.now(timezone.utc),
             }
-            journal_payload = _json_value(snapshot)
+            journal_payload = cast(dict[str, Any], _json_value(snapshot))
             journal_payload["account"]["login"] = f"***{str(account.login)[-4:]}"
             self._journal.append("BROKER_READ_ONLY_SNAPSHOT", journal_payload)
             self._journal.append(
                 "POSITION_RECONCILIATION",
-                _json_value(asdict(reconciliation)),
+                cast(dict[str, Any], _json_value(asdict(reconciliation))),
             )
             self._journal.append(
                 "POSITION_OBSERVATIONS",
@@ -107,7 +107,7 @@ class ReadOnlyAgentRuntime:
                 {"state": SystemState.READY_READ_ONLY.value, "mode": "READ_ONLY"},
             )
             self.state = SystemState.READY_READ_ONLY
-            return _json_value(snapshot)
+            return cast(dict[str, Any], _json_value(snapshot))
         except Exception as exc:
             self.state = SystemState.SAFE_HOLD
             try:
@@ -116,8 +116,6 @@ class ReadOnlyAgentRuntime:
                     {"reason": type(exc).__name__, "message": str(exc)[:500]},
                 )
             except Exception:
-                # Preserve the original failure; a journal write failure is separately surfaced
-                # by the process-level error handler and subsequent integrity check.
                 pass
             raise
         finally:
