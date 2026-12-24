@@ -133,8 +133,12 @@ def calculate_account_risk_state(
     _require_utc(now, "now_utc")
     _require_utc(day_start_utc, "day_start_utc")
     _require_utc(positions_observed, "positions_observed_at_utc")
-    if day_start_utc.time() != time(0, 0) or day_start_utc.date() != now.date():
-        raise ValueError("day_start_utc must be midnight UTC on the current UTC date")
+    if day_start_utc.date() != now.date() or day_start_utc > now:
+        raise ValueError(
+            "day_start_utc must be a UTC anchor no later than now on the current UTC date"
+        )
+    if type(high_watermark_valid) is not bool:
+        raise ValueError("high_watermark_valid must be a boolean")
     if not day_open_equity.is_finite() or day_open_equity <= 0:
         raise ValueError("day_open_equity must be finite and positive")
     if (

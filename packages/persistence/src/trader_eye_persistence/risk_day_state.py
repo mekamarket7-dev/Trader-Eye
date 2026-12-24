@@ -142,8 +142,6 @@ class SQLiteRiskDayStateStore:
             raise ValueError("max_observation_gap_seconds must be positive")
         account_ref = self._account_ref(account_key)
         risk_date = observed_at_utc.date()
-        date_text = risk_date.isoformat()
-        timestamp_text = observed_at_utc.isoformat()
 
         with self._lock:
             self._db.execute("BEGIN IMMEDIATE")
