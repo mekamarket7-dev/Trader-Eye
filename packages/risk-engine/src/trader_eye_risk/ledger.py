@@ -189,11 +189,6 @@ def calculate_account_risk_state(
         or cashflow_adjusted_high_watermark_equity <= 0
     ):
         raise ValueError("cashflow-adjusted high-water mark must be a finite positive Decimal")
-    if (
-        not cashflow_adjusted_high_watermark_equity.is_finite()
-        or cashflow_adjusted_high_watermark_equity <= 0
-    ):
-        raise ValueError("cashflow-adjusted high-water mark must be finite and positive")
     age_limits = (
         max_account_snapshot_age_seconds,
         max_positions_snapshot_age_seconds,
