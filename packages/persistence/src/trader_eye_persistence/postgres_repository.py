@@ -466,7 +466,8 @@ class PostgresBrokerSnapshotRepository:
                     "daily_net_pnl", "daily_loss_amount", "daily_loss_fraction",
                     "drawdown_amount", "drawdown_fraction", "open_position_risk",
                     "remaining_daily_risk_capacity", "remaining_drawdown_capacity",
-                    "new_trade_risk_budget", "open_positions", "calculated_at_utc",
+                    "remaining_open_risk_capacity", "new_trade_risk_budget",
+                    "open_positions", "calculated_at_utc",
                 }
                 state_payload = dict(account_risk_state)
                 if set(state_payload) != required_state_fields:
@@ -514,6 +515,9 @@ class PostgresBrokerSnapshotRepository:
                 open_position_risk = risk_decimal("open_position_risk", nullable=True)
                 remaining_capacity = risk_decimal("remaining_daily_risk_capacity", nullable=True)
                 remaining_drawdown_capacity = risk_decimal("remaining_drawdown_capacity", nullable=True)
+                remaining_open_risk_capacity = risk_decimal(
+                    "remaining_open_risk_capacity", nullable=True
+                )
                 new_trade_budget = risk_decimal("new_trade_risk_budget")
                 if equity != account.equity:
                     raise PersistenceIntegrityError("account risk equity differs from broker account")
@@ -530,6 +534,7 @@ class PostgresBrokerSnapshotRepository:
                     ("open_position_risk", open_position_risk),
                     ("remaining_daily_risk_capacity", remaining_capacity),
                     ("remaining_drawdown_capacity", remaining_drawdown_capacity),
+                    ("remaining_open_risk_capacity", remaining_open_risk_capacity),
                 ):
                     if value is not None and value < 0:
                         raise ValueError(f"account risk {field} cannot be negative")
@@ -542,7 +547,9 @@ class PostgresBrokerSnapshotRepository:
                     or daily_loss_fraction is None or drawdown_amount is None
                     or drawdown_fraction is None or open_position_risk is None
                     or remaining_capacity is None or remaining_drawdown_capacity is None
+                    or remaining_open_risk_capacity is None
                     or new_trade_budget == 0 or new_trade_budget > remaining_drawdown_capacity
+                    or new_trade_budget > remaining_open_risk_capacity
                     or not history_complete or not positions_complete
                 ):
                     raise PersistenceIntegrityError(
@@ -564,14 +571,15 @@ class PostgresBrokerSnapshotRepository:
                         account_currency,equity,margin_utilization_fraction,daily_net_pnl,
                         daily_loss_amount,daily_loss_fraction,drawdown_amount,drawdown_fraction,
                         open_position_risk,remaining_daily_risk_capacity,remaining_drawdown_capacity,
-                        new_trade_risk_budget,open_positions,source_agent_id,evidence_hash,payload)
-                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb)
+                        remaining_open_risk_capacity,new_trade_risk_budget,open_positions,
+                        source_agent_id,evidence_hash,payload)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb)
                        ON CONFLICT (account_id,calculated_at_utc) DO NOTHING RETURNING id""",
                     (account_id, calculated_at, policy_id, policy_version, state_status, list(reasons),
                      currency, equity, margin_fraction, daily_net_pnl, daily_loss_amount,
                      daily_loss_fraction, drawdown_amount, drawdown_fraction, open_position_risk,
-                     remaining_capacity, remaining_drawdown_capacity, new_trade_budget,
-                     open_positions, agent_id, risk_hash, _json(state_payload)),
+                     remaining_capacity, remaining_drawdown_capacity, remaining_open_risk_capacity,
+                     new_trade_budget, open_positions, agent_id, risk_hash, _json(state_payload)),
                 ).fetchone()
                 if risk_row is None:
                     old_risk = db.execute(
