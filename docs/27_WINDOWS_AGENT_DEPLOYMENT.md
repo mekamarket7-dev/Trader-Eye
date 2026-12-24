@@ -1,0 +1,40 @@
+
+# Windows Agent deployment and recovery
+
+## Intended execution model
+
+The Agent is a foreground supervised Python process. For a personal MT5 desktop terminal, the supported Windows deployment bootstrap is a Task Scheduler task running in the **interactive user session**. Do not run it as LocalSystem: it must attach to the same logged-in MT5 terminal session. The task starts after user logon, waits 30 seconds, and restarts the process after exit. Inside the process, the supervisor captures every 15 seconds and retries failures with bounded exponential backoff.
+
+## Install
+
+1. Install MT5 and log in to the intended DEMO account.
+2. Create/activate the project virtual environment and install the mt5 extra.
+3. Provision non-secret settings and protected credentials. Policy signing key and Cloud Agent HMAC key must be separate. Windows Credential Manager integration is not yet implemented; do not store real secrets in source control or share them in chat.
+4. In a PowerShell session under the MT5 user, run:
+
+    .\scripts\install_windows_agent_task.ps1 -RepositoryPath "C:\Trader-Eye" -PythonExe "C:\Trader-Eye\.venv\Scripts\python.exe"
+
+The installer validates that the selected Python environment can import the Agent, then registers a logon-triggered task using the current interactive user and limited privileges. It does not create or configure broker credentials, policy files, Cloud Core secrets or MT5 accounts.
+
+Start/inspect:
+
+    Start-ScheduledTask -TaskName "TraderEye-WindowsAgent"
+    Get-ScheduledTask -TaskName "TraderEye-WindowsAgent"
+    Get-ScheduledTaskInfo -TaskName "TraderEye-WindowsAgent"
+
+Remove the task without deleting local state:
+
+    .\scripts\remove_windows_agent_task.ps1
+
+## Recovery behavior
+
+- MT5/Cloud/network errors cause the supervisor to retry; local journal evidence remains on disk.
+- Cloud request sequence is stored in a separate SQLite WAL database.
+- Execution intents and risk-day state are stored in separate SQLite WAL databases.
+- If the process is offline long enough to miss the risk-day continuity window, high-water-mark validity is lost and Risk Authority returns SAFE_HOLD. Restarting the process does not silently reset it.
+- The task runs only after interactive logon. If the Windows user is logged out, the MT5 terminal session may not exist and the Agent will not provide 24/7 unattended operation.
+- A task restart is not proof of successful recovery. Inspect the task last-run result, the local journal, MT5 terminal connection and the Cloud readiness endpoint.
+
+## Not yet qualified
+
+These scripts have not been executed on the owner's Windows/MT5 machine in this session. Actual Windows Task Scheduler behavior, MT5 attach/reconnect, sleep/resume, reboot, power loss, terminal auto-update and credential provisioning require a supervised DEMO qualification drill. The scheduled task is a deployment helper, not a certified Windows Service.
