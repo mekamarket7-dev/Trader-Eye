@@ -79,6 +79,9 @@ def evaluate_trade_costs(inputs: TradeCostInputs) -> TradeCostReport:
     reasons.extend(f"MISSING_COST_OR_EXECUTION_INPUT:{name}" for name, value in required if value is None)
     if reasons:
         return _rejected(inputs, tuple(reasons))
+    assert inputs.commission_per_lot_round_turn is not None
+    assert inputs.slippage_points_per_side is not None
+    assert inputs.swap_cost_total is not None
     if not inputs.symbol.strip() or inputs.direction not in {"BUY", "SELL"}:
         reasons.append("INVALID_SYMBOL_OR_DIRECTION")
     if not inputs.account_currency.strip() or (
@@ -110,6 +113,13 @@ def evaluate_trade_costs(inputs: TradeCostInputs) -> TradeCostReport:
     for name, value in decimal_fields:
         if not value.is_finite():
             reasons.append(f"NON_FINITE_INPUT:{name}")
+    for name, value in (
+        ("entry_price", inputs.entry_price),
+        ("stop_price", inputs.stop_price),
+        ("target_price", inputs.target_price),
+    ):
+        if value <= 0:
+            reasons.append(f"NON_POSITIVE_INPUT:{name}")
     for name, value in (
         ("volume_lots", inputs.volume_lots),
         ("point_size", inputs.point_size),
@@ -156,9 +166,9 @@ def evaluate_trade_costs(inputs: TradeCostInputs) -> TradeCostReport:
         reasons.append("OUTSIDE_ALLOWED_TRADING_SESSION")
     if inputs.news_blackout_active is True:
         reasons.append("HIGH_IMPACT_NEWS_BLACKOUT")
-    if inputs.session_allowed not in {True, False}:
+    if type(inputs.session_allowed) is not bool:
         reasons.append("SESSION_STATUS_UNKNOWN")
-    if inputs.news_blackout_active not in {True, False}:
+    if type(inputs.news_blackout_active) is not bool:
         reasons.append("NEWS_RISK_UNKNOWN")
     if inputs.direction == "BUY" and not (
         inputs.stop_price < inputs.entry_price < inputs.target_price
