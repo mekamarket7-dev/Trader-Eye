@@ -18,56 +18,42 @@ Provision the restricted runtime login using `docs/24_SUPABASE_RUNTIME_ROLE.md`,
 
 ## Persisted evidence
 
-`PostgresBrokerSnapshotRepository.sync_snapshot` writes one account snapshot transactionally, including:
+`PostgresBrokerSnapshotRepository.sync_snapshot` writes one account snapshot transactionally, including broker identity, account snapshots, versioned symbol specifications, open-position observations, active/historical orders, append-only order observations, immutable deals, account-scoped risk-ledger entries, and a Cloud Core heartbeat.
 
-- broker account identity and account snapshot;
-- versioned symbol specifications;
-- current open-position observations (older observations are marked not current);
-- active and historical order states plus append-only order observations;
-- immutable broker deals;
-- account-scoped, idempotent risk-ledger entries derived from each deal;
-- Cloud Core heartbeat and the caller-provided history/position completeness flags.
+The caller must explicitly pass `positions_complete=True`. The default is false and the repository rejects an incomplete position snapshot before opening a database connection; an MT5 API failure must never be treated as an empty book. `history_complete` defaults false and is retained in the heartbeat/fingerprint; the caller must prove the requested broker history range is complete before marking it true. Partial deal batches may be persisted for audit, but the risk engine must remain in `SAFE_HOLD` until history is complete.
 
-The caller must explicitly pass `positions_complete=True`. The default is false
-and the repository rejects an incomplete position snapshot before opening a
-database connection; an MT5 API failure must never be treated as an empty book.
-`history_complete` defaults false and is retained in the heartbeat/fingerprint;
-the caller is responsible for proving the requested broker history range is
-complete before marking it true. Partial deal batches may be persisted for
-audit, but the risk engine must remain in `SAFE_HOLD` until history is complete.
+A repeated deal ticket with different immutable contents aborts the entire transaction. A repeated risk idempotency key must match its stored content. A stale snapshot is rejected. Reusing an account snapshot timestamp with a different evidence fingerprint is rejected. Every write is committed together; any exception rolls back the full batch.
 
-A repeated deal ticket with different immutable contents aborts the entire
-transaction. A repeated risk idempotency key must match its stored content.
-A stale snapshot is rejected. Reusing an account snapshot timestamp with a
-different evidence fingerprint is rejected. Every write is committed together;
-any exception rolls back the full batch.
-
-The MT5 deal-type mapping follows the standard MT5 enumeration: balance,
-credit, correction and bonus deal types are classified as cash flows; known
-commission/charge/interest types are non-trading costs; buy/sell are trading;
-unknown types remain `OTHER` so the risk calculator can fail closed. This
-mapping must be qualified against the connected broker's MT5 constants before
-using the ledger to authorize demo execution.
+The MT5 deal-type mapping follows the standard MT5 enumeration: balance, credit, correction and bonus deal types are classified as cash flows; known commission/charge/interest types are non-trading costs; buy/sell are trading; unknown types remain `OTHER` so the risk calculator can fail closed. This mapping must be qualified against the connected broker's MT5 constants before using the ledger to authorize demo execution.
 
 ## Security and permissions
 
-The migrations grant only `USAGE` on the private schema, SELECT/INSERT on the
-required evidence tables, and column-level UPDATE on the small set of mutable
-observation fields required for ingestion. The role has no DELETE, DDL, role
-management, execution-intent mutation, or broker order-submission privilege.
-No `anon` or `authenticated` privileges are added. The service-role API key
-is not used by this adapter.
+The schema is not exposed through PostgREST. Migrations create a non-login,
+non-superuser `trader_eye_backend` group with no database/role creation and no
+RLS bypass. The group receives only the required SELECT/INSERT table privileges
+and column-level UPDATE for a small set of observation fields. Explicit RLS
+policies target only this group on nine ingestion tables. It receives no DELETE,
+DDL, execution-intent, or broker-order-submission privilege. `anon` and
+`authenticated` have no schema usage. The service-role API key is not used by
+this adapter.
 
 ## Verification status
 
-Unit tests exercise the SQL adapter with an injected fake DB-API connection,
-including TLS URL validation, parameterized statements, commit/rollback,
-incomplete-position rejection, and account-scoped idempotency keys. The GitHub
-CI suite verifies packaging, types, lint, tests and security scans. A real
-Supabase authenticated write/read smoke test is still blocked until the
-operator provisions the restricted login and stores its connection URL in the
-Cloud Core secret manager. Supabase MCP access proves database administration
-connectivity, not that the deployed Cloud Core runtime can connect.
+- GitHub CI, Package Check and Security passed on commit
+  `394a6ef682388395344a4a5ec73b63a125b8f52f`: Ruff, mypy, 69 tests, package
+  build, dependency audit and secret scan.
+- Supabase verified `trader_eye_backend` has `rolsuper=false`,
+  `rolcreatedb=false`, `rolcreaterole=false`, `rolcanlogin=false` and
+  `rolbypassrls=false`.
+- Supabase verified `anon` and `authenticated` have no schema usage; the
+  backend group has only its intended column/table grants, no DELETE, no
+  execution-intent access, and explicit RLS policies for ingestion.
+- Supabase Security/Performance/Health Advisor returned no warning-level
+  issues after the migrations.
+- A real authenticated write/read smoke test remains blocked until the
+  operator provisions the restricted LOGIN role and stores its connection URL
+  in the Cloud Core secret manager. Supabase MCP administration access does not
+  prove that the deployed Cloud Core runtime can connect.
 
 This adapter is persistence-only. It does not submit, modify, cancel, or close
 broker orders and does not enable demo or live execution.
