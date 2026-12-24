@@ -25,6 +25,7 @@ def make_policy(**overrides):
         "max_spread_points": Decimal("30"),
         "max_margin_utilization_fraction": Decimal("0.50"),
         "max_total_open_risk_fraction": Decimal("0.02"),
+        "max_symbol_open_risk_fraction": Decimal("0.015"),
         "max_open_positions": 3, "kill_switch": False,
     }
     values.update(overrides)
@@ -75,6 +76,7 @@ def ledger_state(policy=None, **overrides):
         "remaining_daily_risk_capacity": Decimal("500"),
         "remaining_drawdown_capacity": Decimal("500"),
         "remaining_open_risk_capacity": Decimal("200"),
+        "open_risk_by_symbol": (),
         "new_trade_risk_budget": Decimal("100"),
         "open_positions": 0,
         "calculated_at_utc": NOW,
@@ -345,6 +347,7 @@ def test_pretrade_assessment_rejects_budget_above_remaining_total_open_risk():
             new_trade_risk_budget=Decimal("50"),
             open_position_risk=Decimal("175"),
             remaining_open_risk_capacity=Decimal("25"),
+            open_risk_by_symbol=(("EURUSD", Decimal("175")),),
         )
     )
     assert result.decision.verdict is RiskVerdict.SAFE_HOLD
@@ -356,7 +359,23 @@ def test_pretrade_assessment_rejects_forged_open_risk_capacity():
         risk_state=ledger_state(
             open_position_risk=Decimal("50"),
             remaining_open_risk_capacity=Decimal("200"),
+            open_risk_by_symbol=(("EURUSD", Decimal("50")),),
         )
     )
     assert result.decision.verdict is RiskVerdict.SAFE_HOLD
     assert "ACCOUNT_RISK_OPEN_RISK_CAPACITY_MISMATCH" in result.decision.reason_codes
+
+
+
+def test_pretrade_assessment_applies_symbol_concentration_ceiling():
+    result = assess(
+        policy=make_policy(max_symbol_open_risk_fraction=Decimal("0.015")),
+        risk_state=ledger_state(
+            open_position_risk=Decimal("150"),
+            remaining_open_risk_capacity=Decimal("50"),
+            open_risk_by_symbol=(("EURUSD", Decimal("150")),),
+            new_trade_risk_budget=Decimal("50"),
+        ),
+    )
+    assert result.decision.verdict is RiskVerdict.SAFE_HOLD
+    assert "ACCOUNT_RISK_SYMBOL_BUDGET_MISMATCH" in result.decision.reason_codes

@@ -128,6 +128,7 @@ def assess_trade(
         or not isinstance(account_risk_state.remaining_drawdown_capacity, Decimal)
         or not isinstance(account_risk_state.open_position_risk, Decimal)
         or not isinstance(account_risk_state.remaining_open_risk_capacity, Decimal)
+        or not isinstance(account_risk_state.open_risk_by_symbol, tuple)
         or not account_risk_state.daily_loss_fraction.is_finite()
         or not account_risk_state.drawdown_fraction.is_finite()
         or not account_risk_state.remaining_daily_risk_capacity.is_finite()
@@ -153,6 +154,21 @@ def assess_trade(
         or account_risk_state.remaining_open_risk_capacity < 0
     ):
         return _hold(policy, "ACCOUNT_RISK_METRICS_INVALID")
+    symbol_risk_map: dict[str, Decimal] = {}
+    for entry in account_risk_state.open_risk_by_symbol:
+        if (
+            not isinstance(entry, tuple) or len(entry) != 2
+            or not isinstance(entry[0], str) or not entry[0]
+            or entry[0] != entry[0].upper()
+            or not isinstance(entry[1], Decimal)
+            or not entry[1].is_finite() or entry[1] < 0
+            or entry[0] in symbol_risk_map
+        ):
+            return _hold(policy, "ACCOUNT_RISK_SYMBOL_EXPOSURE_INVALID")
+        symbol_risk_map[entry[0]] = entry[1]
+    if sum(symbol_risk_map.values(), Decimal("0")) != account_risk_state.open_position_risk:
+        return _hold(policy, "ACCOUNT_RISK_SYMBOL_EXPOSURE_MISMATCH")
+
     expected_open_risk_capacity = max(
         Decimal("0"),
         account.equity * policy.max_total_open_risk_fraction
@@ -173,6 +189,13 @@ def assess_trade(
         return _hold(policy, "ACCOUNT_RISK_DRAWDOWN_BUDGET_MISMATCH")
     if risk_budget > account_risk_state.remaining_open_risk_capacity:
         return _hold(policy, "ACCOUNT_RISK_OPEN_RISK_BUDGET_MISMATCH")
+    symbol_open_risk = symbol_risk_map.get(proposal.symbol, Decimal("0"))
+    remaining_symbol_risk_capacity = max(
+        Decimal("0"),
+        account.equity * policy.max_symbol_open_risk_fraction - symbol_open_risk,
+    )
+    if risk_budget > remaining_symbol_risk_capacity:
+        return _hold(policy, "ACCOUNT_RISK_SYMBOL_BUDGET_MISMATCH")
     if risk_budget > account.equity * policy.risk_per_trade_fraction:
         return _hold(policy, "ACCOUNT_RISK_PER_TRADE_BUDGET_MISMATCH")
     if risk_budget <= 0:

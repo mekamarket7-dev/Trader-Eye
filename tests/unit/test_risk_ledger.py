@@ -31,6 +31,7 @@ def policy(**overrides):
         "max_spread_points": Decimal("30"),
         "max_margin_utilization_fraction": Decimal("0.50"),
         "max_total_open_risk_fraction": Decimal("0.02"),
+        "max_symbol_open_risk_fraction": Decimal("0.015"),
         "max_open_positions": 5, "kill_switch": False,
     }
     values.update(overrides)
@@ -365,3 +366,22 @@ def test_policy_total_open_risk_cap_must_cover_one_trade_but_not_exceed_daily_li
         policy(max_total_open_risk_fraction=Decimal("0.005"))
     with pytest.raises(ValueError, match="cannot exceed max_daily_loss_fraction"):
         policy(max_total_open_risk_fraction=Decimal("0.04"))
+
+
+
+def test_ledger_reports_open_risk_by_symbol_and_blocks_symbol_concentration():
+    within_cap = calculate(positions=(position(volume="0.30"),))
+    assert within_cap.status is RiskLedgerStatus.READY
+    assert within_cap.open_risk_by_symbol == (("EURUSD", Decimal("150.00")),)
+
+    over_cap = calculate(positions=(position(volume="0.40"),))
+    assert over_cap.status is RiskLedgerStatus.SAFE_HOLD
+    assert "MAX_SYMBOL_OPEN_RISK_EXCEEDED" in over_cap.reason_codes
+    assert over_cap.new_trade_risk_budget == Decimal("0")
+
+
+def test_policy_symbol_open_risk_cap_is_bounded_by_per_trade_and_total_caps():
+    with pytest.raises(ValueError, match="below risk_per_trade_fraction"):
+        policy(max_symbol_open_risk_fraction=Decimal("0.005"))
+    with pytest.raises(ValueError, match="cannot exceed max_total_open_risk_fraction"):
+        policy(max_symbol_open_risk_fraction=Decimal("0.03"))

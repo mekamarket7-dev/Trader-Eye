@@ -263,6 +263,7 @@ def test_runtime_binds_account_ledger_to_signed_policy_and_holds_without_day_anc
         max_daily_loss_fraction=Decimal("0.03"), max_drawdown_fraction=Decimal("0.10"),
         max_spread_points=Decimal("30"), max_margin_utilization_fraction=Decimal("0.50"),
         max_total_open_risk_fraction=Decimal("0.02"),
+        max_symbol_open_risk_fraction=Decimal("0.015"),
         max_open_positions=3, kill_switch=False,
     )
     private_key = bytes(range(32))

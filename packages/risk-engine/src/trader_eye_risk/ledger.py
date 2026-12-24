@@ -75,6 +75,7 @@ class AccountRiskState:
     calculated_at_utc: datetime
     remaining_drawdown_capacity: Decimal | None = None
     remaining_open_risk_capacity: Decimal | None = None
+    open_risk_by_symbol: tuple[tuple[str, Decimal], ...] | None = None
 
 
 def _require_utc(value: datetime, field: str) -> None:
@@ -115,6 +116,7 @@ def _safe_hold(
         calculated_at_utc=now,
         remaining_drawdown_capacity=None,
         remaining_open_risk_capacity=None,
+        open_risk_by_symbol=None,
     )
 
 
@@ -246,6 +248,7 @@ def calculate_account_risk_state(
             reasons.append("UNCLASSIFIED_BROKER_DEAL")
 
     open_risk = Decimal("0")
+    open_risk_by_symbol: dict[str, Decimal] = {}
     for position in positions:
         spec = symbol_specs.get(position.symbol)
         quote = quotes.get(position.symbol)
@@ -277,7 +280,15 @@ def calculate_account_risk_state(
             reasons.append("OPEN_POSITION_STOP_BREACHED_OR_INVALID")
             continue
         distance_ticks = abs(liquidation_price - position.stop_loss) / spec.tick_size
-        open_risk += distance_ticks * spec.tick_value * position.volume
+        position_risk = distance_ticks * spec.tick_value * position.volume
+        open_risk += position_risk
+        open_risk_by_symbol[position.symbol] = (
+            open_risk_by_symbol.get(position.symbol, Decimal("0")) + position_risk
+        )
+
+    symbol_open_risk_limit = account.equity * policy.max_symbol_open_risk_fraction
+    if any(value > symbol_open_risk_limit for value in open_risk_by_symbol.values()):
+        reasons.append("MAX_SYMBOL_OPEN_RISK_EXCEEDED")
 
     if reasons:
         return _safe_hold(account, now, reasons, len(positions), policy)
@@ -342,4 +353,5 @@ def calculate_account_risk_state(
         calculated_at_utc=now,
         remaining_drawdown_capacity=remaining_drawdown_capacity,
         remaining_open_risk_capacity=remaining_open_risk_capacity,
+        open_risk_by_symbol=tuple(sorted(open_risk_by_symbol.items())),
     )

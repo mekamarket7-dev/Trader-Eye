@@ -466,8 +466,8 @@ class PostgresBrokerSnapshotRepository:
                     "daily_net_pnl", "daily_loss_amount", "daily_loss_fraction",
                     "drawdown_amount", "drawdown_fraction", "open_position_risk",
                     "remaining_daily_risk_capacity", "remaining_drawdown_capacity",
-                    "remaining_open_risk_capacity", "new_trade_risk_budget",
-                    "open_positions", "calculated_at_utc",
+                    "remaining_open_risk_capacity", "open_risk_by_symbol",
+                    "new_trade_risk_budget", "open_positions", "calculated_at_utc",
                 }
                 state_payload = dict(account_risk_state)
                 if set(state_payload) != required_state_fields:
@@ -513,6 +513,34 @@ class PostgresBrokerSnapshotRepository:
                 drawdown_amount = risk_decimal("drawdown_amount", nullable=True)
                 drawdown_fraction = risk_decimal("drawdown_fraction", nullable=True)
                 open_position_risk = risk_decimal("open_position_risk", nullable=True)
+                raw_symbol_risk = state_payload["open_risk_by_symbol"]
+                symbol_risk_map: dict[str, Decimal] | None = None
+                if raw_symbol_risk is not None:
+                    if not isinstance(raw_symbol_risk, (list, tuple)):
+                        raise ValueError("account risk open_risk_by_symbol must be a list")
+                    symbol_risk_map = {}
+                    for item in raw_symbol_risk:
+                        if (
+                            not isinstance(item, (list, tuple)) or len(item) != 2
+                            or not isinstance(item[0], str) or not item[0]
+                            or item[0] != item[0].upper()
+                            or item[0] in symbol_risk_map
+                        ):
+                            raise ValueError("account risk symbol exposure entry is invalid")
+                        try:
+                            symbol_value = Decimal(str(item[1]))
+                        except Exception as exc:
+                            raise ValueError("account risk symbol exposure must be decimal") from exc
+                        if not symbol_value.is_finite() or symbol_value < 0:
+                            raise ValueError("account risk symbol exposure must be non-negative")
+                        symbol_risk_map[item[0]] = symbol_value
+                    if (
+                        open_position_risk is not None
+                        and sum(symbol_risk_map.values(), Decimal("0")) != open_position_risk
+                    ):
+                        raise PersistenceIntegrityError(
+                            "account risk symbol exposure does not sum to open-position risk"
+                        )
                 remaining_capacity = risk_decimal("remaining_daily_risk_capacity", nullable=True)
                 remaining_drawdown_capacity = risk_decimal("remaining_drawdown_capacity", nullable=True)
                 remaining_open_risk_capacity = risk_decimal(
@@ -547,7 +575,8 @@ class PostgresBrokerSnapshotRepository:
                     or daily_loss_fraction is None or drawdown_amount is None
                     or drawdown_fraction is None or open_position_risk is None
                     or remaining_capacity is None or remaining_drawdown_capacity is None
-                    or remaining_open_risk_capacity is None
+                    or remaining_open_risk_capacity is None or symbol_risk_map is None
+                    or open_position_risk is None
                     or new_trade_budget == 0 or new_trade_budget > remaining_drawdown_capacity
                     or new_trade_budget > remaining_open_risk_capacity
                     or not history_complete or not positions_complete

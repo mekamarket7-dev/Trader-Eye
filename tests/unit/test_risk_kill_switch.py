@@ -38,6 +38,7 @@ def payload():
         "max_spread_points": "30",
         "max_margin_utilization_fraction": "0.50",
         "max_total_open_risk_fraction": "0.02",
+        "max_symbol_open_risk_fraction": "0.015",
         "max_open_positions": 5,
         "kill_switch": False,
     }

@@ -27,6 +27,7 @@ def policy(version=1, expires=None):
         max_spread_points=Decimal("30"),
         max_margin_utilization_fraction=Decimal("0.50"),
         max_total_open_risk_fraction=Decimal("0.02"),
+        max_symbol_open_risk_fraction=Decimal("0.015"),
         max_open_positions=3,
     )
 

@@ -396,3 +396,30 @@ def test_ready_risk_state_budget_cannot_exceed_remaining_open_risk_capacity():
             account_risk_state=risk_state, account_risk_state_status="READY",
         )
     assert connection.committed is False
+
+
+
+def test_ready_risk_state_rejects_symbol_exposure_that_does_not_sum_to_total_open_risk():
+    connection = FakeConnection()
+    account, specs, positions, orders, deals, quotes = fixtures()
+    repository = PostgresBrokerSnapshotRepository(lambda: connection)
+    risk_state = {
+        "status": "READY", "policy_id": "demo-policy", "policy_version": 1,
+        "reason_codes": [], "account_currency": "USD", "equity": "10000",
+        "margin_utilization_fraction": "0", "daily_net_pnl": "0",
+        "daily_loss_amount": "0", "daily_loss_fraction": "0",
+        "drawdown_amount": "0", "drawdown_fraction": "0",
+        "open_position_risk": "150", "remaining_daily_risk_capacity": "150",
+        "remaining_drawdown_capacity": "850", "remaining_open_risk_capacity": "50",
+        "open_risk_by_symbol": [["EURUSD", "100"]],
+        "new_trade_risk_budget": "50", "open_positions": 1,
+        "calculated_at_utc": NOW.isoformat(),
+    }
+    with pytest.raises(PersistenceIntegrityError, match="does not sum to open-position risk"):
+        repository.sync_snapshot(
+            account=account, symbol_specs=specs, positions=positions,
+            orders=orders, deals=deals, quotes=quotes,
+            history_complete=True, positions_complete=True,
+            account_risk_state=risk_state, account_risk_state_status="READY",
+        )
+    assert connection.committed is False

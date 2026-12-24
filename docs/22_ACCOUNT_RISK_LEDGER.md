@@ -191,3 +191,19 @@ budget is the minimum of per-trade, remaining daily-loss, remaining drawdown,
 and remaining total-open-risk capacity. If existing open risk already exceeds
 the signed ceiling, the ledger returns SAFE_HOLD. The ceiling scales with current
 Equity but cannot be raised by an AI proposal.
+
+
+## Per-symbol concentration ceiling
+
+The signed policy also includes `max_symbol_open_risk_fraction`, constrained
+to be at least the per-trade fraction and no greater than the total-open-risk
+fraction. The ledger records `open_risk_by_symbol` and enters SAFE_HOLD if any
+single symbol's current stop risk exceeds its signed equity-based cap. Before
+sizing a new trade, pre-trade assessment subtracts the current open risk for
+that symbol from its symbol cap. Cloud Core validates that the per-symbol map
+is well-formed and sums exactly to total open-position risk before persisting
+a READY state.
+
+This is a deterministic instrument-concentration control, not a statistical
+correlation model. Cross-symbol/currency correlation, gap risk and execution
+cost buffers remain separate qualification work.
