@@ -143,7 +143,7 @@ def test_snapshot_sync_persists_quotes_and_evidence_transactionally():
             "daily_loss_amount": "0", "daily_loss_fraction": "0",
             "drawdown_amount": "0", "drawdown_fraction": "0",
             "open_position_risk": "0", "remaining_daily_risk_capacity": "500",
-            "remaining_drawdown_capacity": "1000", "remaining_open_risk_capacity": "200",
+            "remaining_drawdown_capacity": "1000", "remaining_open_risk_capacity": "200", "open_risk_by_symbol": [],
             "new_trade_risk_budget": "100", "open_positions": 1,
             "calculated_at_utc": NOW.isoformat(),
         },
@@ -318,7 +318,7 @@ def test_safe_hold_risk_state_cannot_persist_nonzero_new_trade_budget():
         "daily_net_pnl": None, "daily_loss_amount": None, "daily_loss_fraction": None,
         "drawdown_amount": None, "drawdown_fraction": None,
         "open_position_risk": None, "remaining_daily_risk_capacity": None,
-        "remaining_drawdown_capacity": None, "remaining_open_risk_capacity": None,
+        "remaining_drawdown_capacity": None, "remaining_open_risk_capacity": None, "open_risk_by_symbol": None,
         "new_trade_risk_budget": "10", "open_positions": 1,
         "calculated_at_utc": NOW.isoformat(),
     }
@@ -345,7 +345,7 @@ def test_ready_risk_state_budget_cannot_exceed_drawdown_headroom():
         "daily_loss_amount": "0", "daily_loss_fraction": "0",
         "drawdown_amount": "0", "drawdown_fraction": "0",
         "open_position_risk": "0", "remaining_daily_risk_capacity": "500",
-        "remaining_drawdown_capacity": "50", "remaining_open_risk_capacity": "200",
+        "remaining_drawdown_capacity": "50", "remaining_open_risk_capacity": "200", "open_risk_by_symbol": [],
         "new_trade_risk_budget": "100",
         "open_positions": 1, "calculated_at_utc": NOW.isoformat(),
     }
@@ -384,7 +384,7 @@ def test_ready_risk_state_budget_cannot_exceed_remaining_open_risk_capacity():
         "daily_loss_amount": "0", "daily_loss_fraction": "0",
         "drawdown_amount": "0", "drawdown_fraction": "0",
         "open_position_risk": "150", "remaining_daily_risk_capacity": "150",
-        "remaining_drawdown_capacity": "850", "remaining_open_risk_capacity": "50",
+        "remaining_drawdown_capacity": "850", "remaining_open_risk_capacity": "50", "open_risk_by_symbol": [["EURUSD", "150"]],
         "new_trade_risk_budget": "100", "open_positions": 1,
         "calculated_at_utc": NOW.isoformat(),
     }

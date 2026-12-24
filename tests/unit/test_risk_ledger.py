@@ -47,9 +47,9 @@ def account(equity="10000", margin="0", captured_at=NOW):
     )
 
 
-def eurusd_spec():
+def eurusd_spec(symbol="EURUSD"):
     return SymbolSpec(
-        symbol="EURUSD", digits=5, point=Decimal("0.00001"),
+        symbol=symbol, digits=5, point=Decimal("0.00001"),
         tick_size=Decimal("0.00001"), tick_value=Decimal("1"),
         contract_size=Decimal("100000"), volume_min=Decimal("0.01"),
         volume_max=Decimal("100"), volume_step=Decimal("0.01"),
@@ -57,16 +57,16 @@ def eurusd_spec():
     )
 
 
-def eurusd_quote(bid="1.10000", ask="1.10002", captured_at=NOW):
+def eurusd_quote(bid="1.10000", ask="1.10002", captured_at=NOW, symbol="EURUSD"):
     return QuoteSnapshot(
-        symbol="EURUSD", bid=Decimal(bid), ask=Decimal(ask),
+        symbol=symbol, bid=Decimal(bid), ask=Decimal(ask),
         time_msc=1_000, captured_at_utc=captured_at,
     )
 
 
-def position(ticket=11, stop="1.09500", side="BUY", volume="0.20"):
+def position(ticket=11, stop="1.09500", side="BUY", volume="0.20", symbol="EURUSD"):
     return PositionSnapshot(
-        ticket=ticket, symbol="EURUSD", side=side, volume=Decimal(volume),
+        ticket=ticket, symbol=symbol, side=side, volume=Decimal(volume),
         price_open=Decimal("1.10000"), stop_loss=Decimal(stop),
         take_profit=Decimal("1.11000"), profit=Decimal("0"),
         time_utc=NOW - timedelta(minutes=10),
@@ -76,8 +76,9 @@ def position(ticket=11, stop="1.09500", side="BUY", volume="0.20"):
 def risk_args(**overrides):
     args = {
         "policy": policy(), "account": account(), "positions": (),
-        "symbol_specs": {"EURUSD": eurusd_spec()},
-        "quotes": {"EURUSD": eurusd_quote()}, "deals": (),
+        "symbol_specs": {"EURUSD": eurusd_spec(), "GBPUSD": eurusd_spec("GBPUSD")},
+        "quotes": {"EURUSD": eurusd_quote(), "GBPUSD": eurusd_quote(symbol="GBPUSD")},
+        "deals": (),
         "day_start_utc": DAY_START, "day_open_equity": Decimal("10000"),
         "cashflow_adjusted_high_watermark_equity": Decimal("10000"),
         "history_complete": True, "positions_complete": True, "now_utc": NOW,
@@ -355,8 +356,12 @@ def test_dynamic_budget_is_capped_by_remaining_total_open_risk_capacity():
 
 
 def test_open_position_risk_above_policy_total_cap_fails_closed():
-    state = calculate(positions=(position(volume="0.50"),))
+    state = calculate(positions=(
+        position(volume="0.30"),
+        position(ticket=12, volume="0.30", symbol="GBPUSD"),
+    ))
     assert state.status is RiskLedgerStatus.SAFE_HOLD
+    assert state.open_position_risk == Decimal("300.00")
     assert "MAX_TOTAL_OPEN_RISK_EXCEEDED" in state.reason_codes
     assert state.new_trade_risk_budget == Decimal("0")
 
