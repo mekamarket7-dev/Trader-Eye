@@ -318,6 +318,7 @@ class CloudSnapshotSender:
                 sent += len(batch)
         return {"received": len(bars), "sent": sent, "series": len(grouped)}
 
+
 def build_cloud_snapshot_payload(snapshot: Mapping[str, Any]) -> dict[str, Any]:
     """Map the local observation envelope to the strict Cloud Core wire contract."""
     required = {
