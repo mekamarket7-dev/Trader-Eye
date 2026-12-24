@@ -40,3 +40,5 @@ jobs:
         run: |
           python -m pip install --upgrade build
           python -m build
+      - name: Build Cloud Core container
+        run: docker build -f Dockerfile.cloud-core -t trader-eye-cloud-core:ci .

@@ -62,7 +62,7 @@ Run the internal API behind TLS ingress:
 uvicorn --factory trader_eye_cloud_core.http_api:create_app_from_environment --host 127.0.0.1 --port 8080
 ```
 
-The API verifies HMAC-SHA256 signatures, a 30-second timestamp window and a persistent increasing request sequence. `GET /internal/health/live` reports process liveness; `GET /internal/health/ready` checks the exact restricted runtime role, rejects superuser/RLS-bypass/create/delete privileges, and verifies schema/table access plus RLS posture. The Windows Agent has an HTTPS-only sender with a durable SQLite sequence counter. The API ingests broker observations only; it has no broker order-send/modify/close route.
+The API verifies HMAC-SHA256 signatures, a 30-second timestamp window and a persistent increasing request sequence. `GET /internal/health/live` reports process liveness; `GET /internal/health/ready` checks the exact restricted runtime role, rejects superuser/RLS-bypass/create/delete privileges, and verifies schema/table access plus RLS posture. The Windows Agent has an HTTPS-only sender with a durable SQLite sequence counter. The API ingests broker observations only; it has no broker order-send/modify/close route. A production-oriented container build is provided in Dockerfile.cloud-core; deployment, secret injection and TLS/network requirements are documented in docs/29_CLOUD_CORE_CONTAINER.md.
 
 A real authenticated database write/read smoke test remains pending until the operator provisions the restricted login and stores its URL and per-agent keys in the deployed Cloud Core secret manager. Supabase MCP administration access is not a substitute for that runtime test. See `docs/25_CLOUD_CORE_INGESTION.md` and `docs/26_BROKER_RECONCILIATION.md`.
 
