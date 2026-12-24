@@ -1,7 +1,6 @@
 """Deterministic comparison of successive broker position snapshots."""
 
 from dataclasses import dataclass
-from decimal import Decimal
 from enum import StrEnum
 from typing import Iterable
 
