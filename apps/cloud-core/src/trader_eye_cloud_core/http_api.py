@@ -1,7 +1,6 @@
 """Optional FastAPI transport for authenticated Cloud Core ingestion."""
 from __future__ import annotations
 
-import json
 from dataclasses import asdict
 from typing import Any
 
@@ -16,7 +15,6 @@ from .ingestion import (
     AgentAuthenticationError,
     AgentKeyring,
     CloudIngestionService,
-    decode_snapshot_payload,
 )
 
 
@@ -64,9 +62,7 @@ def create_fastapi_app(service: CloudIngestionService) -> Any:
                 sequence=int(request.headers.get("x-trader-eye-sequence", "")),
                 signature=request.headers.get("x-trader-eye-signature", ""),
             )
-            decoded = json.loads(raw_body)
-            snapshot = decode_snapshot_payload(decoded)
-            result = service.ingest(headers=headers, raw_body=raw_body, snapshot=snapshot)
+            result = service.ingest_raw(headers=headers, raw_body=raw_body)
         except AgentAuthenticationError as exc:
             raise HTTPException(status_code=401, detail="agent authentication failed") from exc
         except ReplayDetected as exc:

@@ -236,6 +236,36 @@ class CloudIngestionService:
             or snapshot.account.currency.upper() != credential.account_currency.upper()
         ):
             raise AgentAuthenticationError("agent is not authorized for this broker account")
+        return self._persist_authorized_snapshot(headers=headers, snapshot=snapshot)
+
+    def ingest_raw(
+        self,
+        *,
+        headers: AgentAuthHeaders,
+        raw_body: bytes,
+        now_epoch: int | None = None,
+    ) -> BrokerSyncResult:
+        """Authenticate bounded raw bytes before parsing untrusted JSON."""
+        self.verify_request(headers=headers, raw_body=raw_body, now_epoch=now_epoch)
+        decoded = json.loads(raw_body)
+        snapshot = decode_snapshot_payload(decoded)
+        return self._persist_authorized_snapshot(headers=headers, snapshot=snapshot)
+
+    def _persist_authorized_snapshot(
+        self,
+        *,
+        headers: AgentAuthHeaders,
+        snapshot: BrokerSnapshotPayload,
+    ) -> BrokerSyncResult:
+        credential = self._keyring.get(headers.agent_id)
+        if credential is None:
+            raise AgentAuthenticationError("unknown agent")
+        if (
+            snapshot.account.login != credential.account_login
+            or snapshot.account.server != credential.broker_server
+            or snapshot.account.currency.upper() != credential.account_currency.upper()
+        ):
+            raise AgentAuthenticationError("agent is not authorized for this broker account")
         return self._repository.sync_snapshot(
             account=snapshot.account,
             symbol_specs=snapshot.symbol_specs,

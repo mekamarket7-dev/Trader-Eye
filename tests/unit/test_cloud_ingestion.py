@@ -248,3 +248,43 @@ def test_agent_keyring_rejects_ambiguous_inline_and_file_secrets(tmp_path):
             "TRADER_EYE_AGENT_KEYS_JSON": "{}",
             "TRADER_EYE_AGENT_KEYS_JSON_FILE": str(secret_file),
         })
+
+
+
+def test_raw_ingress_authenticates_before_parsing_untrusted_json():
+    service = CloudIngestionService(
+        FakeRepository(),
+        AgentKeyring({"agent-1": AgentCredential(SECRET, 123456, "Demo-Server", "USD")}),
+    )
+    malformed_json = b"not-json"
+    invalid_signature = headers(b"different-body")
+    with pytest.raises(AgentAuthenticationError, match="signature"):
+        service.ingest_raw(
+            headers=invalid_signature,
+            raw_body=malformed_json,
+            now_epoch=1000,
+        )
+
+
+def test_raw_ingress_parses_json_only_after_valid_hmac_and_never_persists_invalid_body():
+    repository = FakeRepository()
+    service = CloudIngestionService(
+        repository,
+        AgentKeyring({"agent-1": AgentCredential(SECRET, 123456, "Demo-Server", "USD")}),
+    )
+    malformed_json = b"not-json"
+    signed = sign_agent_request(
+        agent_id="agent-1",
+        secret=SECRET,
+        timestamp_epoch=1000,
+        nonce="b" * 32,
+        sequence=1,
+        raw_body=malformed_json,
+    )
+    with pytest.raises(json.JSONDecodeError):
+        service.ingest_raw(
+            headers=signed,
+            raw_body=malformed_json,
+            now_epoch=1000,
+        )
+    assert repository.calls == []
