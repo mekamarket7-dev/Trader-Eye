@@ -24,7 +24,7 @@ Provision PRIVATE_B64 only to the trusted policy issuer as its secret. Provision
 
 ## Signing and installing a policy
 
-The issuer constructs a validated RiskPolicy JSON file and signs it with the private key using scripts/sign_risk_policy.py. Set TRADER_EYE_POLICY_PRIVATE_KEY_B64 only in the trusted issuer environment, then run: python scripts/sign_risk_policy.py policy.json signed-policy-envelope.json. The resulting JSON envelope contains payload, signature and algorithm=Ed25519. The script refuses to overwrite an existing envelope unless --force is supplied. The issuer should deliver the envelope through an authenticated channel; this repository does not yet include the production policy issuer API or automatic policy-sync endpoint.
+The issuer constructs a validated RiskPolicy JSON file and signs it with the private key using scripts/sign_risk_policy.py. The required payload includes `max_total_open_risk_fraction`; it must be at least `risk_per_trade_fraction` and no greater than `max_daily_loss_fraction`. The value is a hard account-wide open-stop-risk ceiling, not a target or a guaranteed loss limit. Set TRADER_EYE_POLICY_PRIVATE_KEY_B64 only in the trusted issuer environment, then run: python scripts/sign_risk_policy.py policy.json signed-policy-envelope.json. The resulting JSON envelope contains payload, signature and algorithm=Ed25519. The script refuses to overwrite an existing envelope unless --force is supplied. The issuer should deliver the envelope through an authenticated channel; this repository does not yet include the production policy issuer API or automatic policy-sync endpoint.
 
 On Windows, configure TRADER_EYE_POLICY_VERIFY_KEY_B64 and TRADER_EYE_POLICY_CACHE, then install the signed envelope:
 
@@ -66,3 +66,11 @@ explicit phrase `--confirm-resume RESUME_TRADING`.
 **Scope:** this is a new-entry kill switch only. It does not liquidate, modify,
 or close existing broker positions. MT5/SL/TP and the operator's emergency
 position-management procedure remain separate.
+
+
+Policy schema note: the signed `max_total_open_risk_fraction` field is mandatory
+in the current schema. Older policy envelopes that omit it fail validation and
+must be reissued with a strictly higher version before the updated Agent can
+leave SAFE_HOLD. The current account-risk snapshot also records
+`remaining_open_risk_capacity` as a cash amount; Cloud Core validates that a
+READY new-trade budget does not exceed this capacity before persistence.
