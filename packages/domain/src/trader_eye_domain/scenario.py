@@ -72,10 +72,15 @@ class AgentEvidence:
         if self.outcome is AgentOutcome.READY:
             if self.direction not in {"BULLISH", "BEARISH", "NEUTRAL"}:
                 raise ValueError("READY agent evidence requires a valid direction")
-            if not self.evidence:
-                raise ValueError("READY agent evidence requires explicit evidence")
-            if self.direction in {"BULLISH", "BEARISH"} and self.invalidation_price is None:
-                raise ValueError("directional agent evidence requires invalidation")
+            if not self.evidence or not self.source_ids:
+                raise ValueError("READY agent evidence requires evidence and source IDs")
+            if len(self.source_ids) != len(set(self.source_ids)):
+                raise ValueError("source IDs must be unique within an agent result")
+            if self.direction in {"BULLISH", "BEARISH"}:
+                if self.invalidation_price is None:
+                    raise ValueError("directional agent evidence requires invalidation")
+                if not self.invalidation_price.is_finite() or self.invalidation_price <= 0:
+                    raise ValueError("invalidation price must be finite and positive")
         elif self.direction != "NONE":
             raise ValueError("ABSTAIN/ERROR evidence must use direction NONE")
         if self.confidence_calibrated:
@@ -183,6 +188,16 @@ def synthesize_scenario(
             ScenarioStatus.WAIT_NO_EVIDENCE, active_regime, now_utc,
             ("NO_DIRECTIONAL_EVIDENCE",), tuple(item.agent_id for item in regime_fit),
         )
+    source_groups: dict[str, str] = {}
+    for item in directional:
+        for source_id in item.source_ids:
+            prior_group = source_groups.setdefault(source_id, item.independence_group)
+            if prior_group != item.independence_group:
+                return _wait(
+                    ScenarioStatus.WAIT_INSUFFICIENT_INDEPENDENCE, active_regime, now_utc,
+                    ("SAME_SOURCE_ID_CANNOT_COUNT_AS_INDEPENDENT_EVIDENCE",),
+                    tuple(agent.agent_id for agent in directional),
+                )
     groups = tuple(sorted({item.independence_group for item in directional}))
     if len(groups) < minimum_independent_groups:
         return _wait(
