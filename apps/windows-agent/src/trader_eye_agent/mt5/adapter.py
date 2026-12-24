@@ -5,6 +5,7 @@ from decimal import Decimal
 from typing import Any
 
 from trader_eye_agent.broker import BrokerConnectionError
+from trader_eye_domain.history import DealSnapshot, HistoricalOrderSnapshot
 from trader_eye_domain.models import (
     AccountSnapshot,
     OrderSnapshot,
@@ -23,6 +24,21 @@ def _decimal(value: Any) -> Decimal:
 
 def _utc_from_epoch(value: int | float) -> datetime:
     return datetime.fromtimestamp(value, tz=timezone.utc)
+
+
+def _optional_positive_id(value: Any) -> int | None:
+    parsed = int(value or 0)
+    return parsed if parsed > 0 else None
+
+
+def _validate_history_range(start_utc: datetime, end_utc: datetime) -> None:
+    for name, value in (("start_utc", start_utc), ("end_utc", end_utc)):
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError(f"{name} must be timezone-aware")
+        if value.utcoffset() != timezone.utc.utcoffset(value):
+            raise ValueError(f"{name} must be normalized to UTC")
+    if start_utc >= end_utc:
+        raise ValueError("history range start must be earlier than end")
 
 
 class MetaTrader5ReadOnlyAdapter:
@@ -153,6 +169,79 @@ class MetaTrader5ReadOnlyAdapter:
                 )
             )
         return tuple(result)
+
+    def history_orders(
+        self, start_utc: datetime, end_utc: datetime
+    ) -> tuple[HistoricalOrderSnapshot, ...]:
+        """Read historical orders; None means broker API failure, empty means no matches."""
+        _validate_history_range(start_utc, end_utc)
+        self._require_connection()
+        rows = self._mt5.history_orders_get(start_utc, end_utc)
+        if rows is None:
+            raise BrokerConnectionError(
+                f"history_orders_get failed: {self._mt5.last_error()}"
+            )
+        result = []
+        for row in rows:
+            setup_msc = int(getattr(row, "time_setup_msc", 0) or 0)
+            done_msc = int(getattr(row, "time_done_msc", 0) or 0)
+            setup_epoch = float(row.time_setup)
+            done_epoch = float(getattr(row, "time_done", 0) or 0)
+            result.append(
+                HistoricalOrderSnapshot(
+                    ticket=int(row.ticket),
+                    position_id=_optional_positive_id(getattr(row, "position_id", 0)),
+                    symbol=str(row.symbol),
+                    order_type=str(row.type),
+                    state=str(row.state),
+                    volume_initial=_decimal(row.volume_initial),
+                    volume_current=_decimal(row.volume_current),
+                    price_open=_decimal(row.price_open),
+                    price_current=_decimal(getattr(row, "price_current", row.price_open)),
+                    stop_loss=_decimal(getattr(row, "sl", 0)),
+                    take_profit=_decimal(getattr(row, "tp", 0)),
+                    setup_at_utc=_utc_from_epoch(setup_epoch),
+                    done_at_utc=None if done_epoch <= 0 else _utc_from_epoch(done_epoch),
+                    setup_time_msc=setup_msc if setup_msc > 0 else int(setup_epoch * 1000),
+                    done_time_msc=done_msc,
+                )
+            )
+        return tuple(sorted(result, key=lambda item: (item.setup_time_msc, item.ticket)))
+
+    def history_deals(
+        self, start_utc: datetime, end_utc: datetime
+    ) -> tuple[DealSnapshot, ...]:
+        """Read historical deals; never treats an API error as an empty history."""
+        _validate_history_range(start_utc, end_utc)
+        self._require_connection()
+        rows = self._mt5.history_deals_get(start_utc, end_utc)
+        if rows is None:
+            raise BrokerConnectionError(
+                f"history_deals_get failed: {self._mt5.last_error()}"
+            )
+        result = []
+        for row in rows:
+            result.append(
+                DealSnapshot(
+                    ticket=int(row.ticket),
+                    order_ticket=_optional_positive_id(getattr(row, "order", 0)),
+                    position_id=_optional_positive_id(getattr(row, "position_id", 0)),
+                    symbol=str(row.symbol),
+                    deal_type=str(row.type),
+                    entry_type=str(row.entry),
+                    volume=_decimal(row.volume),
+                    price=_decimal(row.price),
+                    commission=_decimal(getattr(row, "commission", 0)),
+                    swap=_decimal(getattr(row, "swap", 0)),
+                    profit=_decimal(getattr(row, "profit", 0)),
+                    fee=_decimal(getattr(row, "fee", 0)),
+                    time_utc=_utc_from_epoch(float(row.time)),
+                    time_msc=int(row.time_msc),
+                    magic=int(getattr(row, "magic", 0)),
+                    reason=int(getattr(row, "reason", 0)),
+                )
+            )
+        return tuple(sorted(result, key=lambda item: (item.time_msc, item.ticket)))
 
     def close(self) -> None:
         if self._initialized:
