@@ -128,10 +128,7 @@ def route_analysis_schools(
     analysis_permitted = (
         regime is not MarketRegime.UNCERTAIN and DataCapability.OHLC in capabilities
     )
-    entry_gate_passed = (
-        analysis_permitted and risk_state_ready and event_risk_status == "CLEAR"
-        and cost_gate_ready
-    )
+    entry_gate_passed = analysis_permitted and not reasons
     return AnalysisRoutingPlan(
         regime, requested, available, unavailable, analysis_permitted,
         entry_gate_passed, tuple(dict.fromkeys(reasons)),
