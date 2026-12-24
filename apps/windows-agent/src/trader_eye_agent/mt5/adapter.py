@@ -171,6 +171,8 @@ class MetaTrader5ReadOnlyAdapter:
                     stop_loss=_decimal(row.sl),
                     take_profit=_decimal(row.tp),
                     time_setup_utc=_utc_from_epoch(row.time_setup),
+                    magic=int(getattr(row, "magic", 0) or 0),
+                    comment=str(getattr(row, "comment", "") or ""),
                 )
             )
         return tuple(result)
@@ -209,6 +211,8 @@ class MetaTrader5ReadOnlyAdapter:
                     done_at_utc=None if done_epoch <= 0 else _utc_from_epoch(done_epoch),
                     setup_time_msc=setup_msc if setup_msc > 0 else int(setup_epoch * 1000),
                     done_time_msc=done_msc,
+                    magic=int(getattr(row, "magic", 0) or 0),
+                    comment=str(getattr(row, "comment", "") or ""),
                 )
             )
         return tuple(sorted(result, key=lambda item: (item.setup_time_msc, item.ticket)))

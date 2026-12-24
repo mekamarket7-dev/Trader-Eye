@@ -150,10 +150,14 @@ class OrderSnapshot:
     stop_loss: Decimal
     take_profit: Decimal
     time_setup_utc: datetime
+    magic: int = 0
+    comment: str = ""
 
     def __post_init__(self) -> None:
         if self.ticket <= 0 or not self.symbol.strip() or not self.order_type:
             raise ValueError("order identity is invalid")
         for name in ("volume_initial", "volume_current", "price_open", "stop_loss", "take_profit"):
             require_non_negative(getattr(self, name), name)
+        if self.magic < 0 or not isinstance(self.comment, str) or len(self.comment) > 256:
+            raise ValueError("order magic/comment metadata is invalid")
         require_aware_utc(self.time_setup_utc, "time_setup_utc")

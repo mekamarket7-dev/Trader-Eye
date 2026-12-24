@@ -205,3 +205,33 @@ def test_hypothetical_margin_api_failure_is_not_treated_as_zero():
     with pytest.raises(BrokerConnectionError, match="order_calc_margin failed"):
         adapter.calculate_margin("EURUSD", "SELL", Decimal("0.10"), Decimal("1.1000"))
     adapter.close()
+
+
+
+def test_active_and_historical_orders_preserve_mt5_magic_and_comment_tags():
+    active = SimpleNamespace(
+        ticket=90, symbol="EURUSD", type=2, volume_initial=Decimal("0.1"),
+        volume_current=Decimal("0.1"), price_open=Decimal("1.1"),
+        sl=Decimal("1.09"), tp=Decimal("1.12"), time_setup=200,
+        magic=123456789, comment="TE1-aabbccddeeff001122334455",
+    )
+    historical = SimpleNamespace(
+        ticket=91, position_id=0, symbol="EURUSD", type=2, state=4,
+        volume_initial=Decimal("0.1"), volume_current=Decimal("0"),
+        price_open=Decimal("1.1"), price_current=Decimal("1.1"),
+        sl=Decimal("1.09"), tp=Decimal("1.12"), time_setup=200,
+        time_done=210, time_setup_msc=200000, time_done_msc=210000,
+        magic=123456789, comment="TE1-aabbccddeeff001122334455",
+    )
+    module = FakeMT5(orders=(historical,))
+    module.orders_get = lambda: (active,)
+    adapter = MetaTrader5ReadOnlyAdapter(module)
+    adapter.connect()
+    active_rows = adapter.orders()
+    start, end = _range()
+    history_rows = adapter.history_orders(start, end)
+    assert active_rows[0].magic == 123456789
+    assert active_rows[0].comment.startswith("TE1-")
+    assert history_rows[0].magic == 123456789
+    assert history_rows[0].comment == active_rows[0].comment
+    adapter.close()

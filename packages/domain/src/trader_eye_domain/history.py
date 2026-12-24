@@ -39,6 +39,8 @@ class HistoricalOrderSnapshot:
     done_at_utc: datetime | None
     setup_time_msc: int
     done_time_msc: int
+    magic: int = 0
+    comment: str = ""
 
     def __post_init__(self) -> None:
         if self.ticket <= 0 or not self.symbol.strip() or not self.order_type or not self.state:
@@ -55,6 +57,8 @@ class HistoricalOrderSnapshot:
             _utc(self.done_at_utc, "done_at_utc")
         if self.setup_time_msc <= 0 or self.done_time_msc < 0:
             raise ValueError("historical order millisecond timestamps are invalid")
+        if self.magic < 0 or not isinstance(self.comment, str) or len(self.comment) > 256:
+            raise ValueError("historical order magic/comment metadata is invalid")
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,3 +94,5 @@ class DealSnapshot:
         _utc(self.time_utc, "time_utc")
         if self.time_msc <= 0:
             raise ValueError("deal time_msc must be positive")
+        if self.magic < 0:
+            raise ValueError("deal magic must be non-negative")

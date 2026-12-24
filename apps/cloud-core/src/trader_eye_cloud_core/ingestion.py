@@ -371,6 +371,8 @@ def decode_snapshot_payload(payload: object) -> BrokerSnapshotPayload:
         stop_loss=_decimal(x["stop_loss"], "order.stop_loss"),
         take_profit=_decimal(x["take_profit"], "order.take_profit"),
         time_setup_utc=_datetime(x["time_setup_utc"], "order.time_setup_utc"),
+        magic=int(x.get("magic", 0)),
+        comment=str(x.get("comment", "")),
     ) for x in payload["orders"])
     deals = tuple(DealSnapshot(
         ticket=int(x["ticket"]),
@@ -401,6 +403,8 @@ def decode_snapshot_payload(payload: object) -> BrokerSnapshotPayload:
         setup_at_utc=_datetime(x["setup_at_utc"], "historical_order.setup_at_utc"),
         done_at_utc=_datetime(x["done_at_utc"], "historical_order.done_at_utc") if x["done_at_utc"] else None,
         setup_time_msc=int(x["setup_time_msc"]), done_time_msc=int(x["done_time_msc"]),
+        magic=int(x.get("magic", 0)),
+        comment=str(x.get("comment", "")),
     ) for x in payload["historical_orders"])
     if type(payload["history_complete"]) is not bool or type(payload["positions_complete"]) is not bool:
         raise ValueError("history_complete and positions_complete must be booleans")
