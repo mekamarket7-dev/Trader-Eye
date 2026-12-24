@@ -1,6 +1,7 @@
 """Read-only broker port; deliberately exposes no trading methods."""
 
 from datetime import datetime
+from decimal import Decimal
 from typing import Protocol
 
 from trader_eye_domain.history import DealSnapshot, HistoricalOrderSnapshot
@@ -31,4 +32,7 @@ class ReadOnlyBroker(Protocol):
     def history_deals(
         self, start_utc: datetime, end_utc: datetime
     ) -> tuple[DealSnapshot, ...]: ...
+    def calculate_margin(
+        self, symbol: str, side: str, volume: Decimal, price: Decimal
+    ) -> Decimal: ...
     def close(self) -> None: ...

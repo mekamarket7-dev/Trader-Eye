@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import Decimal, ROUND_DOWN
+from typing import Callable
 
 from trader_eye_domain.models import AccountSnapshot, QuoteSnapshot, SymbolSpec
 
@@ -18,13 +19,12 @@ class TradeProposal:
     side: str
     entry_price: Decimal
     stop_loss: Decimal
-    margin_required_per_lot: Decimal
     observed_at_utc: datetime
 
     def __post_init__(self) -> None:
         if not self.symbol.strip() or self.side not in {"BUY", "SELL"}:
             raise ValueError("symbol and BUY/SELL side are required")
-        for name in ("entry_price", "stop_loss", "margin_required_per_lot"):
+        for name in ("entry_price", "stop_loss"):
             value = getattr(self, name)
             if not value.is_finite() or value <= 0:
                 raise ValueError(f"{name} must be finite and positive")
@@ -69,6 +69,7 @@ def assess_trade(
     proposal: TradeProposal,
     now_utc: datetime | None = None,
     max_market_data_age_seconds: int = 5,
+    margin_calculator: Callable[[str, str, Decimal, Decimal], Decimal] | None = None,
 ) -> RiskAssessment:
     """Assess a proposal using the exact policy-bound account ledger state.
 
@@ -177,6 +178,8 @@ def assess_trade(
         return _reject(policy, "INVALID_SELL_STOP")
     if account.equity <= 0 or account.margin_free <= 0:
         return _reject(policy, "ACCOUNT_CAPACITY_UNAVAILABLE")
+    if margin_calculator is None:
+        return _hold(policy, "BROKER_MARGIN_CALCULATOR_UNAVAILABLE")
 
     stop_distance = abs(proposal.entry_price - proposal.stop_loss)
     loss_per_lot = (stop_distance / symbol_spec.tick_size) * symbol_spec.tick_value
@@ -194,9 +197,16 @@ def assess_trade(
     if volume < symbol_spec.volume_min:
         return _reject(policy, "MINIMUM_VOLUME_EXCEEDS_RISK_BUDGET")
 
-    margin = volume * proposal.margin_required_per_lot
+    try:
+        margin = margin_calculator(proposal.symbol, proposal.side, volume, proposal.entry_price)
+    except Exception:
+        return _hold(policy, "BROKER_MARGIN_CALCULATION_FAILED")
+    if not isinstance(margin, Decimal) or not margin.is_finite() or margin <= 0:
+        return _hold(policy, "BROKER_MARGIN_RESULT_INVALID")
+    if margin > account.margin_free:
+        return _reject(policy, "FREE_MARGIN_INSUFFICIENT")
     projected_margin_utilization = (account.margin + margin) / account.equity
-    if projected_margin_utilization > policy.max_margin_utilization_fraction:
+    if projected_margin_utilization >= policy.max_margin_utilization_fraction:
         return _reject(policy, "MARGIN_UTILIZATION_LIMIT")
     loss = volume * loss_per_lot
     if loss > risk_budget:

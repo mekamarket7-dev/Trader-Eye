@@ -248,6 +248,28 @@ class MetaTrader5ReadOnlyAdapter:
             )
         return tuple(sorted(result, key=lambda item: (item.time_msc, item.ticket)))
 
+    def calculate_margin(
+        self, symbol: str, side: str, volume: Decimal, price: Decimal
+    ) -> Decimal:
+        """Ask MT5 to calculate margin for an exact hypothetical order; never submits it."""
+        self._require_connection()
+        if side not in {"BUY", "SELL"} or not symbol.strip():
+            raise ValueError("symbol and BUY/SELL side are required")
+        if not volume.is_finite() or volume <= 0 or not price.is_finite() or price <= 0:
+            raise ValueError("margin calculation volume and price must be finite and positive")
+        order_type = (
+            self._mt5.ORDER_TYPE_BUY if side == "BUY" else self._mt5.ORDER_TYPE_SELL
+        )
+        result = self._mt5.order_calc_margin(order_type, symbol, float(volume), float(price))
+        if result is None:
+            raise BrokerConnectionError(
+                f"MT5 order_calc_margin failed: {self._mt5.last_error()}"
+            )
+        margin = _decimal(result)
+        if margin <= 0:
+            raise BrokerConnectionError("MT5 returned a non-positive hypothetical margin")
+        return margin
+
     def close(self) -> None:
         if self._initialized:
             self._mt5.shutdown()

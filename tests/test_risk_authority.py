@@ -50,8 +50,7 @@ def inputs(margin="0"):
     )
     proposal = TradeProposal(
         symbol="EURUSD", side="BUY", entry_price=Decimal("1.1000"),
-        stop_loss=Decimal("1.0950"), margin_required_per_lot=Decimal("1100"),
-        observed_at_utc=NOW,
+        stop_loss=Decimal("1.0950"), observed_at_utc=NOW,
     )
     return account, quote, spec, proposal
 
@@ -241,6 +240,48 @@ def test_trade_proposal_rejects_non_finite_or_non_positive_prices():
     with pytest.raises(ValueError, match="entry_price"):
         TradeProposal(
             symbol="EURUSD", side="BUY", entry_price=Decimal("NaN"),
-            stop_loss=Decimal("1.09"), margin_required_per_lot=Decimal("100"),
-            observed_at_utc=NOW,
+            stop_loss=Decimal("1.09"), observed_at_utc=NOW,
         )
+
+
+
+def test_margin_is_calculated_by_broker_for_the_final_risk_sized_volume():
+    calls = []
+    def calculate_margin(symbol, side, volume, price):
+        calls.append((symbol, side, volume, price))
+        return Decimal("250")
+    account, quote, spec, proposal = inputs()
+    result = assess_trade(
+        make_policy(), account, quote, spec, ledger_state(), proposal, NOW,
+        margin_calculator=calculate_margin,
+    )
+    assert result.decision.verdict is RiskVerdict.APPROVE
+    assert calls == [("EURUSD", "BUY", Decimal("0.20"), Decimal("1.1000"))]
+    assert result.estimated_margin == Decimal("250")
+
+
+def test_missing_broker_margin_calculator_returns_safe_hold():
+    account, quote, spec, proposal = inputs()
+    result = assess_trade(make_policy(), account, quote, spec, ledger_state(), proposal, NOW)
+    assert result.decision.verdict is RiskVerdict.SAFE_HOLD
+    assert result.decision.reason_codes == ("BROKER_MARGIN_CALCULATOR_UNAVAILABLE",)
+
+
+def test_invalid_broker_margin_result_returns_safe_hold():
+    result = assess(margin_calculator=lambda *_: Decimal("NaN"))
+    assert result.decision.verdict is RiskVerdict.SAFE_HOLD
+    assert result.decision.reason_codes == ("BROKER_MARGIN_RESULT_INVALID",)
+
+
+def test_broker_margin_above_free_margin_is_rejected():
+    result = assess(margin="9900", margin_calculator=lambda *_: Decimal("200"))
+    assert result.decision.verdict is RiskVerdict.REJECT
+    assert result.decision.reason_codes == ("FREE_MARGIN_INSUFFICIENT",)
+
+
+def test_broker_margin_api_exception_returns_safe_hold():
+    def unavailable(*_):
+        raise RuntimeError("broker margin calculation unavailable")
+    result = assess(margin_calculator=unavailable)
+    assert result.decision.verdict is RiskVerdict.SAFE_HOLD
+    assert result.decision.reason_codes == ("BROKER_MARGIN_CALCULATION_FAILED",)

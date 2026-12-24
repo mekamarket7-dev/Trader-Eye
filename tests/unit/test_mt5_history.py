@@ -11,6 +11,8 @@ from trader_eye_agent.mt5.adapter import MetaTrader5ReadOnlyAdapter
 class FakeMT5:
     POSITION_TYPE_BUY = 0
     POSITION_TYPE_SELL = 1
+    ORDER_TYPE_BUY = 0
+    ORDER_TYPE_SELL = 1
 
     def __init__(self, orders=(), deals=(), positions=()) -> None:
         self.order_rows = orders
@@ -42,6 +44,10 @@ class FakeMT5:
 
     def history_deals_get(self, start, end):
         return None if self.deal_error else self.deal_rows
+
+    def order_calc_margin(self, order_type, symbol, volume, price):
+        self.margin_request = (order_type, symbol, volume, price)
+        return 1100.0 * volume
 
     def shutdown(self):
         self.initialized = False
@@ -177,4 +183,25 @@ def test_missing_mt5_loss_side_tick_value_fails_closed_in_symbol_spec():
     adapter.connect()
     spec = adapter.symbol_spec("EURUSD")
     assert spec.tick_value == Decimal("0")
+    adapter.close()
+
+
+
+def test_hypothetical_margin_uses_mt5_calculator_for_exact_volume_without_submission():
+    module = FakeMT5()
+    adapter = MetaTrader5ReadOnlyAdapter(module)
+    adapter.connect()
+    margin = adapter.calculate_margin("EURUSD", "BUY", Decimal("0.20"), Decimal("1.1000"))
+    assert margin == Decimal("220.0")
+    assert module.margin_request == (module.ORDER_TYPE_BUY, "EURUSD", 0.2, 1.1)
+    adapter.close()
+
+
+def test_hypothetical_margin_api_failure_is_not_treated_as_zero():
+    module = FakeMT5()
+    module.order_calc_margin = lambda *_: None
+    adapter = MetaTrader5ReadOnlyAdapter(module)
+    adapter.connect()
+    with pytest.raises(BrokerConnectionError, match="order_calc_margin failed"):
+        adapter.calculate_margin("EURUSD", "SELL", Decimal("0.10"), Decimal("1.1000"))
     adapter.close()

@@ -104,7 +104,7 @@ The Windows adapter now reads `trade_tick_value_loss`, not the generic `trade_ti
 
 The deterministic pre-trade assessor now requires an `AccountRiskState` produced by the account ledger. The state carries the exact `policy_id` and `policy_version`; assessment rejects a different policy, stale ledger calculation, mismatched account currency/equity/margin utilization, unavailable metrics, or a non-READY ledger. Daily-loss, drawdown, open-position count and remaining risk budget are read from the ledger, not from an AI-generated proposal.
 
-The proposal contains market/order parameters only. Approved volume is calculated from the ledger's remaining new-trade risk budget, loss-side tick value, stop distance and broker volume step. Projected margin includes existing margin plus proposed margin and is checked against equity. The entry must equal the current executable quote side (ask for BUY, bid for SELL). Any missing/invalid account-risk evidence returns `SAFE_HOLD`; it cannot be overridden by the model.
+The proposal contains market/order parameters only; it cannot supply margin assumptions. Approved volume is calculated from the ledger's remaining new-trade risk budget, loss-side tick value, stop distance and broker volume step. The exact proposed volume is passed to MT5 `order_calc_margin` (a hypothetical calculation API, not an order submission). The returned broker-calculated margin must be finite and positive, fit within free margin, and keep projected margin utilization strictly below the policy limit. A missing calculator, API error or invalid result returns SAFE_HOLD. The entry must equal the current executable quote side (ask for BUY, bid for SELL). Any missing/invalid account-risk evidence returns `SAFE_HOLD`; it cannot be overridden by the model.
 
 The Windows Agent now loads a signed policy from `LocalPolicyCache`, converts the verified broker history into typed ledger deals, calculates the policy-bound `AccountRiskState`, and journals the result. A missing/expired/corrupt policy, incomplete history, unavailable day anchor, stale account evidence or invalid high-water-mark continuity produces `SAFE_HOLD`. This still does not enable order submission: a trusted policy issuer/distribution workflow, actual MT5 qualification, demo execution implementation and end-to-end recovery tests remain open.
 
@@ -120,3 +120,8 @@ The Windows policy installer is available as `python -m trader_eye_agent.policy_
 
 
 The trusted issuer signing utility is `scripts/sign_risk_policy.py`. It reads the private Ed25519 key only from `TRADER_EYE_POLICY_PRIVATE_KEY_B64` in the issuer environment and emits a signed envelope. That private key must never be configured on the Windows Agent.
+
+
+## Broker-calculated hypothetical margin
+
+The pre-trade assessor no longer accepts a model- or proposal-supplied margin-per-lot estimate. It requires a trusted callback that invokes the connected MT5 terminal's `order_calc_margin` for the exact risk-sized volume, side and current executable entry price. This API calculates hypothetical margin only; it does not create, send, modify or close an order. Missing, failed, non-finite or non-positive results fail closed. The approved size remains bounded by both the cash risk budget and the broker-reported free-margin capacity.
