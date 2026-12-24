@@ -274,7 +274,11 @@ def test_invalid_broker_margin_result_returns_safe_hold():
 
 
 def test_broker_margin_above_free_margin_is_rejected():
-    result = assess(margin="9900", margin_calculator=lambda *_: Decimal("200"))
+    result = assess(
+        margin="9900",
+        risk_state=ledger_state(margin_utilization_fraction=Decimal("0.99")),
+        margin_calculator=lambda *_: Decimal("200"),
+    )
     assert result.decision.verdict is RiskVerdict.REJECT
     assert result.decision.reason_codes == ("FREE_MARGIN_INSUFFICIENT",)
 
