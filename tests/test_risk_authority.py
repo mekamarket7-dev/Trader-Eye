@@ -81,7 +81,7 @@ def ledger_state(policy=None, **overrides):
     return AccountRiskState(**values)
 
 
-def assess(*, policy=None, risk_state=None, margin="0", quote=None, spec=None, proposal=None, now=NOW):
+def assess(*, policy=None, risk_state=None, margin="0", quote=None, spec=None, proposal=None, now=NOW, margin_calculator=None):
     selected_policy = policy or make_policy()
     account, default_quote, default_spec, default_proposal = inputs(margin)
     return assess_trade(
@@ -92,6 +92,9 @@ def assess(*, policy=None, risk_state=None, margin="0", quote=None, spec=None, p
         risk_state or ledger_state(selected_policy),
         proposal or default_proposal,
         now,
+        margin_calculator=margin_calculator or (
+            lambda symbol, side, volume, price: volume * Decimal("1100")
+        ),
     )
 
 
