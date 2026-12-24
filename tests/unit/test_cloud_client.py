@@ -107,6 +107,9 @@ def test_sender_maps_snapshot_to_wire_contract_and_marks_history_unverified():
     assert payload["quotes"] == [{"symbol": "EURUSD"}]
     assert payload["history_complete"] is False
     assert payload["positions_complete"] is True
+    assert payload["account_risk_state"] is None
+    assert payload["account_risk_state_status"] == "SAFE_HOLD"
+    assert payload["account_risk_state_error"] is None
     local["history_complete"] = True
     assert build_cloud_snapshot_payload(local)["history_complete"] is True
 

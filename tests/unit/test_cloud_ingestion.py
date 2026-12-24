@@ -30,7 +30,7 @@ class FakeRepository:
 
     def sync_snapshot(self, **kwargs):
         self.calls.append(kwargs)
-        return BrokerSyncResult("account-uuid", True, 0, 0, 0, 0, 0, 0, 0)
+        return BrokerSyncResult("account-uuid", True, 0, 0, 0, 0, 0, 0, 0, False)
 
 
 def payload():
@@ -65,6 +65,8 @@ def test_valid_hmac_request_is_forwarded_with_monotonic_sequence():
     assert repository.calls[0]["agent_id"] == "agent-1"
     assert repository.calls[0]["request_sequence"] == 7
     assert repository.calls[0]["positions_complete"] is True
+    assert repository.calls[0]["account_risk_state"] is None
+    assert repository.calls[0]["account_risk_state_status"] == "SAFE_HOLD"
 
 
 def test_tampered_body_and_invalid_signature_are_rejected_before_persistence():
@@ -191,3 +193,24 @@ def test_cloud_ingestion_readiness_requires_repository_database_probe():
     with pytest.raises(RuntimeError, match="database unavailable"):
         CloudIngestionService(NotReadyRepository(), keyring).readiness()
     assert CloudIngestionService(FakeRepository(), keyring).readiness() is False
+
+
+def test_snapshot_decoder_accepts_explicit_risk_state_safe_hold_envelope():
+    body = {
+        "account": {
+            "login": 123456, "server": "Demo-Server", "currency": "USD",
+            "balance": "10000", "equity": "10000", "margin": "0",
+            "margin_free": "10000", "leverage": 100,
+            "captured_at_utc": NOW.isoformat(),
+        },
+        "symbol_specs": [], "positions": [], "orders": [], "deals": [],
+        "quotes": [], "historical_orders": [], "account_kind": "DEMO",
+        "observed_at_utc": NOW.isoformat(), "history_complete": False,
+        "positions_complete": True, "account_risk_state": None,
+        "account_risk_state_status": "SAFE_HOLD",
+        "account_risk_state_error": "POLICY_CACHE_NOT_CONFIGURED",
+    }
+    decoded = decode_snapshot_payload(body)
+    assert decoded.account_risk_state is None
+    assert decoded.account_risk_state_status == "SAFE_HOLD"
+    assert decoded.account_risk_state_error == "POLICY_CACHE_NOT_CONFIGURED"

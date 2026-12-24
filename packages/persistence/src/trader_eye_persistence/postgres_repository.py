@@ -48,6 +48,7 @@ class BrokerSyncResult:
     order_observations_inserted: int
     deals_inserted: int
     risk_entries_inserted: int
+    risk_state_inserted: bool
 
 
 def _utc(value: datetime, field: str) -> None:
@@ -140,6 +141,8 @@ class PostgresBrokerSnapshotRepository:
                        has_table_privilege(current_user, 'trader_eye.broker_accounts', 'INSERT') AS can_insert_accounts,
                        has_table_privilege(current_user, 'trader_eye.account_snapshots', 'SELECT') AS can_select_snapshots,
                        has_table_privilege(current_user, 'trader_eye.account_snapshots', 'INSERT') AS can_insert_snapshots,
+                       has_table_privilege(current_user, 'trader_eye.account_risk_states', 'SELECT') AS can_select_risk_states,
+                       has_table_privilege(current_user, 'trader_eye.account_risk_states', 'INSERT') AS can_insert_risk_states,
                        (SELECT count(*) FROM pg_class c
                         JOIN pg_namespace n ON n.oid = c.relnamespace
                         WHERE n.nspname = 'trader_eye' AND c.relkind = 'r') AS table_count,
@@ -172,6 +175,8 @@ class PostgresBrokerSnapshotRepository:
                 and _value(row, "can_insert_accounts") is True
                 and _value(row, "can_select_snapshots") is True
                 and _value(row, "can_insert_snapshots") is True
+                and _value(row, "can_select_risk_states") is True
+                and _value(row, "can_insert_risk_states") is True
                 and int(_value(row, "table_count") or 0) > 0
                 and _value(row, "rls_count") == _value(row, "table_count")
             )
@@ -197,6 +202,9 @@ class PostgresBrokerSnapshotRepository:
         history_complete: bool = False,
         positions_complete: bool = False,
         request_sequence: int | None = None,
+        account_risk_state: Mapping[str, Any] | None = None,
+        account_risk_state_status: str = "SAFE_HOLD",
+        account_risk_state_error: str | None = None,
     ) -> BrokerSyncResult:
         observed = observed_at_utc or account.captured_at_utc
         _utc(observed, "observed_at_utc")
@@ -208,6 +216,12 @@ class PostgresBrokerSnapshotRepository:
             raise ValueError("agent identity and version are required")
         if not positions_complete:
             raise ValueError("refusing to persist an incomplete open-position snapshot")
+        if account_risk_state_status not in {"READY", "SAFE_HOLD"}:
+            raise ValueError("account_risk_state_status is invalid")
+        if account_risk_state_error is not None and not isinstance(account_risk_state_error, str):
+            raise ValueError("account_risk_state_error must be a string or null")
+        if account_risk_state is None and account_risk_state_status == "READY":
+            raise ValueError("READY account risk status requires a complete risk state")
         if request_sequence is not None and (type(request_sequence) is not int or request_sequence <= 0):
             raise ValueError("request_sequence must be a positive integer")
         if any(key != spec.symbol for key, spec in symbol_specs.items()):
@@ -228,6 +242,9 @@ class PostgresBrokerSnapshotRepository:
             "deals": [asdict(x) for x in sorted(deals, key=lambda x: x.ticket)],
             "history_complete": history_complete,
             "positions_complete": positions_complete,
+            "account_risk_state": dict(account_risk_state) if account_risk_state is not None else None,
+            "account_risk_state_status": account_risk_state_status,
+            "account_risk_state_error": account_risk_state_error,
         }
         fingerprint = hashlib.sha256(_json(fingerprint_data).encode()).hexdigest()
         db = self._connect()
@@ -433,6 +450,129 @@ class PostgresBrokerSnapshotRepository:
                     if old is None or risk_actual != (account_id, category, amount, account.currency, deal.time_utc):
                         raise PersistenceIntegrityError(f"risk entry conflicts with deal {deal.ticket}")
 
+            risk_state_inserted = False
+            if account_risk_state is not None:
+                required_state_fields = {
+                    "status", "policy_id", "policy_version", "reason_codes",
+                    "account_currency", "equity", "margin_utilization_fraction",
+                    "daily_net_pnl", "daily_loss_amount", "daily_loss_fraction",
+                    "drawdown_amount", "drawdown_fraction", "open_position_risk",
+                    "remaining_daily_risk_capacity", "new_trade_risk_budget",
+                    "open_positions", "calculated_at_utc",
+                }
+                state_payload = dict(account_risk_state)
+                if set(state_payload) != required_state_fields:
+                    raise ValueError("account risk state fields do not match the schema")
+                state_status = state_payload["status"]
+                policy_id = state_payload["policy_id"]
+                policy_version = state_payload["policy_version"]
+                currency = state_payload["account_currency"]
+                reasons = state_payload["reason_codes"]
+                open_positions = state_payload["open_positions"]
+                if state_status not in {"READY", "SAFE_HOLD"} or state_status != account_risk_state_status:
+                    raise ValueError("account risk state status is invalid or inconsistent")
+                if not isinstance(policy_id, str) or not policy_id.strip():
+                    raise ValueError("account risk policy_id is required")
+                if type(policy_version) is not int or policy_version <= 0:
+                    raise ValueError("account risk policy_version must be positive")
+                if currency != account.currency:
+                    raise PersistenceIntegrityError("account risk state currency differs from broker account")
+                if not isinstance(reasons, (list, tuple)) or any(
+                    not isinstance(reason, str) or not reason.strip() for reason in reasons
+                ):
+                    raise ValueError("account risk reason_codes must be non-empty strings")
+                if type(open_positions) is not int or open_positions != len(positions):
+                    raise PersistenceIntegrityError("account risk open-position count differs from broker snapshot")
+
+                def risk_decimal(field: str, *, nullable: bool = False) -> Decimal | None:
+                    raw = state_payload[field]
+                    if raw is None and nullable:
+                        return None
+                    try:
+                        parsed = Decimal(str(raw))
+                    except Exception as exc:
+                        raise ValueError(f"account risk {field} must be a decimal") from exc
+                    if not parsed.is_finite():
+                        raise ValueError(f"account risk {field} must be finite")
+                    return parsed
+
+                equity = risk_decimal("equity")
+                margin_fraction = risk_decimal("margin_utilization_fraction")
+                daily_net_pnl = risk_decimal("daily_net_pnl", nullable=True)
+                daily_loss_amount = risk_decimal("daily_loss_amount", nullable=True)
+                daily_loss_fraction = risk_decimal("daily_loss_fraction", nullable=True)
+                drawdown_amount = risk_decimal("drawdown_amount", nullable=True)
+                drawdown_fraction = risk_decimal("drawdown_fraction", nullable=True)
+                open_position_risk = risk_decimal("open_position_risk", nullable=True)
+                remaining_capacity = risk_decimal("remaining_daily_risk_capacity", nullable=True)
+                new_trade_budget = risk_decimal("new_trade_risk_budget")
+                if equity != account.equity:
+                    raise PersistenceIntegrityError("account risk equity differs from broker account")
+                expected_margin_fraction = (
+                    account.margin / account.equity if account.equity > 0 else Decimal("0")
+                )
+                if margin_fraction != expected_margin_fraction:
+                    raise PersistenceIntegrityError("account risk margin utilization differs from broker account")
+                for field, value in (
+                    ("daily_loss_amount", daily_loss_amount),
+                    ("daily_loss_fraction", daily_loss_fraction),
+                    ("drawdown_amount", drawdown_amount),
+                    ("drawdown_fraction", drawdown_fraction),
+                    ("open_position_risk", open_position_risk),
+                    ("remaining_daily_risk_capacity", remaining_capacity),
+                ):
+                    if value is not None and value < 0:
+                        raise ValueError(f"account risk {field} cannot be negative")
+                if new_trade_budget is None or new_trade_budget < 0:
+                    raise ValueError("account risk new_trade_risk_budget cannot be negative")
+                if state_status == "SAFE_HOLD" and (not reasons or new_trade_budget != 0):
+                    raise PersistenceIntegrityError("SAFE_HOLD must include reasons and a zero new-trade budget")
+                if state_status == "READY" and (
+                    reasons or daily_net_pnl is None or daily_loss_amount is None
+                    or daily_loss_fraction is None or drawdown_amount is None
+                    or drawdown_fraction is None or open_position_risk is None
+                    or remaining_capacity is None or new_trade_budget == 0
+                    or not history_complete or not positions_complete
+                ):
+                    raise PersistenceIntegrityError(
+                        "READY account risk state requires complete history/positions, metrics and no reasons"
+                    )
+                calculated_at = state_payload["calculated_at_utc"]
+                if isinstance(calculated_at, str):
+                    calculated_at = datetime.fromisoformat(calculated_at)
+                if not isinstance(calculated_at, datetime):
+                    raise ValueError("account risk calculated_at_utc must be a timestamp")
+                _utc(calculated_at, "account_risk_state.calculated_at_utc")
+                risk_state_age = (observed - calculated_at).total_seconds()
+                if risk_state_age < 0 or risk_state_age > 30:
+                    raise OutOfOrderSnapshot("account risk state is not contemporaneous with broker snapshot")
+                risk_hash = hashlib.sha256(_json(state_payload).encode()).hexdigest()
+                risk_row = db.execute(
+                    """INSERT INTO trader_eye.account_risk_states
+                       (account_id,calculated_at_utc,policy_id,policy_version,status,reason_codes,
+                        account_currency,equity,margin_utilization_fraction,daily_net_pnl,
+                        daily_loss_amount,daily_loss_fraction,drawdown_amount,drawdown_fraction,
+                        open_position_risk,remaining_daily_risk_capacity,new_trade_risk_budget,
+                        open_positions,source_agent_id,evidence_hash,payload)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb)
+                       ON CONFLICT (account_id,calculated_at_utc) DO NOTHING RETURNING id""",
+                    (account_id, calculated_at, policy_id, policy_version, state_status, list(reasons),
+                     currency, equity, margin_fraction, daily_net_pnl, daily_loss_amount,
+                     daily_loss_fraction, drawdown_amount, drawdown_fraction, open_position_risk,
+                     remaining_capacity, new_trade_budget, open_positions, agent_id, risk_hash,
+                     _json(state_payload)),
+                ).fetchone()
+                if risk_row is None:
+                    old_risk = db.execute(
+                        """SELECT evidence_hash FROM trader_eye.account_risk_states
+                           WHERE account_id=%s AND calculated_at_utc=%s""",
+                        (account_id, calculated_at),
+                    ).fetchone()
+                    if _value(old_risk, "evidence_hash") != risk_hash:
+                        raise PersistenceIntegrityError("account risk state timestamp reused with different evidence")
+                else:
+                    risk_state_inserted = True
+
             db.execute(
                 """INSERT INTO trader_eye.agent_heartbeats
                    (agent_id,account_id,agent_version,operating_mode,system_state,last_seen_at_utc,
@@ -450,12 +590,15 @@ class PostgresBrokerSnapshotRepository:
                  _json({"history_complete": history_complete, "positions_complete": positions_complete,
                         "request_sequence": request_sequence, "positions_seen": len(positions),
                         "quotes_seen": len(quotes), "orders_seen": orders_count,
-                        "deals_seen": len(deals)})),
+                        "deals_seen": len(deals),
+                        "account_risk_state_status": account_risk_state_status,
+                        "account_risk_state_error": account_risk_state_error,
+                        "account_risk_state_persisted": risk_state_inserted})),
             )
             db.commit()
             return BrokerSyncResult(
                 account_id, snap is not None, specs_count, quotes_count, positions_count,
-                orders_count, observations_count, deals_count, risk_count,
+                orders_count, observations_count, deals_count, risk_count, risk_state_inserted,
             )
         except Exception:
             db.rollback()

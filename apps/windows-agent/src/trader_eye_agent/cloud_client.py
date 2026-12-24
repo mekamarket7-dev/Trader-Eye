@@ -207,4 +207,7 @@ def build_cloud_snapshot_payload(snapshot: Mapping[str, Any]) -> dict[str, Any]:
         "observed_at_utc": snapshot["captured_at_utc"],
         "history_complete": snapshot.get("history_complete") is True,
         "positions_complete": snapshot.get("positions_complete") is True,
+        "account_risk_state": snapshot.get("account_risk_state"),
+        "account_risk_state_status": snapshot.get("account_risk_state_status", "SAFE_HOLD"),
+        "account_risk_state_error": snapshot.get("account_risk_state_error"),
     }

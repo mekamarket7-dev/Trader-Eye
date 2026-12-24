@@ -49,6 +49,9 @@ class SnapshotRepository(Protocol):
         history_complete: bool = False,
         positions_complete: bool = False,
         request_sequence: int | None = None,
+        account_risk_state: Mapping[str, object] | None = None,
+        account_risk_state_status: str = "SAFE_HOLD",
+        account_risk_state_error: str | None = None,
     ) -> BrokerSyncResult: ...
 
 
@@ -74,6 +77,9 @@ class BrokerSnapshotPayload:
     observed_at_utc: datetime | None = None
     history_complete: bool = False
     positions_complete: bool = False
+    account_risk_state: Mapping[str, object] | None = None
+    account_risk_state_status: str = "SAFE_HOLD"
+    account_risk_state_error: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -243,6 +249,9 @@ class CloudIngestionService:
             history_complete=snapshot.history_complete,
             positions_complete=snapshot.positions_complete,
             request_sequence=headers.sequence,
+            account_risk_state=snapshot.account_risk_state,
+            account_risk_state_status=snapshot.account_risk_state_status,
+            account_risk_state_error=snapshot.account_risk_state_error,
         )
 
 
@@ -290,7 +299,8 @@ def decode_snapshot_payload(payload: object) -> BrokerSnapshotPayload:
         "historical_orders", "account_kind", "observed_at_utc", "history_complete",
         "positions_complete",
     }
-    if set(payload) != expected:
+    optional = {"account_risk_state", "account_risk_state_status", "account_risk_state_error"}
+    if not expected.issubset(payload) or set(payload) - expected - optional:
         raise ValueError("snapshot payload fields do not match the contract")
     a = payload["account"]
     if not isinstance(a, dict):
@@ -370,10 +380,26 @@ def decode_snapshot_payload(payload: object) -> BrokerSnapshotPayload:
     ) for x in payload["historical_orders"])
     if type(payload["history_complete"]) is not bool or type(payload["positions_complete"]) is not bool:
         raise ValueError("history_complete and positions_complete must be booleans")
+    risk_state = payload.get("account_risk_state")
+    if risk_state is not None and not isinstance(risk_state, dict):
+        raise ValueError("account_risk_state must be an object or null")
+    risk_status = payload.get("account_risk_state_status", "SAFE_HOLD")
+    risk_error = payload.get("account_risk_state_error")
+    if risk_status not in {"READY", "SAFE_HOLD"}:
+        raise ValueError("account_risk_state_status is invalid")
+    if risk_error is not None and not isinstance(risk_error, str):
+        raise ValueError("account_risk_state_error must be a string or null")
+    if risk_state is not None and risk_state.get("status") != risk_status:
+        raise ValueError("account risk state status does not match its envelope")
+    if risk_state is None and risk_status == "READY":
+        raise ValueError("READY account risk status requires a complete risk state")
     return BrokerSnapshotPayload(
         account=account, symbol_specs=specs, positions=positions, orders=orders, deals=deals,
         quotes=quotes, historical_orders=historical_orders,
         account_kind=str(payload["account_kind"]),
         observed_at_utc=_datetime(payload["observed_at_utc"], "observed_at_utc") if payload["observed_at_utc"] else None,
         history_complete=payload["history_complete"], positions_complete=payload["positions_complete"],
+        account_risk_state=risk_state,
+        account_risk_state_status=risk_status,
+        account_risk_state_error=risk_error,
     )

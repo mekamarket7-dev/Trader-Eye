@@ -69,3 +69,12 @@ broker orders and does not enable demo or live execution.
 ## Health and readiness endpoints
 
 The optional HTTP API exposes `GET /internal/health/live` for process liveness and `GET /internal/health/ready` for database readiness. Readiness does not merely run `SELECT 1`: it verifies that the connected role is exactly `trader_eye_runtime`, is neither superuser nor RLS-bypass, cannot create databases/roles/schemas or delete rows, has schema usage and the required account/snapshot SELECT+INSERT privileges, and that every table in the private `trader_eye` schema has RLS enabled. Failure returns HTTP 503 with a generic response; database details are not disclosed. Keep these endpoints behind the same internal network/TLS ingress restrictions as the ingestion API.
+
+
+## Account risk state audit snapshots
+
+Migration `20261224132927_add_account_risk_state_snapshots` adds the append-only `trader_eye.account_risk_states` table. Cloud ingestion stores the Windows Agent's policy-bound AccountRiskState in the same transaction as the broker account/positions/orders/deals snapshot. It records policy identity/version, status/reasons, account currency/equity/margin utilization, daily loss, drawdown, open-position risk, remaining capacity and new-trade budget, plus a canonical evidence hash and source agent.
+
+The persistence boundary checks that the reported risk state matches the broker account currency/equity/margin and observed open-position count, is contemporaneous with the snapshot, and that READY requires complete broker history and positions. SAFE_HOLD must carry reasons and a zero new-trade budget. Conflicting evidence at the same account/timestamp aborts the transaction.
+
+This table is an audit record of the Agent's calculation, not a Cloud-side trading authorization. The Cloud Core does not trust an Agent-reported READY state as permission to submit orders; an independent server-side Risk Authority and a separately gated execution service are still required.

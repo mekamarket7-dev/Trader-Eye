@@ -10,6 +10,7 @@ from trader_eye_domain.models import (
 )
 from trader_eye_persistence.postgres_repository import (
     PostgresBrokerSnapshotRepository,
+    PersistenceIntegrityError,
     ReplayDetected,
     _secure_dsn,
 )
@@ -43,7 +44,8 @@ class FakeConnection:
             "can_create_database": False, "no_table_delete": True,
             "can_select_accounts": True, "can_insert_accounts": True,
             "can_select_snapshots": True, "can_insert_snapshots": True,
-            "table_count": 15, "rls_count": 15,
+            "can_select_risk_states": True, "can_insert_risk_states": True,
+            "table_count": 16, "rls_count": 16,
         }
 
     def execute(self, query, params=()):
@@ -132,6 +134,17 @@ def test_snapshot_sync_persists_quotes_and_evidence_transactionally():
         account=account, symbol_specs=specs, positions=positions,
         orders=orders, deals=deals, quotes=quotes,
         history_complete=True, positions_complete=True, request_sequence=7,
+        account_risk_state={
+            "status": "READY", "policy_id": "demo-policy", "policy_version": 1,
+            "reason_codes": [], "account_currency": "USD", "equity": "10000",
+            "margin_utilization_fraction": "0", "daily_net_pnl": "0",
+            "daily_loss_amount": "0", "daily_loss_fraction": "0",
+            "drawdown_amount": "0", "drawdown_fraction": "0",
+            "open_position_risk": "0", "remaining_daily_risk_capacity": "500",
+            "new_trade_risk_budget": "100", "open_positions": 1,
+            "calculated_at_utc": NOW.isoformat(),
+        },
+        account_risk_state_status="READY",
     )
 
     assert result.account_id == "00000000-0000-0000-0000-000000000001"
@@ -143,6 +156,7 @@ def test_snapshot_sync_persists_quotes_and_evidence_transactionally():
     assert result.order_observations_inserted == 1
     assert result.deals_inserted == 1
     assert result.risk_entries_inserted == 1
+    assert result.risk_state_inserted is True
     assert connection.committed is True
     assert connection.rolled_back is False
     assert connection.closed is True
@@ -154,6 +168,7 @@ def test_snapshot_sync_persists_quotes_and_evidence_transactionally():
     assert "position_identifier" in sql
     assert "trader_eye.broker_deals" in sql
     assert "trader_eye.risk_ledger_entries" in sql
+    assert "trader_eye.account_risk_states" in sql
     assert "last_request_sequence" in sql
     assert "trader_eye.agent_heartbeats" in sql
     assert all("service_role" not in str(params) for _, params in connection.statements)
@@ -286,3 +301,28 @@ def test_postgres_repository_health_check_rejects_database_or_delete_privileges(
     connection.health_row["no_table_delete"] = False
     repository = PostgresBrokerSnapshotRepository(lambda: connection)
     assert repository.health_check() is False
+
+
+def test_safe_hold_risk_state_cannot_persist_nonzero_new_trade_budget():
+    connection = FakeConnection()
+    account, specs, positions, orders, deals, quotes = fixtures()
+    repository = PostgresBrokerSnapshotRepository(lambda: connection)
+    invalid_state = {
+        "status": "SAFE_HOLD", "policy_id": "demo-policy", "policy_version": 1,
+        "reason_codes": ["BROKER_HISTORY_INCOMPLETE"], "account_currency": "USD",
+        "equity": "10000", "margin_utilization_fraction": "0",
+        "daily_net_pnl": None, "daily_loss_amount": None, "daily_loss_fraction": None,
+        "drawdown_amount": None, "drawdown_fraction": None,
+        "open_position_risk": None, "remaining_daily_risk_capacity": None,
+        "new_trade_risk_budget": "10", "open_positions": 1,
+        "calculated_at_utc": NOW.isoformat(),
+    }
+    with pytest.raises(PersistenceIntegrityError, match="SAFE_HOLD"):
+        repository.sync_snapshot(
+            account=account, symbol_specs=specs, positions=positions,
+            orders=orders, deals=deals, quotes=quotes,
+            positions_complete=True, account_risk_state=invalid_state,
+            account_risk_state_status="SAFE_HOLD",
+        )
+    assert connection.rolled_back is True
+    assert connection.committed is False
