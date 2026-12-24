@@ -2,71 +2,73 @@
 
 ## Purpose
 
-The Account Risk Ledger supplies deterministic, account-wide risk state to the
+The Account Risk Ledger supplies deterministic account-wide risk state to the
 Risk Authority. It is not an AI component and does not submit broker orders.
-The current implementation is a pure calculation module; persistent ingestion,
-broker reconciliation and live Windows operation remain separate acceptance
-gates.
+It consumes validated MT5 evidence and returns `READY` or `SAFE_HOLD` plus a
+cash-denominated budget for a possible new trade.
 
-## Inputs and evidence requirements
+## Required evidence
 
-- One validated MT5 account snapshot, bound to the exact login and broker server
-  in the active risk policy.
-- Complete, account-scoped open-position snapshot.
-- Symbol specifications for every open position, including positive tick size
-  and tick value expressed in the account deposit currency.
-- Complete broker-deal history for the configured risk day.
-- A UTC day-open equity baseline.
-- A cash-flow-adjusted equity high-water mark.
-- Unique broker-deal idempotency keys and normalized signed amounts in the
-  account deposit currency.
+- Account snapshot bound to the exact login and broker server in the active policy.
+- Fresh account and complete open-position snapshots with explicit observation time.
+- A fresh quote and current symbol specification for every open position.
+- Positive tick size and tick value expressed in the account deposit currency.
+- Complete, account-scoped broker-deal history for the configured risk day.
+- Verified UTC day-open equity and cash-flow-adjusted equity high-water mark.
+- Unique broker-deal idempotency keys and normalized signed amounts in deposit currency.
 
-Unknown or incomplete evidence returns SAFE_HOLD; it never becomes a zero
-exposure or zero-loss assumption.
+Missing, stale, future-dated, duplicated, incomplete or inconsistent evidence
+fails closed. A missing position quote is not interpreted as zero exposure.
 
 ## Calculations
 
 1. Trading PnL today = current equity − day-open equity − net external cash
-   flows since the risk-day boundary. This captures realized and floating
-   account PnL while preventing deposits from disguising a loss or withdrawals
-   from appearing as a trading loss.
-2. Daily loss = max(0, − trading PnL today).
-3. Daily loss fraction = daily loss / day-open equity.
-4. Drawdown = max(0, cash-flow-adjusted high-water mark − current equity).
-   Drawdown fraction divides by the adjusted high-water mark.
-5. Open position risk = sum of volume × stop distance in ticks × tick value
-   for all positions with valid protective stops and complete symbol specs.
-6. Remaining daily risk capacity = max(0, daily loss limit cash − daily
-   loss − open position risk).
-7. Dynamic new-trade risk budget = min(current equity × policy risk fraction,
-   remaining daily risk capacity).
+   flows since the risk-day boundary. This prevents deposits from disguising a
+   loss and withdrawals from appearing as a trading loss.
+2. Daily loss = `max(0, -trading PnL today)`; daily loss fraction divides by
+   day-open equity.
+3. Drawdown = `max(0, cash-flow-adjusted high-water mark − current equity)`;
+   drawdown fraction divides by the adjusted high-water mark.
+4. Current margin utilization = used margin / current equity. It is compared to
+   the policy's maximum margin-utilization fraction.
+5. Open-position risk uses the executable liquidation quote (Bid for BUY,
+   Ask for SELL), not the original entry price:
+   volume × absolute distance from current liquidation price to protective stop
+   in ticks × tick value. A breached stop, missing quote, stale quote or missing
+   symbol specification produces `SAFE_HOLD`.
+6. Remaining daily risk capacity = `max(0, daily loss limit cash − daily loss
+   − aggregate open-position stop risk)`.
+7. Dynamic new-trade risk budget = `min(current equity × per-trade risk fraction,
+   remaining daily risk capacity)`.
 
-The calculation is conservative: existing stop risk is reserved against the
-daily loss capacity. Stop-risk estimates do not include gap risk, slippage,
-commission, swap or currency-conversion uncertainty. Those require explicit
-policy buffers and broker-specific qualification before Demo execution.
+Existing stop risk is reserved against the daily loss capacity. This is a
+conservative estimate, not a guarantee of maximum loss. Gaps, slippage,
+commission, swap, financing, liquidity and conversion uncertainty require
+additional broker-specific buffers before Demo qualification.
 
-## Fail-closed conditions
+## Hard gates
 
-Account/policy mismatch, expired policy, kill switch, incomplete broker history
-or positions, duplicate deal identifiers, future timestamps, currency mismatch,
-unclassified non-zero deal components, missing symbol specs, missing/invalid
-protective stops, or unavailable tick value result in SAFE_HOLD and a zero
-new-trade budget.
+The ledger returns `SAFE_HOLD` with zero new-trade budget for account/policy
+mismatch, expired policy, kill switch, stale account/position/spec/quote data,
+incomplete history or positions, duplicate deal or position IDs, wrong deal
+currency, unknown non-zero deal components, unprotected positions, breached
+stops, maximum open-position count, or excessive margin utilization. Daily-loss
+and drawdown limits are also hard stops.
 
-The risk-day boundary is explicitly supplied as midnight UTC in this first
-implementation. Broker-session boundaries, daylight-saving rules and account
-specific reset conventions must be qualified before production.
+The first risk-day boundary is midnight UTC. Broker-session boundaries,
+daylight-saving rules and account-specific reset conventions must be qualified
+before production. MT5 tick value is assumed to be in account deposit currency;
+this must be confirmed against the actual broker and instrument.
 
-## Not yet implemented
+## Still outstanding
 
-- Durable ledger ingestion and idempotent persistence into
-  trader_eye.risk_ledger_entries.
-- Reconciliation of every MT5 deal to orders, positions and execution intents.
-- High-water-mark and day-open baseline lifecycle management across restarts.
-- Correlation, concentration, notional exposure and margin aggregation.
-- Commission/slippage/gap-risk buffers and conversion handling.
+- Durable day-open equity and cash-flow-adjusted high-water-mark lifecycle across restarts.
+- Reconciliation of every deal to orders, positions and execution intents.
+- Currency conversion where tick value is not supplied in deposit currency.
+- Correlation, concentration, notional exposure and cross-asset portfolio limits.
+- Commission/slippage/gap-risk buffers and broker-specific stress qualification.
+- Binding the calculated state into the final Risk Authority pre-trade gate.
 - Windows/MT5 integration and Demo forward testing.
 
 This module does not enable order submission or change the repository's
-READ_ONLY default.
+`READ_ONLY` default.

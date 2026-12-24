@@ -108,7 +108,7 @@ def test_snapshot_sync_is_transactional_and_persists_account_evidence():
 
     result = repository.sync_snapshot(
         account=account, symbol_specs=specs, positions=positions,
-        orders=orders, deals=deals, history_complete=True,
+        orders=orders, deals=deals, history_complete=True, positions_complete=True,
     )
 
     assert result.account_id == "00000000-0000-0000-0000-000000000001"
@@ -140,7 +140,7 @@ def test_sync_rolls_back_all_writes_on_database_failure():
     with pytest.raises(RuntimeError, match="simulated database failure"):
         repository.sync_snapshot(
             account=account, symbol_specs=specs, positions=positions,
-            orders=orders, deals=deals,
+            orders=orders, deals=deals, positions_complete=True,
         )
 
     assert connection.rolled_back is True
@@ -162,11 +162,30 @@ def test_duplicate_position_and_deal_tickets_are_rejected_before_connect():
         repository.sync_snapshot(
             account=account, symbol_specs=specs,
             positions=(positions[0], positions[0]), orders=orders, deals=deals,
+            positions_complete=True,
         )
     with pytest.raises(ValueError, match="duplicate deal"):
         repository.sync_snapshot(
             account=account, symbol_specs=specs, positions=positions,
-            orders=orders, deals=(deals[0], deals[0]),
+            orders=orders, deals=(deals[0], deals[0]), positions_complete=True,
+        )
+    assert called is False
+
+
+def test_incomplete_position_snapshot_is_rejected_before_database_connect():
+    account, specs, positions, orders, deals = fixtures()
+    called = False
+
+    def connect():
+        nonlocal called
+        called = True
+        return FakeConnection()
+
+    repository = PostgresBrokerSnapshotRepository(connect)
+    with pytest.raises(ValueError, match="incomplete open-position snapshot"):
+        repository.sync_snapshot(
+            account=account, symbol_specs=specs, positions=positions,
+            orders=orders, deals=deals,
         )
     assert called is False
 

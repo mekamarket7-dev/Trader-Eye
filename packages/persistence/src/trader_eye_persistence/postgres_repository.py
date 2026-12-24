@@ -7,7 +7,7 @@ import os
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from decimal import Decimal
-from typing import Any, Callable, Mapping, Protocol, Sequence
+from typing import Any, Callable, Mapping, Protocol, Sequence, cast
 from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
 
 from trader_eye_domain.history import DealSnapshot, HistoricalOrderSnapshot
@@ -88,14 +88,17 @@ def _environment_connection() -> Callable[[], DatabaseConnection]:
         raise RuntimeError("TRADER_EYE_DATABASE_URL is not configured")
     dsn = _secure_dsn(raw)
     try:
-        import psycopg
-        from psycopg.rows import dict_row
+        import psycopg  # type: ignore[import-not-found]
+        from psycopg.rows import dict_row  # type: ignore[import-not-found]
     except ImportError as exc:
         raise RuntimeError("Install PostgreSQL support with the [postgres] extra") from exc
 
     def connect() -> DatabaseConnection:
-        return psycopg.connect(
-            dsn, connect_timeout=8, application_name="trader-eye-cloud-core", row_factory=dict_row
+        return cast(
+            DatabaseConnection,
+            psycopg.connect(
+                dsn, connect_timeout=8, application_name="trader-eye-cloud-core", row_factory=dict_row
+            ),
         )
     return connect
 
@@ -133,6 +136,7 @@ class PostgresBrokerSnapshotRepository:
         operating_mode: str = "READ_ONLY",
         system_state: str = "SNAPSHOTTING",
         history_complete: bool = False,
+        positions_complete: bool = False,
     ) -> BrokerSyncResult:
         observed = observed_at_utc or account.captured_at_utc
         _utc(observed, "observed_at_utc")
@@ -142,6 +146,8 @@ class PostgresBrokerSnapshotRepository:
             raise ValueError("account_kind must be DEMO, LIVE, or UNKNOWN")
         if not agent_id.strip() or not agent_version.strip():
             raise ValueError("agent identity and version are required")
+        if not positions_complete:
+            raise ValueError("refusing to persist an incomplete open-position snapshot")
         if any(key != spec.symbol for key, spec in symbol_specs.items()):
             raise ValueError("symbol_specs keys must match SymbolSpec.symbol")
         for records, label in ((positions, "position"), (orders, "order"), (deals, "deal")):
@@ -156,6 +162,7 @@ class PostgresBrokerSnapshotRepository:
             "historical_orders": [asdict(x) for x in sorted(historical_orders, key=lambda x: x.ticket)],
             "deals": [asdict(x) for x in sorted(deals, key=lambda x: x.ticket)],
             "history_complete": history_complete,
+            "positions_complete": positions_complete,
         }
         fingerprint = hashlib.sha256(_json(fingerprint_data).encode()).hexdigest()
         db = self._connect()
@@ -253,8 +260,8 @@ class PostgresBrokerSnapshotRepository:
                 for x in historical_orders
             ]
             for ticket, symbol, order_type, state, volume_initial, volume_current, price_open, sl, tp, setup, done_at, payload in order_rows:
-                values = (account_id, ticket, symbol, order_type, state, volume_initial,
-                          volume_current, price_open, sl, tp, setup, done_at, observed, _json(payload))
+                order_values = (account_id, ticket, symbol, order_type, state, volume_initial,
+                                volume_current, price_open, sl, tp, setup, done_at, observed, _json(payload))
                 db.execute(
                     """INSERT INTO trader_eye.broker_orders
                        (account_id,ticket,symbol,order_type,order_state,volume_initial,volume_current,
@@ -266,7 +273,7 @@ class PostgresBrokerSnapshotRepository:
                         price_open=EXCLUDED.price_open,stop_loss=EXCLUDED.stop_loss,take_profit=EXCLUDED.take_profit,
                         setup_at_utc=EXCLUDED.setup_at_utc,done_at_utc=EXCLUDED.done_at_utc,
                         observed_at_utc=EXCLUDED.observed_at_utc,raw_payload=EXCLUDED.raw_payload""",
-                    values,
+                    order_values,
                 )
                 orders_count += 1
                 obs = db.execute(
@@ -280,16 +287,16 @@ class PostgresBrokerSnapshotRepository:
 
             deals_count = risk_count = 0
             for deal in deals:
-                values = (account_id, deal.ticket, deal.order_ticket, deal.position_id, deal.symbol,
-                          deal.deal_type, deal.entry_type, deal.volume, deal.price, deal.commission,
-                          deal.swap, deal.profit, deal.fee, deal.time_utc, _json(asdict(deal)))
+                deal_values = (account_id, deal.ticket, deal.order_ticket, deal.position_id, deal.symbol,
+                               deal.deal_type, deal.entry_type, deal.volume, deal.price, deal.commission,
+                               deal.swap, deal.profit, deal.fee, deal.time_utc, _json(asdict(deal)))
                 inserted = db.execute(
                     """INSERT INTO trader_eye.broker_deals
                        (account_id,deal_ticket,order_ticket,position_id,symbol,deal_type,entry_type,
                         volume,price,commission,swap,profit,fee,occurred_at_utc,raw_payload)
                        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb)
                        ON CONFLICT (account_id,deal_ticket) DO NOTHING RETURNING id""",
-                    values,
+                    deal_values,
                 ).fetchone()
                 if inserted is None:
                     old = db.execute(
@@ -298,10 +305,10 @@ class PostgresBrokerSnapshotRepository:
                            WHERE account_id=%s AND deal_ticket=%s""",
                         (account_id, deal.ticket),
                     ).fetchone()
-                    keys = ("order_ticket", "position_id", "symbol", "deal_type", "entry_type",
-                            "volume", "price", "commission", "swap", "profit", "fee", "occurred_at_utc")
-                    actual = tuple(_value(old, key, i) for i, key in enumerate(keys))
-                    if old is None or actual != values[2:14]:
+                    deal_columns = ("order_ticket", "position_id", "symbol", "deal_type", "entry_type",
+                                    "volume", "price", "commission", "swap", "profit", "fee", "occurred_at_utc")
+                    deal_actual = tuple(_value(old, key, i) for i, key in enumerate(deal_columns))
+                    if old is None or deal_actual != deal_values[2:14]:
                         raise PersistenceIntegrityError(f"immutable broker deal changed: {deal.ticket}")
                 else:
                     deals_count += 1
@@ -324,11 +331,11 @@ class PostgresBrokerSnapshotRepository:
                         "SELECT account_id,event_type,amount,currency,occurred_at_utc "
                         "FROM trader_eye.risk_ledger_entries WHERE idempotency_key=%s", (key,),
                     ).fetchone()
-                    keys = ("account_id", "event_type", "amount", "currency", "occurred_at_utc")
-                    actual = tuple(_value(old, name, i) for i, name in enumerate(keys))
-                    if old is not None and actual[0] is not None:
-                        actual = (str(actual[0]), *actual[1:])
-                    if old is None or actual != (account_id, category, amount, account.currency, deal.time_utc):
+                    risk_columns = ("account_id", "event_type", "amount", "currency", "occurred_at_utc")
+                    risk_actual = tuple(_value(old, name, i) for i, name in enumerate(risk_columns))
+                    if old is not None and risk_actual[0] is not None:
+                        risk_actual = (str(risk_actual[0]), *risk_actual[1:])
+                    if old is None or risk_actual != (account_id, category, amount, account.currency, deal.time_utc):
                         raise PersistenceIntegrityError(f"risk entry conflicts with deal {deal.ticket}")
 
             db.execute(
@@ -341,8 +348,9 @@ class PostgresBrokerSnapshotRepository:
                     last_seen_at_utc=GREATEST(trader_eye.agent_heartbeats.last_seen_at_utc,EXCLUDED.last_seen_at_utc),
                     payload=EXCLUDED.payload""",
                 (agent_id, account_id, agent_version, operating_mode, system_state, observed,
-                 _json({"history_complete": history_complete, "positions_seen": len(positions),
-                        "orders_seen": orders_count, "deals_seen": len(deals)})),
+                 _json({"history_complete": history_complete, "positions_complete": positions_complete,
+                        "positions_seen": len(positions), "orders_seen": orders_count,
+                        "deals_seen": len(deals)})),
             )
             db.commit()
             return BrokerSyncResult(
