@@ -232,6 +232,14 @@ class ExecutionStateStore:
             ).fetchone()
         return None if row is None else self._intent_from_row(row)
 
+    def list_all(self) -> tuple[ExecutionIntent, ...]:
+        """Return all persisted intents in deterministic update/key order."""
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT * FROM execution_intents ORDER BY updated_at_utc,idempotency_key"
+            ).fetchall()
+        return tuple(self._intent_from_row(row) for row in rows)
+
     def events(self, idempotency_key: str) -> tuple[ExecutionEvent, ...]:
         with self._lock:
             rows = self._db.execute(

@@ -13,6 +13,7 @@ from trader_eye_agent.cloud_client import (
 from trader_eye_agent.mt5.adapter import MetaTrader5ReadOnlyAdapter
 from trader_eye_agent.runtime import ReadOnlyAgentRuntime
 from trader_eye_persistence.sqlite_journal import SQLiteEventJournal
+from trader_eye_reconciliation.execution_state import ExecutionStateStore
 
 
 def main() -> int:
@@ -32,11 +33,22 @@ def main() -> int:
     journal = SQLiteEventJournal(journal_path)
     try:
         journal.verify_integrity()
-        runtime = ReadOnlyAgentRuntime(MetaTrader5ReadOnlyAdapter(), journal, symbols)
-        snapshot = runtime.capture_once()
+        execution_state_path = Path(
+            os.getenv("TRADER_EYE_EXECUTION_STATE_DB", "runtime/execution-state.sqlite3")
+        )
+        with ExecutionStateStore(execution_state_path) as execution_state_store:
+            runtime = ReadOnlyAgentRuntime(
+                MetaTrader5ReadOnlyAdapter(), journal, symbols, execution_state_store
+            )
+            snapshot = runtime.capture_once()
         print(
             f"READ_ONLY snapshot captured: {len(snapshot['positions'])} positions, "
             f"{len(snapshot['orders'])} pending orders."
+        )
+        broker_report = snapshot["broker_reconciliation"]
+        print(
+            f"Broker reconciliation: {broker_report['status']} "
+            f"({len(broker_report['issues'])} issues)."
         )
         cloud_url = os.getenv("TRADER_EYE_CLOUD_URL", "").strip()
         if not cloud_url:

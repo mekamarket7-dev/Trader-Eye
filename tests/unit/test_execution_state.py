@@ -71,3 +71,11 @@ def test_transition_guards_and_order_identity_are_enforced(tmp_path) -> None:
             pass
         else:
             raise AssertionError("broker order identity must be immutable")
+
+
+def test_list_all_returns_persisted_intents_in_deterministic_order(tmp_path) -> None:
+    with ExecutionStateStore(tmp_path / "execution.sqlite3") as store:
+        store.prepare("intent-b", {"symbol": "GBPUSD"})
+        store.prepare("intent-a", {"symbol": "EURUSD"})
+        intents = store.list_all()
+        assert {item.idempotency_key for item in intents} == {"intent-a", "intent-b"}

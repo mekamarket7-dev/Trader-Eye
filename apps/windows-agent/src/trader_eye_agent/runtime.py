@@ -9,7 +9,8 @@ from trader_eye_agent.broker import ReadOnlyBroker
 from trader_eye_domain.models import PositionSnapshot, SystemState
 from trader_eye_persistence.sqlite_journal import SQLiteEventJournal
 from trader_eye_position_management import observe_positions
-from trader_eye_reconciliation import reconcile_positions
+from trader_eye_reconciliation import reconcile_broker_state, reconcile_positions
+from trader_eye_reconciliation.execution_state import ExecutionStateStore
 
 
 def _json_value(value: Any) -> Any:
@@ -48,6 +49,7 @@ class ReadOnlyAgentRuntime:
         broker: ReadOnlyBroker,
         journal: SQLiteEventJournal,
         symbols: tuple[str, ...],
+        execution_state_store: ExecutionStateStore | None = None,
     ) -> None:
         normalized = tuple(dict.fromkeys(symbol.strip() for symbol in symbols if symbol.strip()))
         if not normalized:
@@ -55,6 +57,7 @@ class ReadOnlyAgentRuntime:
         self._broker = broker
         self._journal = journal
         self._symbols = normalized
+        self._execution_state_store = execution_state_store
         self.state = SystemState.STARTING
 
     def capture_once(self) -> dict[str, Any]:
@@ -67,8 +70,6 @@ class ReadOnlyAgentRuntime:
             self.state = SystemState.SNAPSHOTTING
             account = self._broker.account_snapshot()
             positions = self._broker.positions()
-            # Every open position must have a current quote/spec even when it is
-            # not part of the configured watchlist.
             symbols_to_capture = tuple(dict.fromkeys(
                 (*self._symbols, *(position.symbol for position in positions))
             ))
@@ -99,8 +100,22 @@ class ReadOnlyAgentRuntime:
                     _position_from_payload(item)
                     for item in previous_event.payload.get("positions", [])
                 )
-            reconciliation = reconcile_positions(previous_positions, positions)
+            position_reconciliation = reconcile_positions(previous_positions, positions)
             observations = observe_positions(positions, quotes)
+            intents = (
+                self._execution_state_store.list_all()
+                if self._execution_state_store is not None else ()
+            )
+            broker_reconciliation = reconcile_broker_state(
+                account=account,
+                positions=positions,
+                active_orders=orders,
+                historical_orders=historical_orders,
+                deals=deals,
+                intents=intents,
+                history_complete=False,
+                positions_complete=True,
+            )
 
             snapshot = {
                 "account": asdict(account),
@@ -118,7 +133,8 @@ class ReadOnlyAgentRuntime:
                 "positions_complete": True,
                 "account_kind": "UNKNOWN",
                 "position_observations": [asdict(item) for item in observations],
-                "reconciliation": asdict(reconciliation),
+                "reconciliation": asdict(position_reconciliation),
+                "broker_reconciliation": asdict(broker_reconciliation),
                 "captured_at_utc": datetime.now(timezone.utc),
             }
             journal_payload = cast(dict[str, Any], _json_value(snapshot))
@@ -126,7 +142,11 @@ class ReadOnlyAgentRuntime:
             self._journal.append("BROKER_READ_ONLY_SNAPSHOT", journal_payload)
             self._journal.append(
                 "POSITION_RECONCILIATION",
-                cast(dict[str, Any], _json_value(asdict(reconciliation))),
+                cast(dict[str, Any], _json_value(asdict(position_reconciliation))),
+            )
+            self._journal.append(
+                "BROKER_RECONCILIATION",
+                cast(dict[str, Any], _json_value(asdict(broker_reconciliation))),
             )
             self._journal.append(
                 "POSITION_OBSERVATIONS",

@@ -80,9 +80,10 @@ def test_runtime_captures_read_only_snapshot_and_closes_broker(tmp_path) -> None
         assert snapshot["reconciliation"]["baseline_available"] is False
         assert snapshot["history_complete"] is False
         assert snapshot["positions_complete"] is True
+        assert snapshot["broker_reconciliation"]["status"] == "SAFE_HOLD"
         assert snapshot["deals"] == []
         assert broker.closed
-        assert journal.verify_integrity() == 5
+        assert journal.verify_integrity() == 6
 
 
 def test_runtime_reconciles_successive_snapshots_from_durable_journal(tmp_path) -> None:
@@ -100,7 +101,7 @@ def test_runtime_reconciles_successive_snapshots_from_durable_journal(tmp_path) 
         second = runtime.capture_once()
         assert second["reconciliation"]["baseline_available"] is True
         assert second["reconciliation"]["changes"][0]["code"] == "CLOSED_OR_NO_LONGER_OBSERVED"
-        assert journal.verify_integrity() == 10
+        assert journal.verify_integrity() == 12
 
 
 def test_runtime_adds_all_open_position_symbols_to_quote_and_spec_capture(tmp_path) -> None:
