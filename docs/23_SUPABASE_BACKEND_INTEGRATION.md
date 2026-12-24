@@ -2,7 +2,7 @@
 
 ## Architecture and trust boundary
 
-Cloud Core writes to Supabase PostgreSQL using a dedicated database login that inherits the non-login `trader_eye_backend` privilege group. The `trader_eye` schema remains private and is not added to PostgREST's exposed schemas. This avoids broadening the Data API surface and avoids putting a service-role API key in a client or desktop agent. The Windows Agent should authenticate to Cloud Core; only Cloud Core receives the database connection secret.
+Cloud Core writes to Supabase PostgreSQL using a dedicated database login that inherits the non-login `trader_eye_backend` privilege group. The `trader_eye` schema remains private and is not added to PostgREST's exposed schemas. This avoids broadening the Data API surface and avoids putting a service-role API key in a client or desktop agent. The Windows Agent authenticates to Cloud Core; only Cloud Core receives the database connection secret.
 
 The connection uses `TRADER_EYE_DATABASE_URL`, TLS, parameterized SQL, and a bounded connection timeout. The adapter lazily imports psycopg, so the core package and Linux CI do not require a PostgreSQL driver unless the `postgres` extra is installed.
 
@@ -37,18 +37,18 @@ policies target only this group on the ingestion tables, including
 broker-order-submission privilege. `anon` and `authenticated` have no schema
 usage. The service-role API key is not used by this adapter.
 
-The optional Cloud Core HTTP ingress authenticates agent requests with
-HMAC-SHA256 and a per-agent key, a 30-second timestamp window, and a monotonic
-request sequence persisted atomically in `agent_heartbeats`. See
-`docs/25_CLOUD_CORE_INGESTION.md`. The database sequence reservation and the
-broker snapshot batch share one transaction, so replay rejection rolls back
-all writes.
+The Cloud Core HTTP ingress authenticates agent requests with HMAC-SHA256 and
+a per-agent key, a 30-second timestamp window, and a monotonic request sequence
+persisted atomically in `agent_heartbeats`. The Windows Agent sender signs the
+exact body and stores its increasing sequence in a local SQLite WAL database.
+The database sequence reservation and broker snapshot batch share one
+transaction, so replay rejection rolls back all writes.
 
 ## Verification status
 
 - GitHub CI, Package Check and Security passed on commit
-  `99f6f8ec725aa317ffa8c9bc1212e801d825113f`: Ruff, mypy (31 source files),
-  75 tests, source/wheel build, dependency audit and secret scan.
+  `33a4e8ce7a023b28f9cb44c47ca7e1d786f612b8`: Ruff, mypy (32 source files),
+  82 tests, source/wheel build, dependency audit and secret scan.
 - Supabase verified `trader_eye_backend` has `rolsuper=false`,
   `rolcreatedb=false`, `rolcreaterole=false`, `rolcanlogin=false` and
   `rolbypassrls=false`.
