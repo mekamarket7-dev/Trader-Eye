@@ -70,12 +70,14 @@ class ReadOnlyAgentRuntime:
             self.state = SystemState.SNAPSHOTTING
             account = self._broker.account_snapshot()
             positions = self._broker.positions()
+            orders = self._broker.orders()
+            # Include every open-position and pending-order symbol, not only the watchlist.
             symbols_to_capture = tuple(dict.fromkeys(
-                (*self._symbols, *(position.symbol for position in positions))
+                (*self._symbols, *(position.symbol for position in positions),
+                 *(order.symbol for order in orders))
             ))
             specs = {symbol: self._broker.symbol_spec(symbol) for symbol in symbols_to_capture}
             quotes = {symbol: self._broker.quote(symbol) for symbol in symbols_to_capture}
-            orders = self._broker.orders()
 
             history_end = datetime.now(timezone.utc)
             history_start = history_end.replace(hour=0, minute=0, second=0, microsecond=0)

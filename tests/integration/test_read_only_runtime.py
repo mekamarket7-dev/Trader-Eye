@@ -4,6 +4,7 @@ from decimal import Decimal
 from trader_eye_agent.runtime import ReadOnlyAgentRuntime
 from trader_eye_domain.models import (
     AccountSnapshot,
+    OrderSnapshot,
     PositionSnapshot,
     QuoteSnapshot,
     SymbolSpec,
@@ -18,6 +19,7 @@ class FakeBroker:
         self.spec_symbols = []
         self.quote_symbols = []
         self.fail_deal_history = False
+        self.current_orders = ()
         self.current_positions = (
             PositionSnapshot(
                 10, "EURUSD", "BUY", Decimal("0.1"), Decimal("1.1"), Decimal("1.09"),
@@ -56,7 +58,7 @@ class FakeBroker:
         return self.current_positions
 
     def orders(self):
-        return ()
+        return self.current_orders
 
     def history_orders(self, start_utc, end_utc):
         return ()
@@ -131,3 +133,21 @@ def test_history_api_failure_does_not_discard_valid_current_positions(tmp_path) 
         assert snapshot["positions_complete"] is True
         assert snapshot["history_complete"] is False
         assert snapshot["history_errors"]["deals"] == "RuntimeError"
+
+
+def test_runtime_adds_pending_order_symbols_to_quote_and_spec_capture(tmp_path) -> None:
+    broker = FakeBroker()
+    broker.current_positions = ()
+    broker.current_orders = (
+        OrderSnapshot(
+            77, "XAGUSD", "BUY_LIMIT", Decimal("0.1"), Decimal("0.1"),
+            Decimal("30"), Decimal("29"), Decimal("31"), datetime.now(timezone.utc)
+        ),
+    )
+    with SQLiteEventJournal(tmp_path / "journal.sqlite3") as journal:
+        runtime = ReadOnlyAgentRuntime(broker, journal, ("EURUSD",))
+        snapshot = runtime.capture_once()
+        assert set(snapshot["symbols"]) == {"EURUSD", "XAGUSD"}
+        assert set(snapshot["quotes"]) == {"EURUSD", "XAGUSD"}
+        assert "XAGUSD" in broker.spec_symbols
+        assert "XAGUSD" in broker.quote_symbols
