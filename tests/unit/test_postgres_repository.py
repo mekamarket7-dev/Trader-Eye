@@ -37,7 +37,10 @@ class FakeConnection:
         self.reject_sequence = reject_sequence
         self.health_row = {
             "role_name": "trader_eye_runtime", "rolsuper": False,
-            "rolbypassrls": False, "schema_usage": True,
+            "rolbypassrls": False, "rolcreatedb": False,
+            "rolcreaterole": False, "rolreplication": False,
+            "schema_usage": True, "can_create_schema": False,
+            "can_create_database": False, "no_table_delete": True,
             "can_select_accounts": True, "can_insert_accounts": True,
             "can_select_snapshots": True, "can_insert_snapshots": True,
             "table_count": 15, "rls_count": 15,
@@ -271,3 +274,15 @@ def test_postgres_repository_health_check_rejects_superuser_or_disabled_rls():
     repository = PostgresBrokerSnapshotRepository(lambda: connection)
     assert repository.health_check() is False
     assert connection.closed is True
+
+
+def test_postgres_repository_health_check_rejects_database_or_delete_privileges():
+    connection = FakeConnection()
+    connection.health_row["can_create_database"] = True
+    repository = PostgresBrokerSnapshotRepository(lambda: connection)
+    assert repository.health_check() is False
+
+    connection = FakeConnection()
+    connection.health_row["no_table_delete"] = False
+    repository = PostgresBrokerSnapshotRepository(lambda: connection)
+    assert repository.health_check() is False

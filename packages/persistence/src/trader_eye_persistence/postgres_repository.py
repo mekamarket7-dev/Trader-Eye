@@ -132,7 +132,10 @@ class PostgresBrokerSnapshotRepository:
             row = db.execute(
                 """
                 SELECT current_user AS role_name, r.rolsuper, r.rolbypassrls,
+                       r.rolcreatedb, r.rolcreaterole, r.rolreplication,
                        has_schema_privilege(current_user, 'trader_eye', 'USAGE') AS schema_usage,
+                       has_schema_privilege(current_user, 'trader_eye', 'CREATE') AS can_create_schema,
+                       has_database_privilege(current_user, current_database(), 'CREATE') AS can_create_database,
                        has_table_privilege(current_user, 'trader_eye.broker_accounts', 'SELECT') AS can_select_accounts,
                        has_table_privilege(current_user, 'trader_eye.broker_accounts', 'INSERT') AS can_insert_accounts,
                        has_table_privilege(current_user, 'trader_eye.account_snapshots', 'SELECT') AS can_select_snapshots,
@@ -143,7 +146,12 @@ class PostgresBrokerSnapshotRepository:
                        (SELECT count(*) FROM pg_class c
                         JOIN pg_namespace n ON n.oid = c.relnamespace
                         WHERE n.nspname = 'trader_eye' AND c.relkind = 'r'
-                          AND c.relrowsecurity) AS rls_count
+                          AND c.relrowsecurity) AS rls_count,
+                       (SELECT bool_and(
+                            NOT has_table_privilege(current_user, c.oid, 'DELETE')
+                        ) FROM pg_class c
+                        JOIN pg_namespace n ON n.oid = c.relnamespace
+                        WHERE n.nspname = 'trader_eye' AND c.relkind = 'r') AS no_table_delete
                 FROM pg_roles r
                 WHERE r.rolname = current_user
                 """
@@ -153,6 +161,12 @@ class PostgresBrokerSnapshotRepository:
                 and _value(row, "role_name") == "trader_eye_runtime"
                 and _value(row, "rolsuper") is False
                 and _value(row, "rolbypassrls") is False
+                and _value(row, "rolcreatedb") is False
+                and _value(row, "rolcreaterole") is False
+                and _value(row, "rolreplication") is False
+                and _value(row, "can_create_schema") is False
+                and _value(row, "can_create_database") is False
+                and _value(row, "no_table_delete") is True
                 and _value(row, "schema_usage") is True
                 and _value(row, "can_select_accounts") is True
                 and _value(row, "can_insert_accounts") is True
