@@ -36,7 +36,7 @@
 - يقرأ Windows Agent `trade_tick_value_loss` من MT5 لحساب stop-loss risk. غياب القيمة ينتج صفرًا ويمنع التقييم بدل الرجوع إلى قيمة عامة غير مؤكدة.
 - `SQLiteRiskDayStateStore` يحفظ UTC risk-day anchor وcash-flow-adjusted high-water mark في SQLite WAL، ويستخدم hash لحساب الحساب بدل تخزين المفتاح الأصلي.
 - أول anchor وأي rollover يجب أن يحدثا ضمن 30 ثانية بعد منتصف الليل UTC. يفشل النظام إذا بدأ منتصف اليوم أو فاتت نافذة rollover. فجوة sampling تتجاوز 60 ثانية تجعل HWM غير صالح ويظل النظام SAFE_HOLD حتى إعادة تأهيل مستقلة.
-- Windows Agent يحمّل سياسة موقعة من `LocalPolicyCache` عند توفير `TRADER_EYE_POLICY_VERIFY_KEY_B64` وملف سياسة صالح. السياسة مرتبطة بالحساب، لها expiry، وترفض rollback أو تكرار version.
+- Windows Agent يتحقق من سياسة Ed25519 عبر `LocalPolicyCache` عند توفير `TRADER_EYE_POLICY_VERIFY_KEY_B64` وملف صالح؛ private key لا يصل إلى Windows. ويمكن تثبيت envelope موثوق عبر `python -m trader_eye_agent.policy_install`. السياسة مرتبطة بالحساب، لها expiry، وترفض rollback أو تكرار version.
 - runtime يحول MT5 deals إلى ledger categories، يحسب `AccountRiskState` ويربطه بـ `policy_id` و`policy_version`. غياب policy أو history أو day anchor أو freshness يؤدي إلى SAFE_HOLD.
 - pre-trade assessment لا يقبل أرقام daily loss/drawdown/open positions من proposal؛ يأخذها من AccountRiskState. كما يرفض ledger قديمًا أو مرتبطًا بإصدار سياسة مختلف، ويستخدم remaining risk budget ويحسب projected margin مع الهامش الحالي.
 - SAFE_HOLD يعرض `null` للقياسات غير المتاحة بدل الإيحاء بأن المخاطر صفر، بينما new-trade budget يساوي صفرًا.

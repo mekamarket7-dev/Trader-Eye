@@ -36,6 +36,7 @@ $env:TRADER_EYE_SEQUENCE_DB = ".\runtime\agent-sequence.sqlite3"
 # Optional signed risk policy. If absent, account_risk_state remains SAFE_HOLD.
 # Ed25519 public verification key only; the private signing key stays with the trusted issuer.
 # $env:TRADER_EYE_POLICY_VERIFY_KEY_B64 = "<base64-public-key>"
+# python -m trader_eye_agent.policy_install .\secure\risk-policy-envelope.json
 # $env:TRADER_EYE_POLICY_CACHE = ".\runtime\risk-policy.json"
 $env:TRADER_EYE_AGENT_INTERVAL_SECONDS = "15"
 $env:TRADER_EYE_HISTORY_REFRESH_SECONDS = "60"
@@ -49,7 +50,7 @@ The Agent loads a locally signed, account-bound risk policy when configured and 
 
 ## Trusted Cloud Core → Supabase persistence
 
-The `trader_eye` schema remains private and is not exposed through PostgREST. Cloud Core connects directly to Supabase PostgreSQL over TLS using the restricted `trader_eye_runtime` login, not a service-role API key. See `docs/23_SUPABASE_BACKEND_INTEGRATION.md` and `docs/24_SUPABASE_RUNTIME_ROLE.md` for role provisioning and runtime setup.
+The `trader_eye` schema remains private and is not exposed through PostgREST. Cloud Core connects directly to Supabase PostgreSQL over TLS using the restricted `trader_eye_runtime` login, not a service-role API key. See `docs/23_SUPABASE_BACKEND_INTEGRATION.md`, `docs/24_SUPABASE_RUNTIME_ROLE.md`, and `docs/28_POLICY_SIGNATURES.md` for role provisioning and runtime setup.
 
 Install the optional dependencies with `python -m pip install -e ".[postgres,cloud,policy]"`. Configure `TRADER_EYE_DATABASE_URL` and `TRADER_EYE_AGENT_KEYS_JSON` only in the Cloud Core secret manager. Each agent credential is bound to one exact broker login, server and deposit currency. Do not put credentials in the Windows client, repository, `.env.example`, or chat.
 

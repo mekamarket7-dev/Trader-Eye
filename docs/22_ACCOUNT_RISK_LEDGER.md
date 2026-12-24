@@ -114,3 +114,6 @@ The Windows Agent now loads a signed policy from `LocalPolicyCache`, converts th
 The Windows Agent accepts `TRADER_EYE_POLICY_VERIFY_KEY_B64`, an Ed25519 public verification key of exactly 32 bytes, and a `TRADER_EYE_POLICY_CACHE` path. The private signing key remains only with a trusted policy issuer/Cloud Core and is never installed on Windows Agents. The cache verifies Ed25519, account binding, policy expiry and monotonic policy versions. The public verification key is distinct from the Cloud Agent ingress HMAC key.
 
 No policy is bundled by default. If the cache or public verification key is absent, the runtime explicitly reports `account_risk_state_status=SAFE_HOLD` and does not invent risk limits. A signed policy issuer, operator approval workflow and authenticated policy delivery are not yet deployed.
+
+
+The Windows policy installer is available as `python -m trader_eye_agent.policy_install <signed-envelope.json>`. It accepts only the Ed25519 public key, validates signature/expiry/identity/version, and atomically installs the envelope. Key generation, private-key custody, signing and rotation requirements are documented in `docs/28_POLICY_SIGNATURES.md`. The production policy issuer and automatic policy-sync endpoint remain unimplemented.

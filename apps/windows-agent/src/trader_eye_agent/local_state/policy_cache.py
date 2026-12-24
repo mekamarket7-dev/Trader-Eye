@@ -44,6 +44,8 @@ class LocalPolicyCache:
                 current = verify_policy_envelope(existing_envelope, self._public_key)
             except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
                 raise PolicyCacheError("existing policy cache is corrupt; manual recovery required") from exc
+            if policy.policy_id != current.policy_id:
+                raise PolicyCacheError("policy identity cannot change in-place")
             if policy.account_login != current.account_login or policy.broker_server != current.broker_server:
                 raise PolicyCacheError("policy account binding cannot change in-place")
             if policy.version <= current.version:
@@ -80,7 +82,7 @@ class LocalPolicyCache:
             raise PolicyCacheError("no cached policy; SAFE_HOLD required")
         try:
             envelope = json.loads(self._path.read_text(encoding="utf-8"))
-            policy = verify_policy_envelope(envelope, self._secret)
+            policy = verify_policy_envelope(envelope, self._public_key)
         except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
             raise PolicyCacheError("cached policy is invalid; SAFE_HOLD required") from exc
         if not policy.issued_at_utc <= now < policy.expires_at_utc:

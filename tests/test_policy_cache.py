@@ -105,3 +105,20 @@ def test_policy_cache_rejects_hmac_envelopes():
     envelope["algorithm"] = "HMAC-SHA256"
     with pytest.raises(ValueError, match="algorithm"):
         cache.install(envelope, NOW)
+
+
+def test_policy_cache_rejects_policy_identity_change(tmp_path):
+    cache = LocalPolicyCache(tmp_path / "policy.json", PUBLIC_KEY)
+    cache.install(sign_policy(policy(), PRIVATE_KEY), NOW)
+    changed = RiskPolicy(
+        policy_id="different-policy", version=2, account_login=123456,
+        broker_server="Demo-Server", issued_at_utc=NOW - timedelta(minutes=1),
+        expires_at_utc=NOW + timedelta(hours=1), allowed_symbols=("EURUSD",),
+        risk_per_trade_fraction=Decimal("0.01"),
+        max_daily_loss_fraction=Decimal("0.03"),
+        max_drawdown_fraction=Decimal("0.10"),
+        max_spread_points=Decimal("30"),
+        max_margin_utilization_fraction=Decimal("0.50"), max_open_positions=3,
+    )
+    with pytest.raises(PolicyCacheError, match="identity"):
+        cache.install(sign_policy(changed, PRIVATE_KEY), NOW)
