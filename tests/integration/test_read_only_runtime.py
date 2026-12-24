@@ -466,3 +466,48 @@ def test_runtime_fails_closed_on_immutable_history_store_conflict(tmp_path):
         assert second["history_complete"] is False
         assert second["history_errors"]["store"] == "BrokerHistoryConflict"
         assert second["account_risk_state_status"] == "SAFE_HOLD"
+
+
+def test_runtime_rejects_policy_excessive_spread_before_risk_state_can_be_ready(tmp_path):
+    now = datetime.now(timezone.utc)
+    policy = RiskPolicy(
+        policy_id="spread-gate", version=1, account_login=123, broker_server="Demo",
+        issued_at_utc=now - timedelta(minutes=1), expires_at_utc=now + timedelta(hours=1),
+        allowed_symbols=("EURUSD",), risk_per_trade_fraction=Decimal("0.01"),
+        max_daily_loss_fraction=Decimal("0.03"), max_drawdown_fraction=Decimal("0.10"),
+        max_spread_points=Decimal("30"), max_margin_utilization_fraction=Decimal("0.50"),
+        max_total_open_risk_fraction=Decimal("0.02"),
+        max_symbol_open_risk_fraction=Decimal("0.015"),
+        max_open_positions=3, kill_switch=False,
+    )
+    private_key = bytes(range(32))
+    public_key = Ed25519PrivateKey.from_private_bytes(private_key).public_key().public_bytes(
+        Encoding.Raw, PublicFormat.Raw
+    )
+    policy_cache = LocalPolicyCache(tmp_path / "risk-policy.json", public_key)
+    policy_cache.install(sign_policy(policy, private_key), now_utc=now)
+
+    broker = FakeBroker()
+
+    def excessive_spread_quote(symbol):
+        captured = datetime.now(timezone.utc)
+        return QuoteSnapshot(
+            symbol, Decimal("1.10000"), Decimal("1.10040"),
+            int(captured.timestamp() * 1000), captured,
+        )
+
+    broker.quote = excessive_spread_quote
+    with SQLiteEventJournal(tmp_path / "journal.sqlite3") as journal:
+        runtime = ReadOnlyAgentRuntime(
+            broker, journal, ("EURUSD",), policy_cache=policy_cache
+        )
+        snapshot = runtime.capture_once()
+
+    assert snapshot["market_data_quality_status"] == "REJECTED"
+    assert "EURUSD:SPREAD_LIMIT_EXCEEDED" in (
+        snapshot["market_data_quality"]["reason_codes"]
+    )
+    assert snapshot["account_risk_state_status"] == RiskLedgerStatus.SAFE_HOLD.value
+    assert "EURUSD:SPREAD_LIMIT_EXCEEDED" in (
+        snapshot["account_risk_state"]["reason_codes"]
+    )
