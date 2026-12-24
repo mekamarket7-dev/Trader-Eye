@@ -100,6 +100,7 @@ def test_sender_maps_snapshot_to_wire_contract_and_marks_history_unverified():
         "quotes": {"EURUSD": {"symbol": "EURUSD"}},
         "positions": [], "orders": [], "deals": [], "historical_orders": [],
         "captured_at_utc": captured,
+        "positions_complete": True,
     }
     payload = build_cloud_snapshot_payload(local)
     assert payload["symbol_specs"] == [{"symbol": "EURUSD"}]
