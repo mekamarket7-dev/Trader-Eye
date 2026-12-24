@@ -398,10 +398,13 @@ def test_pretrade_assessment_sizes_down_to_remaining_symbol_concentration_headro
 
 
 def test_symbol_headroom_cannot_mask_an_invalid_account_wide_trade_budget():
-    selected_policy = make_policy(max_symbol_open_risk_fraction=Decimal("0.015"))
+    selected_policy = make_policy(
+        max_total_open_risk_fraction=Decimal("0.025"),
+        max_symbol_open_risk_fraction=Decimal("0.015"),
+    )
     state = ledger_state(
         open_position_risk=Decimal("100"),
-        remaining_open_risk_capacity=Decimal("100"),
+        remaining_open_risk_capacity=Decimal("150"),
         open_risk_by_symbol=(("EURUSD", Decimal("100")),),
         new_trade_risk_budget=Decimal("150"),
     )
