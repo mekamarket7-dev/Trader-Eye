@@ -171,6 +171,7 @@ def test_snapshot_sync_persists_quotes_and_evidence_transactionally():
     assert "trader_eye.broker_deals" in sql
     assert "trader_eye.risk_ledger_entries" in sql
     assert "trader_eye.account_risk_states" in sql
+    assert "remaining_open_risk_capacity" in sql
     assert "last_request_sequence" in sql
     assert "trader_eye.agent_heartbeats" in sql
     assert all("service_role" not in str(params) for _, params in connection.statements)
@@ -366,3 +367,29 @@ def test_postgres_health_check_requires_login_role_with_backend_membership():
     connection.health_row["backend_role_member"] = False
     repository = PostgresBrokerSnapshotRepository(lambda: connection)
     assert repository.health_check() is False
+
+
+
+def test_ready_risk_state_budget_cannot_exceed_remaining_open_risk_capacity():
+    connection = FakeConnection()
+    account, specs, positions, orders, deals, quotes = fixtures()
+    repository = PostgresBrokerSnapshotRepository(lambda: connection)
+    risk_state = {
+        "status": "READY", "policy_id": "demo-policy", "policy_version": 1,
+        "reason_codes": [], "account_currency": "USD", "equity": "10000",
+        "margin_utilization_fraction": "0", "daily_net_pnl": "0",
+        "daily_loss_amount": "0", "daily_loss_fraction": "0",
+        "drawdown_amount": "0", "drawdown_fraction": "0",
+        "open_position_risk": "150", "remaining_daily_risk_capacity": "150",
+        "remaining_drawdown_capacity": "850", "remaining_open_risk_capacity": "50",
+        "new_trade_risk_budget": "100", "open_positions": 1,
+        "calculated_at_utc": NOW.isoformat(),
+    }
+    with pytest.raises(PersistenceIntegrityError, match="complete risk state"):
+        repository.sync_snapshot(
+            account=account, symbol_specs=specs, positions=positions,
+            orders=orders, deals=deals, quotes=quotes,
+            history_complete=True, positions_complete=True,
+            account_risk_state=risk_state, account_risk_state_status="READY",
+        )
+    assert connection.committed is False

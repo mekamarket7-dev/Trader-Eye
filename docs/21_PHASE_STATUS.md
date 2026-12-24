@@ -2,13 +2,13 @@
 
 آخر تحديث: 2026-12-24  
 الفرع المعتمد: `main` فقط  
-آخر إصدار اجتاز بوابات CI/Package/Security: `851c106fec6a3bf24e7831a6d19df314865c1666`
+آخر إصدار اجتاز بوابات CI/Package/Security: `8ecc4053a823e43aacea2635634ef0c108efe1f6`
 
 ## الترتيب التنفيذي المعتمد
 
 | الترتيب | المسار | الحالة الحالية | ما يمنع الإغلاق |
 |---:|---|---|---|
-| 1 | Account Risk Ledger | IN_PROGRESS — حساب حتمي، risk-day/HWM دائم، signed-policy binding، pre-trade sizing، وMT5 hypothetical margin calculation للكمية الدقيقة | تأهيل broker tick/margin semantics على حساب فعلي، حدود concentration/correlation، buffers للتكاليف والفجوات والانزلاق، واختبار دورة حساب مستمرة على بيانات وسيط موثوقة |
+| 1 | Account Risk Ledger | IN_PROGRESS — حساب حتمي، risk-day/HWM دائم، signed-policy binding، pre-trade sizing، MT5 hypothetical margin calculation، وسقف مستقل لإجمالي مخاطر المراكز المفتوحة محسوب ديناميكيًا من Equity | تأهيل broker tick/margin semantics على حساب فعلي، حدود concentration/correlation، buffers للتكاليف والفجوات والانزلاق، واختبار دورة حساب مستمرة على بيانات وسيط موثوقة |
 | 2 | Cloud Core ↔ Supabase | IN_PROGRESS — PostgreSQL adapter خاص، صلاحيات backend محدودة، RLS، HMAC account-bound ingress، sequence ضد replay، Windows HTTPS sender، mounted secret-file support، hardened Docker Compose template، readiness least-privilege، وruntime role template NOLOGIN منشور ومتحقق | تفعيل LOGIN بكلمة مرور قوية خارج المحادثة، حفظ database URL وagent keys في secret manager، نشر API خلف TLS ingress، وإجراء authenticated write/read + replay smoke test |
 | 3 | Broker Reconciliation | IN_PROGRESS — مطابقة intents/orders/deals/positions، MT5 position identifier، التحقق من symbol وopening/in-out deal origin، تقرير محلي durable، full-history opt-in مع cache، وimmutable intent creation timestamp مع legacy backfill | تأهيل "All History" فعليًا على حساب الوسيط، broker-side intent tag، ومصالحة تشغيلية على حساب حقيقي/تجريبي |
 | 4 | Windows Agent continuity/recovery | IN_PROGRESS — supervised foreground loop كل 15 ثانية، bounded backoff، SQLite WAL journal، risk-day store، history cache، sequence store، Task Scheduler bootstrap، وWindows Credential Manager adapter | تنفيذ Task Scheduler على جهاز Windows، sleep-resume/crash/reboot drills، وتأكيد Credential Manager وMT5 فعليًا |
@@ -46,7 +46,7 @@
 ## Cloud Core وSupabase
 
 - Supabase project: `sbgrzhvgahyxrsbthrid`، الحالة `ACTIVE_HEALTHY`، المنطقة `eu-west-1`.
-- 11 migration منشورة، وآخرها `20261224193053_create_trader_eye_runtime_login_template`؛ تم إنشاء `trader_eye_runtime` كـNOLOGIN template مع عضوية backend verified. توجد 16 جدولًا في schema خاص `trader_eye`; RLS enabled على الجداول الـ16، ولا توجد بيانات تشغيلية حتى آخر فحص.
+- 12 migration منشورة، وآخرها `20261224193053_create_trader_eye_runtime_login_template`؛ تم إنشاء `trader_eye_runtime` كـNOLOGIN template مع عضوية backend verified. توجد 16 جدولًا في schema خاص `trader_eye`; RLS enabled على الجداول الـ16، ولا توجد بيانات تشغيلية حتى آخر فحص.
 - schema غير مكشوف عبر PostgREST. `anon` و`authenticated` لا يملكان schema usage.
 - مجموعة `trader_eye_backend` هي NOLOGIN، ليست superuser، لا تتجاوز RLS، ولا تملك DELETE أو DDL أو صلاحية تنفيذ أوامر وسيط. تم التحقق من column grants مباشرة: يسمح بتحديث حقول الحالة المصرح بها فقط ويرفض تحديث account login وposition stop وorder ticket وagent identity؛ ولا يوجد table-wide UPDATE.
 - Cloud Core يستخدم direct PostgreSQL TLS عبر `TRADER_EYE_DATABASE_URL` وليس service-role API key. HMAC ingress يربط كل agent بـ broker login/server/currency، ويتحقق من timestamp window وbody signature وmonotonic request sequence. API يتحقق من HMAC وحدود الجسم قبل تحليل JSON. readiness يفحص أن runtime هو LOGIN+INHERIT وعضو في `trader_eye_backend`، إضافة إلى column-level UPDATE grants المطلوبة، ويرفض table-wide UPDATE وأي تعديل لحقول هوية الحساب/الأمر/الوكيل.

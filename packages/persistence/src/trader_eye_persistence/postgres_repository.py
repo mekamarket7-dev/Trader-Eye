@@ -493,7 +493,7 @@ class PostgresBrokerSnapshotRepository:
                     raise PersistenceIntegrityError("account risk open-position count differs from broker snapshot")
 
                 def risk_decimal(field: str, *, nullable: bool = False) -> Decimal | None:
-                    raw = state_payload[field]
+                    raw = state_payload.get(field)
                     if raw is None and nullable:
                         return None
                     try:
