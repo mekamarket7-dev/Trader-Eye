@@ -105,6 +105,10 @@ class ReadOnlyAgentRuntime:
             specs = {symbol: self._broker.symbol_spec(symbol) for symbol in symbols_to_capture}
             quotes = {symbol: self._broker.quote(symbol) for symbol in symbols_to_capture}
 
+            intents = (
+                self._execution_state_store.list_all()
+                if self._execution_state_store is not None else ()
+            )
             history_end = datetime.now(timezone.utc)
             history_start = self._history_start_utc or history_end.replace(
                 hour=0, minute=0, second=0, microsecond=0
@@ -197,10 +201,6 @@ class ReadOnlyAgentRuntime:
                 )
             position_reconciliation = reconcile_positions(previous_positions, positions)
             observations = observe_positions(positions, quotes)
-            intents = (
-                self._execution_state_store.list_all()
-                if self._execution_state_store is not None else ()
-            )
             broker_reconciliation = reconcile_broker_state(
                 account=account,
                 positions=positions,
