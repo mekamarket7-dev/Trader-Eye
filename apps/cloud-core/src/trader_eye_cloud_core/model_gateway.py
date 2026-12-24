@@ -153,9 +153,14 @@ class OpenAICompatibleProvider:
             raise ModelProviderError("MODEL_REQUEST_NOT_JSON_SERIALIZABLE", retryable=False) from exc
         if len(body) > MAX_REQUEST_BYTES:
             raise ModelProviderError("MODEL_REQUEST_TOO_LARGE", retryable=False)
-        api_key = read_secret_setting(
-            self._environ, self.config.api_key_env, f"{self.config.api_key_env}_FILE"
-        )
+        try:
+            api_key = read_secret_setting(
+                self._environ, self.config.api_key_env, f"{self.config.api_key_env}_FILE"
+            )
+        except (OSError, ValueError) as exc:
+            raise ModelProviderError(
+                "MODEL_PROVIDER_SECRET_CONFIGURATION_INVALID", retryable=False
+            ) from exc
         if not api_key:
             raise ModelProviderError("MODEL_PROVIDER_SECRET_NOT_CONFIGURED", retryable=False)
         request = Request(
@@ -236,6 +241,7 @@ class SQLiteModelUsageLedger:
             """CREATE INDEX IF NOT EXISTS model_usage_session_day_idx
                ON model_call_reservations(session_id,utc_day)"""
         )
+        self._db.commit()
         self._lock = threading.RLock()
 
     def reserve(
@@ -352,6 +358,8 @@ class ModelGateway:
         required_keys: tuple[str, ...],
     ) -> ModelProviderResult:
         errors: list[str] = []
+        budget_blocked = False
+        attempted = False
         user_size = len(json.dumps(untrusted_data, default=str, ensure_ascii=False))
         estimated_chars = len(task) + user_size + len(_SYSTEM_PROMPT)
         for provider in self._providers:
@@ -367,7 +375,10 @@ class ModelGateway:
                 max_calls_per_day=self._max_calls_per_day,
             )
             if reservation is None:
-                raise ModelBudgetExceeded("daily model budget or call limit reached")
+                budget_blocked = True
+                errors.append(f"{provider.config.name}:BUDGET_OR_CALL_LIMIT")
+                continue
+            attempted = True
             try:
                 result = provider.complete_json(
                     task=task, untrusted_data=untrusted_data, required_keys=required_keys,
@@ -379,4 +390,6 @@ class ModelGateway:
             if result.actual_cost > provider.config.max_cost_per_call:
                 raise ModelBudgetExceeded("actual provider cost exceeded the per-call limit")
             return result
+        if budget_blocked and not attempted:
+            raise ModelBudgetExceeded("daily model budget or call limit reached")
         raise ModelGatewayUnavailable(";".join(errors) or "no provider could complete the task")
