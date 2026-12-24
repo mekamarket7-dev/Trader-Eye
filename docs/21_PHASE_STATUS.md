@@ -32,7 +32,7 @@
 
 ## Account Risk Ledger وRisk Authority
 
-- يحسب ledger: daily net PnL بعد فصل cash flows، daily loss، drawdown من cash-flow-adjusted high-water mark، margin utilization، stop risk للمراكز المفتوحة مجمّعًا حسب الرمز، remaining daily capacity، remaining drawdown capacity، وremaining total-open-risk capacity. حجم الصفقة الجديدة يخضع كذلك إلى remaining per-symbol concentration capacity.
+- يحسب ledger: daily net PnL بعد فصل cash flows، daily loss، drawdown من cash-flow-adjusted high-water mark، margin utilization، stop risk للمراكز المفتوحة مجمّعًا حسب الرمز، remaining daily capacity، remaining drawdown capacity، وremaining total-open-risk capacity. حجم الصفقة الجديدة يخضع كذلك إلى remaining per-symbol concentration capacity؛ إذا كانت سعة الرمز أقل من الميزانية العامة، يقوم pre-trade assessor بتقليص الحجم إلى السعة المتبقية بدل رفض الصفقة بالكامل، مع منع تجاوز السقف.
 - يقرأ Windows Agent `trade_tick_value_loss` من MT5 لحساب stop-loss risk. غياب القيمة ينتج صفرًا ويمنع التقييم بدل الرجوع إلى قيمة عامة غير مؤكدة.
 - `SQLiteRiskDayStateStore` يحفظ UTC risk-day anchor وcash-flow-adjusted high-water mark في SQLite WAL، ويستخدم hash لحساب الحساب بدل تخزين المفتاح الأصلي.
 - أول anchor وأي rollover يجب أن يحدثا ضمن 30 ثانية بعد منتصف الليل UTC. يفشل النظام إذا بدأ منتصف اليوم أو فاتت نافذة rollover. فجوة sampling تتجاوز 60 ثانية تجعل HWM غير صالح ويظل النظام SAFE_HOLD حتى إعادة تأهيل مستقلة.

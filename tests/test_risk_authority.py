@@ -379,3 +379,18 @@ def test_pretrade_assessment_applies_symbol_concentration_ceiling():
     )
     assert result.decision.verdict is RiskVerdict.SAFE_HOLD
     assert "ACCOUNT_RISK_SYMBOL_BUDGET_MISMATCH" in result.decision.reason_codes
+
+
+
+def test_pretrade_assessment_sizes_down_to_remaining_symbol_concentration_headroom():
+    selected_policy = make_policy(max_symbol_open_risk_fraction=Decimal("0.015"))
+    state = ledger_state(
+        open_position_risk=Decimal("100"),
+        remaining_open_risk_capacity=Decimal("100"),
+        open_risk_by_symbol=(("EURUSD", Decimal("100")),),
+        new_trade_risk_budget=Decimal("100"),
+    )
+    result = assess(policy=selected_policy, risk_state=state)
+    assert result.decision.verdict is RiskVerdict.APPROVE
+    assert result.approved_volume == Decimal("0.10")
+    assert result.estimated_loss_at_stop == Decimal("50.00")
