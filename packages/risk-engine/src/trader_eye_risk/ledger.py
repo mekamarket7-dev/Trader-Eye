@@ -72,7 +72,8 @@ class AccountRiskState:
     remaining_daily_risk_capacity: Decimal | None
     new_trade_risk_budget: Decimal
     open_positions: int
-    calculated_at_utc: datetime    remaining_drawdown_capacity: Decimal | None = None
+    calculated_at_utc: datetime
+    remaining_drawdown_capacity: Decimal | None = None
     remaining_open_risk_capacity: Decimal | None = None
 
 

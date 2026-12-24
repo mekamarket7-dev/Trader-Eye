@@ -41,7 +41,8 @@ class RiskPolicy:
     risk_per_trade_fraction: Decimal
     max_daily_loss_fraction: Decimal
     max_drawdown_fraction: Decimal
-    max_spread_points: Decimal    max_margin_utilization_fraction: Decimal
+    max_spread_points: Decimal
+    max_margin_utilization_fraction: Decimal
     max_total_open_risk_fraction: Decimal
     max_open_positions: int
     kill_switch: bool = False
