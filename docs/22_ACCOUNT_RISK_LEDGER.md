@@ -171,3 +171,11 @@ budget does not exceed any of its three source ceilings: remaining daily-loss
 capacity, remaining maximum-drawdown capacity, or current equity multiplied by
 the signed per-trade risk fraction. Missing capacity metrics or any mismatch
 returns SAFE_HOLD before volume sizing.
+
+
+## Runtime deal-input validation
+
+`RiskLedgerDeal` validates the runtime type of its category, currency, idempotency
+key and Decimal amount. An unrecognized category is rejected at construction
+rather than silently skipped by the ledger's identity-based category branches.
+This is a fail-closed boundary for callers outside the Windows Agent as well.

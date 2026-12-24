@@ -34,11 +34,19 @@ class RiskLedgerDeal:
     category: DealCategory
 
     def __post_init__(self) -> None:
-        if not self.idempotency_key.strip() or len(self.idempotency_key) > 200:
+        if (
+            not isinstance(self.idempotency_key, str)
+            or not self.idempotency_key.strip()
+            or len(self.idempotency_key) > 200
+        ):
             raise ValueError("idempotency_key must contain 1..200 characters")
         _require_utc(self.occurred_at_utc, "occurred_at_utc")
-        if not self.amount.is_finite() or not self.currency.strip():
-            raise ValueError("deal amount and currency must be valid")
+        if not isinstance(self.amount, Decimal) or not self.amount.is_finite():
+            raise ValueError("deal amount must be a finite Decimal")
+        if not isinstance(self.currency, str) or not self.currency.strip():
+            raise ValueError("deal currency must be a non-empty string")
+        if not isinstance(self.category, DealCategory):
+            raise ValueError("deal category must be a recognized DealCategory")
 
 
 class RiskLedgerStatus(StrEnum):

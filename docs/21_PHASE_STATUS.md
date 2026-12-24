@@ -2,7 +2,7 @@
 
 آخر تحديث: 2026-12-24  
 الفرع المعتمد: `main` فقط  
-آخر إصدار اجتاز بوابات CI/Package/Security: `301722be0da85af4c1ca039a56d913bc715e0f5d`
+آخر إصدار اجتاز بوابات CI/Package/Security: `827eee42858086f2f9d8abc04a36fc3479c1aef0`
 
 ## الترتيب التنفيذي المعتمد
 
@@ -40,7 +40,7 @@
 - runtime يحول MT5 deals إلى ledger categories، يحسب `AccountRiskState` ويربطه بـ `policy_id` و`policy_version`. غياب policy أو history أو day anchor أو freshness يؤدي إلى SAFE_HOLD.
 - pre-trade assessment لا يقبل أرقام daily loss/drawdown/open positions أو margin assumptions من proposal؛ يأخذ قياسات الحساب من AccountRiskState ويحسب الحجم من remaining risk budget. يطلب MT5 `order_calc_margin` للكمية النهائية بالضبط، ويرفض نتيجة margin غير صالحة أو غير متاحة، ويشترط بقاء الهامش المتوقع دون حد السياسة.
 - SAFE_HOLD يعرض `null` للقياسات غير المتاحة بدل الإيحاء بأن المخاطر صفر، بينما new-trade budget يساوي صفرًا.
-- الاختبارات المتخصصة: 24 لـ Account Risk Ledger (تشمل pending-order fail-closed وdrawdown headroom)، 9 لـ risk-day state، 29 لـ policy/pre-trade assessment (تشمل daily/drawdown/per-trade budget ceilings)، و2 لـ Windows Credential Manager secret validation.
+- الاختبارات المتخصصة: 24 لـ Account Risk Ledger (تشمل pending-order fail-closed وdrawdown headroom؛ أضيف الآن تحقق runtime لأنواع deal category/amount والاختبارات الجديدة بانتظار CI)، 9 لـ risk-day state، 29 لـ policy/pre-trade assessment (تشمل daily/drawdown/per-trade budget ceilings)، و2 لـ Windows Credential Manager secret validation.
 - تم نشر migration رقم 10 لإضافة عمود `remaining_drawdown_capacity` إلى `account_risk_states` والتحقق من وجوده وقيد READY على Supabase. ما زال يلزم qualification فعلي لـ `trade_tick_value_loss` و`order_calc_margin` على حساب الوسيط ولكل فئة أصول/عملة، حدود concentration/correlation قابلة للتدقيق، احتياطيات commission/swap/slippage/gap، واختبار دورة حساب كاملة على حساب محدد. تكلفة commission/swap لا تخصم مرة ثانية من PnL لأنها داخلة بالفعل في Equity.
 
 ## Cloud Core وSupabase

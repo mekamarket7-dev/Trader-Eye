@@ -312,3 +312,30 @@ def test_new_trade_budget_is_capped_by_remaining_maximum_drawdown_headroom():
     assert state.remaining_drawdown_capacity == Decimal("50")
     assert state.remaining_daily_risk_capacity == Decimal("271.50")
     assert state.new_trade_risk_budget == Decimal("50")
+
+
+
+def test_ledger_deal_rejects_unrecognized_category_instead_of_ignoring_amount():
+    with pytest.raises(ValueError, match="recognized DealCategory"):
+        RiskLedgerDeal(
+            "unknown-category",
+            NOW - timedelta(minutes=1),
+            Decimal("-500"),
+            "USD",
+            "UNKNOWN",  # type: ignore[arg-type]
+        )
+
+
+def test_ledger_deal_rejects_non_decimal_amount_and_invalid_identity():
+    with pytest.raises(ValueError, match="finite Decimal"):
+        RiskLedgerDeal(
+            "bad-amount",
+            NOW - timedelta(minutes=1),
+            100,  # type: ignore[arg-type]
+            "USD",
+            DealCategory.TRADING,
+        )
+    with pytest.raises(ValueError, match="idempotency_key"):
+        RiskLedgerDeal(
+            "", NOW - timedelta(minutes=1), Decimal("1"), "USD", DealCategory.TRADING,
+        )
