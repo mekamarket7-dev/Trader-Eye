@@ -67,6 +67,8 @@ class ExecutionIntent:
     state: ExecutionState
     broker_order_id: str | None
     updated_at_utc: datetime
+    created_at_utc: datetime | None = None
+    created_at_verified: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,7 +111,9 @@ class ExecutionStateStore:
                 intent_json TEXT NOT NULL,
                 state TEXT NOT NULL,
                 broker_order_id TEXT,
-                updated_at_utc TEXT NOT NULL
+                updated_at_utc TEXT NOT NULL,
+                created_at_utc TEXT NOT NULL,
+                created_at_verified INTEGER NOT NULL DEFAULT 1 CHECK (created_at_verified IN (0, 1))
             );
             CREATE TABLE IF NOT EXISTS execution_events (
                 sequence INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -123,6 +127,46 @@ class ExecutionStateStore:
             CREATE INDEX IF NOT EXISTS idx_execution_events_key
                 ON execution_events(idempotency_key, sequence);
         """)
+        columns = {
+            str(row["name"]) for row in self._db.execute("PRAGMA table_info(execution_intents)")
+        }
+        if "created_at_utc" not in columns:
+            self._db.execute(
+                "ALTER TABLE execution_intents ADD COLUMN created_at_utc TEXT NOT NULL DEFAULT ''"
+            )
+        if "created_at_verified" not in columns:
+            self._db.execute(
+                "ALTER TABLE execution_intents ADD COLUMN created_at_verified INTEGER NOT NULL DEFAULT 0"
+            )
+        self._db.execute(
+            """
+            UPDATE execution_intents
+            SET created_at_utc = COALESCE(
+                (
+                    SELECT MIN(event.occurred_at_utc)
+                    FROM execution_events AS event
+                    WHERE event.idempotency_key = execution_intents.idempotency_key
+                      AND event.previous_state IS NULL
+                      AND event.state = 'PREPARED'
+                ),
+                updated_at_utc
+            )
+            WHERE created_at_utc = ''
+            """
+        )
+        self._db.execute(
+            """
+            UPDATE execution_intents
+            SET created_at_verified = 1
+            WHERE created_at_verified = 0
+              AND EXISTS (
+                  SELECT 1 FROM execution_events AS event
+                  WHERE event.idempotency_key = execution_intents.idempotency_key
+                    AND event.previous_state IS NULL
+                    AND event.state = 'PREPARED'
+              )
+            """
+        )
 
     @staticmethod
     def _canonical(value: dict[str, Any]) -> str:
@@ -137,6 +181,8 @@ class ExecutionStateStore:
             str(row["idempotency_key"]), str(row["intent_hash"]),
             json.loads(str(row["intent_json"])), ExecutionState(str(row["state"])),
             row["broker_order_id"], _parse_time(str(row["updated_at_utc"])),
+            _parse_time(str(row["created_at_utc"])) if row["created_at_utc"] else None,
+            bool(row["created_at_verified"]),
         )
 
     def prepare(self, idempotency_key: str, intent: dict[str, Any]) -> ExecutionIntent:
@@ -159,9 +205,10 @@ class ExecutionStateStore:
                     return self._intent_from_row(row)
                 self._db.execute(
                     """INSERT INTO execution_intents
-                    (idempotency_key,intent_hash,intent_json,state,broker_order_id,updated_at_utc)
-                    VALUES (?,?,?,?,NULL,?)""",
-                    (key, digest, intent_json, ExecutionState.PREPARED.value, now),
+                    (idempotency_key,intent_hash,intent_json,state,broker_order_id,updated_at_utc,
+                     created_at_utc,created_at_verified)
+                    VALUES (?,?,?,?,NULL,?,?,1)""",
+                    (key, digest, intent_json, ExecutionState.PREPARED.value, now, now),
                 )
                 self._db.execute(
                     """INSERT INTO execution_events

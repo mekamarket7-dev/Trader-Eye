@@ -13,6 +13,7 @@ from trader_eye_domain.models import (
 )
 from trader_eye_persistence.risk_day_state import SQLiteRiskDayStateStore
 from trader_eye_persistence.sqlite_journal import SQLiteEventJournal
+from trader_eye_reconciliation.execution_state import ExecutionStateStore
 from trader_eye_risk.ledger import RiskLedgerStatus
 from trader_eye_risk.policy import RiskPolicy, sign_policy
 
@@ -218,7 +219,9 @@ def test_open_position_older_than_operator_attested_history_start_blocks_complet
         )
         snapshot = runtime.capture_once()
         assert snapshot["history_complete"] is False
-        assert snapshot["history_errors"]["coverage"] == "duplicate_or_out_of_window_broker_history"
+        assert snapshot["history_errors"]["coverage"] == (
+            "unverified_intent_or_duplicate_or_out_of_window_broker_history"
+        )
 
 
 def test_runtime_reuses_recent_history_snapshot_instead_of_refetching_each_cycle(tmp_path):
@@ -279,3 +282,29 @@ def test_runtime_binds_account_ledger_to_signed_policy_and_holds_without_day_anc
     assert state["status"] == RiskLedgerStatus.SAFE_HOLD.value
     assert "RISK_DAY_STATE_UNAVAILABLE" in state["reason_codes"]
     assert state["new_trade_risk_budget"] == "0"
+
+
+def test_unverified_or_pre_window_execution_intent_blocks_full_history_coverage(tmp_path):
+    broker = FakeBroker()
+    now = datetime.now(timezone.utc)
+    history_start = now - timedelta(days=1)
+    with (
+        SQLiteEventJournal(tmp_path / "journal.sqlite3") as journal,
+        ExecutionStateStore(tmp_path / "execution.sqlite3") as execution_store,
+    ):
+        execution_store.prepare("legacy-intent", {"symbol": "EURUSD"})
+        execution_store._db.execute(
+            "UPDATE execution_intents SET created_at_utc=?, created_at_verified=0 "
+            "WHERE idempotency_key=?",
+            ((now - timedelta(days=2)).isoformat(), "legacy-intent"),
+        )
+        runtime = ReadOnlyAgentRuntime(
+            broker, journal, ("EURUSD",), execution_store,
+            history_start_utc=history_start,
+            history_coverage_confirmed=True,
+        )
+        snapshot = runtime.capture_once()
+        assert snapshot["history_complete"] is False
+        assert snapshot["history_errors"]["coverage"] == (
+            "unverified_intent_or_duplicate_or_out_of_window_broker_history"
+        )

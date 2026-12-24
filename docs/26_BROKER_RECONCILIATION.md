@@ -45,3 +45,8 @@ This reconciliation layer is a safety gate, not an execution adapter. Demo and l
 The Windows Agent entry point now runs a foreground supervisor until SIGINT/SIGTERM, with a configurable capture interval (default 15 seconds), bounded exponential retry backoff (default maximum 60 seconds), graceful stop and local journal preservation. The most recent successfully retrieved broker history is cached in memory and refreshed at a separate interval (default 60 seconds), while account, current positions, active orders, symbol specifications and quotes are refreshed every cycle. A history refresh error revokes `history_complete` until a successful refresh; stale history is never silently treated as complete.
 
 This is a supervised foreground process, not yet a registered Windows Service or Task Scheduler deployment. Watchdog/auto-start installation, process crash/reboot drills, Windows Credential Manager integration and actual MT5 terminal qualification remain open.
+
+
+## Durable intent creation-time coverage
+
+The local execution-intent store now persists an immutable `created_at_utc` and a `created_at_verified` flag. New intents are verified at prepare time. Existing databases are migrated by recovering the original timestamp from the first append-only `PREPARED` event; legacy rows without that event retain an unverified flag. Full-history attestation is rejected if any intent's creation time is unverified or predates `TRADER_EYE_HISTORY_START_UTC`. The runtime no longer uses `updated_at_utc` as a substitute for creation time.

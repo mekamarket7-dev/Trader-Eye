@@ -187,7 +187,9 @@ class ReadOnlyAgentRuntime:
                 and records_in_window
             )
             if self._history_coverage_confirmed and not history_complete and not history_errors:
-                history_errors["coverage"] = "duplicate_or_out_of_window_broker_history"
+                history_errors["coverage"] = (
+                    "unverified_intent_or_duplicate_or_out_of_window_broker_history"
+                )
 
             risk_day_state: dict[str, Any] | None = None
             risk_day_state_error: str | None = None
