@@ -49,7 +49,7 @@ def evaluate_bar_series_quality(
         _require_utc(opened, f"expected_open_times_utc[{index}]")
     if len(set(expected)) != len(expected):
         raise ValueError("expected_open_times_utc must not contain duplicates")
-    if any(left >= right for left, right in zip(expected, expected[1:])):
+    if any(left >= right for left, right in zip(expected, expected[1:], strict=False)):
         raise ValueError("expected_open_times_utc must be strictly increasing")
 
     reasons: list[str] = []
@@ -65,7 +65,7 @@ def evaluate_bar_series_quality(
         opens = tuple(bar.open_time_utc for bar in bars)
         if len(set(opens)) != len(opens):
             reasons.append("BAR_DUPLICATE_TIMESTAMP")
-        if any(left >= right for left, right in zip(opens, opens[1:])):
+        if any(left >= right for left, right in zip(opens, opens[1:], strict=False)):
             reasons.append("BAR_ORDER_INVALID")
         for index, bar in enumerate(bars):
             if bar.open_time_utc >= now_utc:
