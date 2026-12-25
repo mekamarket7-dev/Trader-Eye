@@ -43,7 +43,7 @@ The Agent attaches to the locally running MT5 terminal; it does not log in with 
 
 ## Trusted Cloud Core → Supabase persistence
 
-The `trader_eye` schema is private and not exposed through PostgREST. Migration 14, `20261225010000_enforce_database_principal_account_isolation`, is applied in production. The schema has 17 tables with RLS enabled. Each Agent must connect through its own PostgreSQL LOGIN principal; the shared `trader_eye_runtime` role remains NOLOGIN and is no longer a member of `trader_eye_backend`.
+The `trader_eye` schema is private and not exposed through PostgREST. Migration 14, `20261225015257_enforce_database_principal_account_isolation`, is applied in production. The schema has 17 tables with RLS enabled. Each Agent must connect through its own PostgreSQL LOGIN principal; the shared `trader_eye_runtime` role remains NOLOGIN and is no longer a member of `trader_eye_backend`.
 
 Cloud Core expects two secret-manager maps:
 - `TRADER_EYE_AGENT_DATABASE_URLS_JSON` (or `TRADER_EYE_AGENT_DATABASE_URLS_JSON_FILE`): one TLS PostgreSQL URL per Agent ID.
@@ -72,4 +72,4 @@ A deterministic OHLC backtester, fold-local walk-forward runner, IID trade boots
 
 ## Evidence
 
-The current main commit is `147e10234d54f8cab4469e6c57c24631171e9103`. CI, Security, and Package Check all succeeded on this commit; CI reports 292 passing tests. This does not prove deployed Cloud Core, live Windows/MT5 operation, broker qualification, Demo performance, or live-trading readiness.
+The current main commit is `933bd61e05f65ecba8d149c938bb1dfea52b2f87`. CI, Security, and Package Check all succeeded on this exact commit (workflow run 286); CI reports 292 passing tests and the empty-PostgreSQL migration rebuild plus database-principal isolation job succeeded. This does not prove deployed Cloud Core, authenticated production Agent traffic, live Windows/MT5 operation, broker qualification, Demo performance, or live-trading readiness.
