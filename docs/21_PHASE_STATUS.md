@@ -143,3 +143,13 @@
 - No production Agent LOGIN/mapping, Cloud Core deployment, authenticated production write/read/replay smoke test, Windows device qualification, or MT5 broker qualification has been demonstrated. Do not treat the CI isolation test as a production runtime test.
 - Branch-protection status could not be read through the connected GitHub integration (HTTP 403); therefore this report makes no claim that `main` is protected. Verify in repository Settings with an account that has administration visibility.
 - This refresh supersedes earlier status statements in this document that said CI had not run on `933bd61` or that migration 14 was not applied. Earlier entries remain as dated history, not current state.
+
+
+## Agent onboarding implementation — 2026-12-25
+
+- Added `scripts/provision_agent_principal.py`: operator-run per-Agent PostgreSQL LOGIN provisioning with deterministic role naming, account-binding row in `agent_principals`, explicit least-privilege role attributes, dedicated database URL, and random 384-bit HMAC key. It refuses conflicting Agent/account mappings and refuses overwriting an existing local secret bundle.
+- Added `tests/unit/test_agent_provisioning.py` for identity validation, role-name derivation, TLS/pooler rejection, and safe URL construction. Latest CI at `bbd96280198251a4adf3fc97e4546728cfd079be`: 302 tests passed; Ruff, Mypy, package build, Cloud Core Docker build, empty PostgreSQL rebuild, 17-table/28-policy verification, and agent-a/agent-b/unmapped-principal isolation all passed. Security and Package Check also succeeded on this exact SHA.
+- Added `docs/36_AGENT_PROVISIONING.md` with operator steps and acceptance gates. Generated secrets are written locally under `.secrets/`, now gitignored; no credentials are stored in the repository.
+- Created separate Railway project `trader-eye-cloud-core` and empty `cloud-core` service, with Dockerfile and readiness configuration. GitHub source is staged on `main`; no deployment, compute instance, or secret variables have been activated. Staged patch ID: `47c7a40b-3d2a-4fba-8a73-009cf6cccc c7` (confirm the exact current patch in Railway before activation).
+- Not yet run: real Supabase Agent LOGIN provisioning, Railway sealed-variable configuration, first Cloud Core deployment, authenticated production snapshot/bar ingestion, Windows Credential Manager setup, and Demo MT5 smoke tests. User is preparing the Demo account independently.
+- MT5 remains READ_ONLY; no live or Demo order-send capability was enabled.
