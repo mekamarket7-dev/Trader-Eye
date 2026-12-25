@@ -2,7 +2,7 @@
 
 آخر تحديث: 2026-12-25  
 الفرع المعتمد: `main` فقط  
-آخر commit اجتاز بوابات CI/Package/Security: `1bb56bf4003c88fe084645e4e9d30dde06703163` — 291 اختبارًا ناجحًا
+آخر commit اجتاز بوابات CI/Package/Security: `87542798c0126d5d18c86b82fc8b4aa55cce1b0e` — 292 اختبارًا ناجحًا
 
 ## الترتيب التنفيذي المعتمد
 
@@ -24,8 +24,8 @@
 
 - المستودع: `mekamarket7-dev/Trader-Eye`
 - الفرع: `main`
-- آخر commit برمجي اجتاز جميع البوابات: `1bb56bf4003c88fe084645e4e9d30dde06703163`
-- GitHub CI على SHA نفسه: Ruff passed، mypy passed، و291 اختبارًا ناجحًا؛ كما نجح بناء التوزيعات وصورة Cloud Core.
+- آخر commit برمجي اجتاز جميع البوابات: `87542798c0126d5d18c86b82fc8b4aa55cce1b0e`
+- GitHub CI على SHA نفسه: Ruff passed، mypy passed، و292 اختبارًا ناجحًا؛ كما نجح بناء التوزيعات وصورة Cloud Core.
 - Package Check: success، وSecurity: success على SHA نفسه.
 - Security: success، بما يشمل dependency audit وsecret scan.
 - لا يعني نجاح CI أن MT5 أو Windows أو Supabase runtime قد تم تشغيلهم فعليًا.
@@ -80,7 +80,7 @@
 - AgentEvidence يوحّد agent/school/version/regime/source quality/freshness/evidence/counter-evidence/invalidation/limitations. Scenario synthesizer يطلب مصدرين مستقلين على الأقل ويرفض إعادة عدّ source ID مشترك.
 - Model gateway يدعم OpenAI-compatible HTTPS JSON mode، secret env/file، منع redirects، response/request limits، provider fallback وSQLite spend reservations. لم يتم ضبط أي provider endpoint أو API key، ولم يتم ربطه بعد بمسار orchestration تشغيلي.
 - Strategy Lab: backtest OHLC يدخل عند الشمعة التالية، ويعالج gaps وsame-bar stop/target بصورة محافظة، ويخصم التكاليف المهيأة. Walk-forward ينشئ strategy instance لكل fold ويمنع تداخل test windows. Monte Carlo هو IID trade bootstrap فقط. Experiment registry append-only ويكشف تعديل السجل بالـhash. هذه أدوات تنفيذية وليست نتائج أداء؛ لم تُشغل بعد على dataset وسيط حقيقي أو strategy مؤهلة.
-- CI على `1bb56bf4003c88fe084645e4e9d30dde06703163`: 291 passed، Ruff/mypy/build/Cloud Core image/Package Check/Security جميعها success.
+- CI على `87542798c0126d5d18c86b82fc8b4aa55cce1b0e`: 292 passed، Ruff/mypy/build/Cloud Core image/Package Check/Security جميعها success.
 
 ## الحالة الفعلية والقيود
 
@@ -110,4 +110,14 @@
 - price_action.py لا يؤكد swing إلا بعد إغلاق آخر شمعة في نافذة التأكيد؛ التقارير تستخدم close-time وليس open-time لتجنب look-ahead.
 - technical.py ينتج RSI/MACD/ATR/Bollinger/Stochastic. regime.py يستخدم Wilder ADX وATR/efficiency/breakout metrics. عتبات regime لا تُفعل افتراضيًا؛ يلزم ضبط per-series عبر TRADER_EYE_REGIME_THRESHOLDS_JSON.
 - Windows Agent يدمج OHLC ingestion والتحليل في snapshot وسجل محلي. أضيف Cloud OHLC batch sender وaccount-scoped repository وmigration رقم 13؛ migration مطبقة على الإنتاج، لكن Cloud Core لم ينشر بعد، لذلك لا يوجد authenticated cloud ingestion proof.
-- أحدث CI موثق على SHA 1bb56bf4003c88fe084645e4e9d30dde06703163: 291 passed. هذه اختبارات deterministic fixtures وليست تأهيلًا لوسيط حقيقي.
+- أحدث CI موثق على SHA 1bb56bf4003c88fe084645e4e9d30dde06703163: 292 passed. هذه اختبارات deterministic fixtures وليست تأهيلًا لوسيط حقيقي.
+
+
+## تنفيذ 2026-12-25 — Red Team remediation
+
+- `main` HEAD: `87542798c0126d5d18c86b82fc8b4aa55cce1b0e`.
+- CI: `292 passed`; Ruff, Mypy, distributions and Cloud Core image build all succeeded. Empty PostgreSQL 17 rebuild, 17-table RLS/grant verification, and two-Agent plus unmapped-principal isolation tests succeeded.
+- Security and Package Check also succeeded on the same HEAD.
+- Migration 14 and per-Agent connection code are staged in GitHub only. Production Supabase still has 13 applied migrations; no production migration, role, credential, or data change was made.
+- Database connection isolation is a partial mitigation, not full Cloud Core host-compromise containment; per-Agent process/secret isolation remains open.
+- No Cloud Core deployment, authenticated production write/read, Windows Agent/MT5 qualification, or Demo trading acceptance has been completed.
