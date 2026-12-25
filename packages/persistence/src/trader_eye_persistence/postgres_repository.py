@@ -157,6 +157,8 @@ class PostgresBrokerSnapshotRepository:
             raise ValueError("broker_name is required")
         if connection_factory is not None and agent_connection_factory is not None:
             raise ValueError("provide only one database connection factory")
+        self._connect_for_agent: Callable[[str], DatabaseConnection]
+        self._configured_agent_ids: tuple[str, ...]
         if connection_factory is not None:
             self._connect_for_agent = lambda _agent_id: connection_factory()
             self._configured_agent_ids = ("test-agent",)
