@@ -56,3 +56,7 @@ The migration is not considered qualified until PostgreSQL integration tests pro
 - all existing least-privilege grants remain intact.
 
 Production application of this migration and creation of Agent LOGIN roles require a separate explicit operator approval. No broker order execution is introduced by this change.
+
+## Residual threat boundary — full Cloud Core compromise
+
+Per-Agent PostgreSQL principals prevent a query running on Agent A's connection from reading or changing Agent B's rows, even if application code accidentally supplies the wrong account ID. They also prevent a caller-controlled GUC or `SET ROLE` from changing that connection's mapped identity. They do **not**, by themselves, contain a full Cloud Core process/host compromise: the current single Cloud Core process is configured with the full Agent-key map and the full per-Agent database-URL map, so a process-level attacker could obtain other Agents' credentials. Treat the migration as database-enforced connection isolation and SQL-injection blast-radius reduction, not as complete host-compromise isolation. The remaining high-assurance control is per-Agent worker/process isolation with one Agent's secrets per worker (or an independently authorized credential broker), followed by cross-worker penetration tests. Do not mark the original P1 threat fully closed until that boundary is implemented and tested.
