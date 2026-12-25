@@ -6,6 +6,24 @@ The Windows Agent requests closed OHLC bars from the read-only MT5 adapter using
 
 The adapter treats None from MT5 as an API failure, not as an empty market. Bars are validated before storage. SQLite uses WAL and FULL synchronous mode, account-scoped keys, a unique series/time key and immutable payload hashes. A conflicting revision of a previously stored closed bar is surfaced as an error rather than silently overwritten. The fetch window overlaps the latest stored bar so a broker revision of the most recent candle is detectable. Capture time is observation metadata and is excluded from the immutable content fingerprint; changed OHLC/spread/volume still raises a conflict.
 
+## Analysis quality gate
+
+Before price-action, technical-indicator or regime analysis is computed, the runtime
+passes the stored series through `evaluate_bar_series_quality`. The gate checks
+symbol/timeframe consistency, strict chronological order, duplicate timestamps,
+closed-bar status and latest-bar age. The runtime currently uses a latest-bar
+freshness ceiling of two timeframe intervals (minimum 60 seconds). A rejected
+series is marked `QUALITY_REJECTED`; all downstream analysis components are
+marked `DATA_QUALITY_REJECTED` and no indicator or regime report is emitted.
+
+The runtime supplies the timestamps actually present in storage as the expected
+set. This validates ordering and identity but does not prove that no bars are
+missing. Replay separately reports unclassified gaps. A broker/session calendar
+must be connected before gaps can be classified as missing market data rather
+than weekends, holidays or broker session breaks. The freshness ceiling is an
+engineering guard, not a broker-qualified session policy; it can intentionally
+suppress analysis when the market is closed.
+
 ## Replay contract
 
 'replay_bars' requires a single symbol/timeframe, strict chronological order, unique timestamps and timeframe-aligned intervals. It emits frames with only prior bars plus the current bar; no future bar is exposed to a decision frame. Missing intervals are reported as 'UNCLASSIFIED_SESSION_GAP'. They are not automatically labelled data loss because weekends, holidays and broker session breaks require a broker-specific calendar.
