@@ -2,14 +2,14 @@
 
 آخر تحديث: 2026-12-25  
 الفرع المعتمد: `main` فقط  
-آخر commit اجتاز بوابات CI/Package/Security: `87542798c0126d5d18c86b82fc8b4aa55cce1b0e` — 292 اختبارًا ناجحًا
+آخر commit اجتاز بوابات CI/Package/Security: `147e10234d54f8cab4469e6c57c24631171e9103` — 292 اختبارًا ناجحًا
 
 ## الترتيب التنفيذي المعتمد
 
 | الترتيب | المسار | الحالة الحالية | ما يمنع الإغلاق |
 |---:|---|---|---|
 | 1 | Account Risk Ledger | IN_PROGRESS — حساب حتمي، risk-day/HWM دائم، signed-policy binding، pre-trade sizing، MT5 hypothetical margin calculation، سقف إجمالي للمخاطر المفتوحة وسقف تركّز مستقل لكل symbol محسوبان ديناميكيًا من Equity | تأهيل broker tick/margin semantics على حساب فعلي، حدود concentration/correlation، buffers للتكاليف والفجوات والانزلاق، واختبار دورة حساب مستمرة على بيانات وسيط موثوقة |
-| 2 | Cloud Core ↔ Supabase | IN_PROGRESS — كل ما سبق، إضافة إلى Cloud OHLC batch-sync service وaccount-scoped idempotent `market_bars` repository وHMAC/sequence replay protection؛ 13 migrations مطبقة على Supabase، وmigration رقم 14 لعزل الحسابات حسب database principal مضافة إلى `main` ولم تُطبق على الإنتاج | تطبيق Migration 14 بعد الموافقة؛ provision دور LOGIN منفصل لكل Agent وربطه في `agent_principals`؛ تشغيل Cloud Core باستخدام خريطة URLs منفصلة، نشر API خلف TLS ingress، ثم authenticated OHLC write/read + replay smoke test |
+| 2 | Cloud Core ↔ Supabase | IN_PROGRESS — كل ما سبق، إضافة إلى Cloud OHLC batch-sync service وaccount-scoped idempotent `market_bars` repository وHMAC/sequence replay protection؛ 13 migrations مطبقة على Supabase، وmigration رقم 14 لعزل الحسابات حسب database principal مضافة إلى `main` ولم تُطبق على الإنتاج | provision دور LOGIN منفصل لكل Agent وربطه في `agent_principals`؛ تشغيل Cloud Core باستخدام خريطة URLs منفصلة، نشر API في مشروع Railway مستقل لـTrader Eye خلف TLS ingress، ثم authenticated DEMO write/read + replay smoke test |
 | 3 | Broker Reconciliation | IN_PROGRESS — مطابقة intents/orders/deals/positions، MT5 position identifier، التحقق من symbol وopening/in-out deal origin، tags حتمية account-scoped بـmagic/comment لاستعادة SUBMISSION_UNKNOWN، وتخزين تاريخ الوسيط محليًا بصورة durable | توصيل tag في MT5 submission adapter، تأهيل احتفاظ الوسيط بالـmagic/comment، تأهيل "All History" فعليًا، ومصالحة تشغيلية على حساب Demo |
 | 4 | Windows Agent continuity/recovery | IN_PROGRESS — supervised foreground loop كل 15 ثانية، bounded backoff، SQLite WAL journal مع تحقق hash-chain عند startup فقط، risk-day store، durable broker-history store، sequence store، stale-history fail-closed بعد 60 ثانية، Task Scheduler bootstrap، وWindows Credential Manager adapter | تنفيذ Task Scheduler على جهاز Windows، sleep-resume/crash/reboot drills، وتأكيد Credential Manager وMT5 فعليًا |
 | 5 | Risk Authority gates | IN_PROGRESS — Ed25519 policy verification، offline signer، Windows policy installer، policy version binding، AccountRiskState، broker-calculated hypothetical margin، وfail-closed assessment | policy issuer/approval/distribution المركزي، تثبيت سياسة kill-switch على Windows في تمرين فعلي، تشغيل دورة كاملة على MT5، واستكمال حدود المحفظة والتأهيل التشغيلي |
@@ -24,7 +24,7 @@
 
 - المستودع: `mekamarket7-dev/Trader-Eye`
 - الفرع: `main`
-- آخر commit برمجي اجتاز جميع البوابات: `87542798c0126d5d18c86b82fc8b4aa55cce1b0e`
+- آخر commit اجتاز جميع البوابات: `147e10234d54f8cab4469e6c57c24631171e9103`
 - GitHub CI على SHA نفسه: Ruff passed، mypy passed، و292 اختبارًا ناجحًا؛ كما نجح بناء التوزيعات وصورة Cloud Core.
 - Package Check: success، وSecurity: success على SHA نفسه.
 - Security: success، بما يشمل dependency audit وsecret scan.
@@ -46,7 +46,7 @@
 ## Cloud Core وSupabase
 
 - Supabase project: `sbgrzhvgahyxrsbthrid`، الحالة `ACTIVE_HEALTHY`، المنطقة `eu-west-1`.
-- يوجد 14 ملف migration في `main`. سجل Supabase يؤكد تطبيق أول 13 migration، وآخرها `20261224224601_scope_market_bars_to_broker_account`. Migration رقم 14 `20261225010000_enforce_database_principal_account_isolation` موجودة في `main` ولم تُطبق على الإنتاج؛ في الإنتاج الحالي `trader_eye_runtime` ما زال NOLOGIN وعضوًا في backend. Migration رقم 14 تستهدف إلغاء هذه العضوية والإبقاء عليه NOLOGIN، واستبدالها بهوية LOGIN مستقلة لكل Agent؛ لم تُطبق بعد على الإنتاج. توجد 16 جدولًا في schema خاص `trader_eye`; RLS enabled على الجداول الـ16، مع 28 سياسة RLS على 12 جدولًا في الإنتاج الحالي؛ Migration 14 تستبدل السياسات الواسعة بسياسات مرتبطة بهوية session_user، ولا توجد بيانات تشغيلية حتى آخر فحص. فحوص Supabase security/performance/health لم تعرض issues بدرجة warning أو أعلى.
+- يوجد 14 ملف migration في `main` وسجل Supabase يؤكد تطبيقها جميعًا، وآخرها `20261225015257_enforce_database_principal_account_isolation`. توجد 17 جدولًا في schema خاص `trader_eye`، وRLS مفعّل على الجداول الـ17. Migration 14 أنشأت `agent_principals` واستبدلت سياسات Backend الواسعة بسياسات مربوطة بهوية PostgreSQL `session_user`. أدوار `trader_eye_backend` و`trader_eye_runtime` ما زالت NOLOGIN؛ لم يتم provision لأي Agent LOGIN أو إضافة mapping، ولا توجد بيانات تشغيلية. Supabase Health Advisor نظيف؛ Security Advisor يعرض 5 معلومات `rls_enabled_no_policy` على جداول مغلقة بلا سياسات (agent_principals, analysis_runs, execution_events, execution_intents, system_events)، ولا توجد صلاحيات Backend عليها، لذلك هي fail-closed وليست دليلًا على تعرض خارجي.
 - schema غير مكشوف عبر PostgREST. `anon` و`authenticated` لا يملكان schema usage.
 - مجموعة `trader_eye_backend` هي NOLOGIN، ليست superuser، لا تتجاوز RLS، ولا تملك DELETE أو DDL أو صلاحية تنفيذ أوامر وسيط. تم التحقق من column grants مباشرة: يسمح بتحديث حقول الحالة المصرح بها فقط ويرفض تحديث account login وposition stop وorder ticket وagent identity؛ ولا يوجد table-wide UPDATE.
 - Cloud Core code يستخدم direct PostgreSQL TLS عبر `TRADER_EYE_AGENT_DATABASE_URLS_JSON`، مع URL مستقل لكل Agent ID، وليس service-role API key أو shared DB login. HMAC ingress يربط كل Agent بـ broker login/server/currency ويتحقق من timestamp window وbody signature وmonotonic request sequence. `create_app_from_environment` يرفض أي اختلاف بين مفاتيح HMAC وخريطة URLs. readiness يفحص لكل Agent أن `current_user = session_user` وأن `current_agent_id()` و`current_agent_account_id()` يطابقان principal المخصص، وأن role يرث `trader_eye_backend` مع SET ROLE disabled، إضافة إلى grants المحدودة وRLS على كل الجداول.
