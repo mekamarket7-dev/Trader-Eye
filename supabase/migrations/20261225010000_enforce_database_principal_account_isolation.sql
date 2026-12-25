@@ -230,10 +230,16 @@ DROP POLICY IF EXISTS trader_eye_backend_select ON trader_eye.account_risk_state
 DROP POLICY IF EXISTS trader_eye_backend_insert ON trader_eye.account_risk_states;
 CREATE POLICY trader_eye_backend_select ON trader_eye.account_risk_states
     FOR SELECT TO trader_eye_backend
-    USING (account_id = trader_eye.current_agent_account_id());
+    USING (
+        account_id = trader_eye.current_agent_account_id()
+        AND source_agent_id = trader_eye.current_agent_id()
+    );
 CREATE POLICY trader_eye_backend_insert ON trader_eye.account_risk_states
     FOR INSERT TO trader_eye_backend
-    WITH CHECK (account_id = trader_eye.current_agent_account_id());
+    WITH CHECK (
+        account_id = trader_eye.current_agent_account_id()
+        AND source_agent_id = trader_eye.current_agent_id()
+    );
 
 -- A shared runtime login cannot be safely mapped to multiple agents.
 -- Keep the legacy template non-login; provision one dedicated login per agent.
