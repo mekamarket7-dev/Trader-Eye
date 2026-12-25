@@ -156,8 +156,10 @@ def provision(args: argparse.Namespace) -> Path:
                 )
                 if existing and (
                     len(existing) != 1
-                    or tuple(str(value) if index in {0, 1, 2, 3, 5} else value
-                             for index, value in enumerate(existing[0])) != expected
+                    or tuple(
+                        str(value) if index in {0, 1, 2, 3, 5} else value
+                        for index, value in enumerate(existing[0])
+                    ) != expected
                 ):
                     raise RuntimeError(
                         "Agent/account identity conflicts with an existing principal mapping; "
@@ -220,7 +222,9 @@ def provision(args: argparse.Namespace) -> Path:
                     for index, value in enumerate(persisted)
                 )
                 if normalized != expected:
-                    raise RuntimeError("persisted principal mapping does not match requested identity")
+                    raise RuntimeError(
+                        "persisted principal mapping does not match requested identity"
+                    )
                 cursor.execute(
                     """SELECT r.rolcanlogin, r.rolsuper, r.rolcreatedb, r.rolcreaterole,
                               r.rolreplication, r.rolbypassrls,
