@@ -15,6 +15,7 @@ from trader_eye_domain.regime import RegimeThresholds, classify_market_regime
 from trader_eye_domain.technical import calculate_technical_indicators
 from trader_eye_risk.policy import RiskPolicy
 from trader_eye_risk.market_data_quality import evaluate_market_data_quality
+from trader_eye_risk.bar_series_quality import evaluate_bar_series_quality
 from trader_eye_risk.ledger import (
     DealCategory,
     RiskLedgerDeal,
@@ -452,54 +453,80 @@ class ReadOnlyAgentRuntime:
                             )
                             replay = replay_bars(stored)
                             gaps = tuple(frame.gap_before for frame in replay if frame.gap_before)
+                            bar_quality = evaluate_bar_series_quality(
+                                symbol=symbol,
+                                bars=stored,
+                                expected_open_times_utc=tuple(
+                                    bar.open_time_utc for bar in stored
+                                ),
+                                now_utc=history_now,
+                                max_latest_bar_age_seconds=max(
+                                    timeframe.seconds * 2, 60
+                                ),
+                            )
                             analysis: dict[str, Any] = {}
-                            try:
-                                analysis["price_action"] = {
-                                    "status": "READY",
-                                    "report": asdict(analyze_price_action(stored)),
-                                }
-                            except ValueError as exc:
-                                analysis["price_action"] = {
-                                    "status": "INSUFFICIENT_HISTORY",
-                                    "reason": str(exc),
-                                }
-                            try:
-                                analysis["technical_indicators"] = {
-                                    "status": "READY",
-                                    "report": asdict(calculate_technical_indicators(stored)),
-                                }
-                            except ValueError as exc:
-                                analysis["technical_indicators"] = {
-                                    "status": "INSUFFICIENT_HISTORY",
-                                    "reason": str(exc),
-                                }
-                            thresholds = self._regime_thresholds.get(key)
-                            if thresholds is None:
-                                analysis["regime"] = {
-                                    "status": "NOT_CONFIGURED",
-                                    "reason": "PER_SYMBOL_TIMEFRAME_CALIBRATION_REQUIRED",
-                                }
+                            if not bar_quality.is_usable:
+                                quality_reasons = bar_quality.reason_codes
+                                for component in (
+                                    "price_action", "technical_indicators", "regime"
+                                ):
+                                    analysis[component] = {
+                                        "status": "DATA_QUALITY_REJECTED",
+                                        "reason_codes": quality_reasons,
+                                    }
                             else:
                                 try:
-                                    analysis["regime"] = {
+                                    analysis["price_action"] = {
                                         "status": "READY",
-                                        "report": asdict(classify_market_regime(stored, thresholds)),
+                                        "report": asdict(analyze_price_action(stored)),
                                     }
                                 except ValueError as exc:
-                                    analysis["regime"] = {
+                                    analysis["price_action"] = {
                                         "status": "INSUFFICIENT_HISTORY",
                                         "reason": str(exc),
                                     }
+                                try:
+                                    analysis["technical_indicators"] = {
+                                        "status": "READY",
+                                        "report": asdict(calculate_technical_indicators(stored)),
+                                    }
+                                except ValueError as exc:
+                                    analysis["technical_indicators"] = {
+                                        "status": "INSUFFICIENT_HISTORY",
+                                        "reason": str(exc),
+                                    }
+                                thresholds = self._regime_thresholds.get(key)
+                                if thresholds is None:
+                                    analysis["regime"] = {
+                                        "status": "NOT_CONFIGURED",
+                                        "reason": "PER_SYMBOL_TIMEFRAME_CALIBRATION_REQUIRED",
+                                    }
+                                else:
+                                    try:
+                                        analysis["regime"] = {
+                                            "status": "READY",
+                                            "report": asdict(classify_market_regime(stored, thresholds)),
+                                        }
+                                    except ValueError as exc:
+                                        analysis["regime"] = {
+                                            "status": "INSUFFICIENT_HISTORY",
+                                            "reason": str(exc),
+                                        }
                             analysis_status = (
                                 "INCOMPLETE"
-                                if any(item["status"] == "INSUFFICIENT_HISTORY"
-                                       for item in analysis.values())
+                                if not bar_quality.is_usable or any(
+                                    item["status"] == "INSUFFICIENT_HISTORY"
+                                    for item in analysis.values()
+                                )
                                 else "PARTIAL"
                                 if analysis["regime"]["status"] == "NOT_CONFIGURED"
                                 else "READY"
                             )
                             bar_history[key] = {
-                                "status": "READY" if stored else "NO_DATA",
+                                "status": "READY" if bar_quality.is_usable else (
+                                    "NO_DATA" if not stored else "QUALITY_REJECTED"
+                                ),
+                                "quality": asdict(bar_quality),
                                 "bar_count": len(stored),
                                 "gap_count": len(gaps),
                                 "unclassified_session_gaps": [
