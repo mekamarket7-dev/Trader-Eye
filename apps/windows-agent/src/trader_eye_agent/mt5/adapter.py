@@ -93,16 +93,16 @@ class MetaTrader5ReadOnlyAdapter:
         )
 
     def discover_fx_and_metals(self) -> tuple[Any, ...]:
-        """Discover broker-listed FX and metals; this never submits trade requests."""
+        """Discover the focused FX, gold, silver and crude-oil universe (read-only)."""
         self._require_connection()
-        from trader_eye_agent.instrument_universe import discover_fx_and_metals
+        from trader_eye_agent.instrument_universe import discover_priority_universe
 
         rows = self._mt5.symbols_get()
         if rows is None:
             raise BrokerConnectionError(f"MT5 symbols_get failed: {self._mt5.last_error()}")
         disabled_mode = getattr(self._mt5, "SYMBOL_TRADE_MODE_DISABLED", 0)
         try:
-            return discover_fx_and_metals(rows, disabled_trade_mode=int(disabled_mode))
+            return discover_priority_universe(rows, disabled_trade_mode=int(disabled_mode))
         except ValueError as exc:
             raise BrokerConnectionError(f"MT5 symbol catalog is invalid: {exc}") from exc
 
