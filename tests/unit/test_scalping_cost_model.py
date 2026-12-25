@@ -76,3 +76,26 @@ def test_scalping_cost_gate_rejects_spread_latency_news_and_bad_geometry():
     assert "BUY_STOP_TARGET_GEOMETRY_INVALID" in evaluate_trade_costs(
         inputs(stop_price=Decimal("1.10500"))
     ).reason_codes
+
+
+
+def test_scalping_cost_gate_rejects_malformed_decimal_inputs_without_crashing():
+    malformed = evaluate_trade_costs(inputs(tick_value_loss_per_lot=1))
+    assert malformed.status is CostGateStatus.REJECTED
+    assert "INVALID_DECIMAL_INPUT:tick_value_loss_per_lot" in malformed.reason_codes
+
+    non_finite = evaluate_trade_costs(
+        inputs(commission_per_lot_round_turn=Decimal("NaN"))
+    )
+    assert non_finite.status is CostGateStatus.REJECTED
+    assert "NON_FINITE_INPUT:commission_per_lot_round_turn" in non_finite.reason_codes
+
+
+def test_scalping_cost_gate_rejects_unknown_or_malformed_currency_identity():
+    unknown = evaluate_trade_costs(inputs(commission_currency=None))
+    assert unknown.status is CostGateStatus.REJECTED
+    assert "MISSING_COST_OR_EXECUTION_INPUT:commission_currency" in unknown.reason_codes
+
+    malformed = evaluate_trade_costs(inputs(swap_currency=123))
+    assert malformed.status is CostGateStatus.REJECTED
+    assert "INVALID_IDENTITY_INPUT:swap_currency" in malformed.reason_codes
