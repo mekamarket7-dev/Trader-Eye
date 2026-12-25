@@ -86,7 +86,11 @@ def evaluate_trade_costs(inputs: TradeCostInputs) -> TradeCostReport:
         ("commission_currency", inputs.commission_currency),
         ("swap_currency", inputs.swap_currency),
     )
-    reasons.extend(f"MISSING_COST_OR_EXECUTION_INPUT:{name}" for name, value in required if value is None)
+    reasons.extend(
+        f"MISSING_COST_OR_EXECUTION_INPUT:{required_name}"
+        for required_name, required_value in required
+        if required_value is None
+    )
     if reasons:
         return _rejected(inputs, tuple(reasons))
     assert inputs.commission_per_lot_round_turn is not None
@@ -120,36 +124,36 @@ def evaluate_trade_costs(inputs: TradeCostInputs) -> TradeCostReport:
         ("swap_cost_total", inputs.swap_cost_total),
         ("minimum_net_reward_to_risk", inputs.minimum_net_reward_to_risk),
     )
-    for name, value in decimal_fields:
-        if not isinstance(value, Decimal):
-            reasons.append(f"INVALID_DECIMAL_INPUT:{name}")
-        elif not value.is_finite():
-            reasons.append(f"NON_FINITE_INPUT:{name}")
+    for decimal_name, decimal_value in decimal_fields:
+        if not isinstance(decimal_value, Decimal):
+            reasons.append(f"INVALID_DECIMAL_INPUT:{decimal_name}")
+        elif not decimal_value.is_finite():
+            reasons.append(f"NON_FINITE_INPUT:{decimal_name}")
     if reasons:
         return _rejected(inputs, tuple(dict.fromkeys(reasons)))
-    for name, value in (
+    for price_name, price_value in (
         ("entry_price", inputs.entry_price),
         ("stop_price", inputs.stop_price),
         ("target_price", inputs.target_price),
     ):
-        if value.is_finite() and value <= 0:
-            reasons.append(f"NON_POSITIVE_INPUT:{name}")
-    for name, value in (
+        if price_value.is_finite() and price_value <= 0:
+            reasons.append(f"NON_POSITIVE_INPUT:{price_name}")
+    for positive_name, positive_value in (
         ("volume_lots", inputs.volume_lots),
         ("point_size", inputs.point_size),
         ("tick_size", inputs.tick_size),
         ("tick_value_loss_per_lot", inputs.tick_value_loss_per_lot),
         ("minimum_net_reward_to_risk", inputs.minimum_net_reward_to_risk),
     ):
-        if value.is_finite() and value <= 0:
-            reasons.append(f"NON_POSITIVE_INPUT:{name}")
-    for name, value in (
+        if positive_value.is_finite() and positive_value <= 0:
+            reasons.append(f"NON_POSITIVE_INPUT:{positive_name}")
+    for cost_name, cost_value in (
         ("commission_per_lot_round_turn", inputs.commission_per_lot_round_turn),
         ("slippage_points_per_side", inputs.slippage_points_per_side),
         ("swap_cost_total", inputs.swap_cost_total),
     ):
-        if value is not None and value.is_finite() and value < 0:
-            reasons.append(f"NEGATIVE_COST_INPUT:{name}")
+        if cost_value is not None and cost_value.is_finite() and cost_value < 0:
+            reasons.append(f"NEGATIVE_COST_INPUT:{cost_name}")
     if type(inputs.spread_points) is not int or type(inputs.max_spread_points) is not int:
         reasons.append("SPREAD_POINTS_MUST_BE_INTEGERS")
     elif inputs.spread_points < 0 or inputs.max_spread_points < 0:
