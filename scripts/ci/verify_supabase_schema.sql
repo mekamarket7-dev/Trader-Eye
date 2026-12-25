@@ -1,0 +1,69 @@
+DO $$
+DECLARE
+    table_total integer;
+    rls_total integer;
+    policy_total integer;
+BEGIN
+    SELECT count(*) INTO table_total
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'trader_eye' AND c.relkind = 'r';
+
+    SELECT count(*) INTO rls_total
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'trader_eye' AND c.relkind = 'r' AND c.relrowsecurity;
+
+    SELECT count(*) INTO policy_total
+    FROM pg_policies
+    WHERE schemaname = 'trader_eye';
+
+    IF table_total <> 16 THEN
+        RAISE EXCEPTION 'expected 16 trader_eye tables, found %', table_total;
+    END IF;
+    IF rls_total <> table_total THEN
+        RAISE EXCEPTION 'RLS is not enabled on every table (% of %)', rls_total, table_total;
+    END IF;
+    IF policy_total <> 28 THEN
+        RAISE EXCEPTION 'expected 28 baseline RLS policies, found %', policy_total;
+    END IF;
+
+    IF has_schema_privilege('anon', 'trader_eye', 'USAGE')
+       OR has_schema_privilege('authenticated', 'trader_eye', 'USAGE') THEN
+        RAISE EXCEPTION 'Data API roles must not have trader_eye schema usage';
+    END IF;
+
+    IF (SELECT rolsuper OR rolbypassrls OR rolcanlogin OR rolcreatedb OR rolcreaterole
+        FROM pg_roles WHERE rolname = 'trader_eye_backend') THEN
+        RAISE EXCEPTION 'trader_eye_backend role attributes are too permissive';
+    END IF;
+
+    IF has_table_privilege('trader_eye_backend', 'trader_eye.broker_orders', 'DELETE')
+       OR has_table_privilege('trader_eye_backend', 'trader_eye.execution_intents', 'SELECT')
+       OR has_table_privilege('trader_eye_backend', 'trader_eye.execution_intents', 'INSERT')
+       OR has_table_privilege('trader_eye_backend', 'trader_eye.execution_events', 'SELECT')
+       OR has_table_privilege('trader_eye_backend', 'trader_eye.system_events', 'INSERT') THEN
+        RAISE EXCEPTION 'backend has an unexpected table privilege';
+    END IF;
+
+    IF NOT has_column_privilege(
+        'trader_eye_backend', 'trader_eye.agent_heartbeats', 'last_request_sequence', 'UPDATE'
+    ) THEN
+        RAISE EXCEPTION 'backend is missing the request-sequence column update grant';
+    END IF;
+
+    IF has_column_privilege(
+        'trader_eye_backend', 'trader_eye.agent_heartbeats', 'agent_id', 'UPDATE'
+    ) THEN
+        RAISE EXCEPTION 'backend must not be able to update the agent primary identity';
+    END IF;
+
+    IF NOT pg_has_role('trader_eye_runtime', 'trader_eye_backend', 'MEMBER')
+       OR (SELECT rolcanlogin FROM pg_roles WHERE rolname = 'trader_eye_runtime') THEN
+        RAISE EXCEPTION 'runtime template must inherit backend privileges and remain NOLOGIN';
+    END IF;
+
+    RAISE NOTICE 'Trader Eye empty-database migration verification passed: % tables, % RLS policies',
+        table_total, policy_total;
+END;
+$$;
