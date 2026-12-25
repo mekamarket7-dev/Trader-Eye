@@ -132,3 +132,14 @@
 - CI, Security, and Package Check were all successful on code commit `147e10234d54f8cab4469e6c57c24631171e9103` (292 tests). Later documentation-only commits have not triggered workflow runs.
 
 - Main HEAD بعد مواءمة اسم Migration: `99881dfac4b559bfb316bc09892ce97bbb74b45b`. التغيير الأخير لا يغيّر SQL المطبق؛ يعالج تطابق اسم ملف migration مع version المسجل في قاعدة الإنتاج. لم تُشغّل بوابات CI على هذا التغيير الوثائقي/الاسمي وحده؛ آخر كود اجتازها هو `147e10234d54f8cab4469e6c57c24631171e9103`.
+
+
+## Current verified baseline — 2026-12-25 (post-commit refresh)
+
+- GitHub `main` HEAD: `933bd61e05f65ecba8d149c938bb1dfea52b2f87`. CI, Security, and Package Check workflow run 286 all completed successfully on this exact SHA.
+- CI job log confirms Ruff formatting/lint, mypy, distribution build, Cloud Core container build, and `292 passed` pytest tests. The separate Empty PostgreSQL migration rebuild job completed successfully: all 14 migrations were applied to a disposable PostgreSQL 17 database, schema/RLS/least-privilege checks passed, and the two-principal account-isolation script passed.
+- Production Supabase migration history reports all 14 migrations, ending at `20261225015257`. Catalog inspection reports 17/17 tables with RLS enabled. `agent_principals` has zero rows. `trader_eye_backend` and `trader_eye_runtime` are both NOLOGIN, NOSUPERUSER, NOBYPASSRLS; runtime is not a member of backend.
+- Five Security Advisor INFO findings remain: `agent_principals`, `analysis_runs`, `execution_events`, `execution_intents`, and `system_events` have RLS enabled with no policies. These are closed-by-default tables; retain the posture unless a reviewed access requirement proves otherwise. Health Advisor returned no findings.
+- No production Agent LOGIN/mapping, Cloud Core deployment, authenticated production write/read/replay smoke test, Windows device qualification, or MT5 broker qualification has been demonstrated. Do not treat the CI isolation test as a production runtime test.
+- Branch-protection status could not be read through the connected GitHub integration (HTTP 403); therefore this report makes no claim that `main` is protected. Verify in repository Settings with an account that has administration visibility.
+- This refresh supersedes earlier status statements in this document that said CI had not run on `933bd61` or that migration 14 was not applied. Earlier entries remain as dated history, not current state.
