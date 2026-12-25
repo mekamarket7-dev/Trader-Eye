@@ -14,16 +14,10 @@ def main() -> int:
     try:
         adapter.connect()
         account = adapter.account_snapshot()
-        expected_server = os.getenv(
-            "TRADER_EYE_EXPECTED_MT5_SERVER", "JustMarkets-Demo"
-        ).strip()
-        expected_currency = os.getenv(
-            "TRADER_EYE_EXPECTED_ACCOUNT_CURRENCY", "USD"
-        ).strip().upper()
+        expected_server = os.getenv("TRADER_EYE_EXPECTED_MT5_SERVER", "JustMarkets-Demo").strip()
+        expected_currency = os.getenv("TRADER_EYE_EXPECTED_ACCOUNT_CURRENCY", "USD").strip().upper()
         if account.server != expected_server:
-            raise RuntimeError(
-                "Connected MT5 server does not match the configured Demo server"
-            )
+            raise RuntimeError("Connected MT5 server does not match the configured Demo server")
         if account.currency.upper() != expected_currency:
             raise RuntimeError(
                 "Connected MT5 deposit currency does not match the configured currency"
@@ -55,10 +49,7 @@ def main() -> int:
         )
         return 0
     except Exception as exc:
-        print(
-            f"MT5 symbol inspection failed: {type(exc).__name__}: {exc}",
-            file=sys.stderr,
-        )
+        print(f"MT5 symbol inspection failed: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 1
     finally:
         adapter.close()
