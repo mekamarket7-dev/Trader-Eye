@@ -9,8 +9,8 @@ python -m pip install -e ".[postgres,cloud]"
 ```
 
 Provision:
-- `TRADER_EYE_DATABASE_URL` using the restricted `trader_eye_runtime` database login;
-- `TRADER_EYE_AGENT_KEYS_JSON` as a JSON object mapping each agent ID to an account-bound credential object. Each object must contain exactly `secret_b64`, `account_login`, `broker_server`, and `account_currency`. The key is a unique base64-encoded random HMAC secret of at least 32 bytes. The login, server and deposit currency are an allowlist; the API rejects a signed snapshot from any other account before persistence.
+- `TRADER_EYE_AGENT_DATABASE_URLS_JSON` (or `_FILE`) as a JSON object mapping each Agent ID to its own dedicated PostgreSQL TLS LOGIN URL;
+- `TRADER_EYE_AGENT_KEYS_JSON` (or `_FILE`) as a JSON object mapping the same Agent IDs to account-bound credential objects. Each object must contain exactly `secret_b64`, `account_login`, `broker_server`, and `account_currency`. The key is a unique base64-encoded random HMAC secret of at least 32 bytes. The login, server and deposit currency are an allowlist; the API rejects a signed snapshot from any other account before persistence.
 
 Neither secret belongs in the Windows Agent package, `.env.example`, GitHub source, or a chat. Each Windows Agent receives only its own HMAC key through protected local secret storage. Do not reuse a key across agents.
 
@@ -40,11 +40,11 @@ The endpoint rejects incomplete position snapshots. The caller marks the positio
 
 ## Security boundary and limitations
 
-- The Cloud Core database role has only the ingestion table/column privileges and backend-targeted RLS policies described in `docs/23_SUPABASE_BACKEND_INTEGRATION.md`.
+- Production Migration 14 is applied. Every Agent must connect as its own non-superuser, non-BYPASSRLS LOGIN role, with restricted INHERIT membership in `trader_eye_backend`, SET ROLE disabled, no extra role memberships, and an exact `agent_principals` mapping. RLS resolves identity from PostgreSQL `session_user`; caller-controlled session variables are not used.
 - HMAC authenticates the agent process; it does not by itself prove a human operator's identity. Sensitive operator commands need a separate authorization and confirmation workflow.
-- Each agent credential is bound to one exact broker login and server plus its deposit currency. This prevents a valid agent key from silently switching to another account. Multi-user rollout still requires an audited key rotation/revocation workflow and a tenant-level ownership model.
+- Each agent credential is bound to one exact broker login and server plus its deposit currency. This prevents a valid agent key from silently switching to another account. Multi-user rollout still requires an audited key rotation/revocation workflow, independent worker/process isolation for Agent secrets, and a tenant-level ownership model.
 - The API is an ingestion endpoint only. It has no broker order-send/modify/close route and always records `READ_ONLY` mode.
-- The actual Windows/MT5 sender has not yet been exercised on the owner's terminal. Runtime key provisioning, credential-manager integration, TLS ingress, rate limiting, authenticated database write/read smoke testing and account-level allowlisting remain acceptance work.
+- The actual Windows/MT5 sender has not yet been exercised on the owner's terminal. Migration 14 is applied, but no Agent LOGIN principal/mapping has yet been provisioned; secret-manager configuration, TLS ingress, rate limiting, authenticated database write/read/replay smoke testing and account-level allowlisting remain acceptance work.
 - Never delete or roll back the local sequence database. If it is lost, re-enroll the agent with a new ID/key rather than resetting the server sequence.
 
 
