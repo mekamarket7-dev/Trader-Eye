@@ -78,3 +78,8 @@ Migration `20261224132927_add_account_risk_state_snapshots` adds the append-only
 The persistence boundary checks that the reported risk state matches the broker account currency/equity/margin and observed open-position count, is contemporaneous with the snapshot, and that READY requires complete broker history and positions. SAFE_HOLD must carry reasons and a zero new-trade budget. Conflicting evidence at the same account/timestamp aborts the transaction.
 
 This table is an audit record of the Agent's calculation, not a Cloud-side trading authorization. The Cloud Core does not trust an Agent-reported READY state as permission to submit orders; an independent server-side Risk Authority and a separately gated execution service are still required.
+
+
+## Red Team remediation — tenant isolation (P1, open)
+
+The current backend policies include broad `USING (true)` / `WITH CHECK (true)` predicates on multiple account-bearing ingestion tables. The HMAC-to-account binding is currently enforced in Cloud Core application code, not independently by PostgreSQL RLS. `market_bars` currently checks only that `account_id` is non-NULL. This is not sufficient database-enforced tenant isolation. Do not treat the current policy set as an account-isolation boundary, and do not enable multi-account Cloud Core runtime until the remediation is merged and cross-account PostgreSQL tests prove SELECT/INSERT/UPDATE denial. A caller-supplied custom GUC is not an acceptable fix because a shared DB role can set it. The remediation design must bind each authenticated database session to a non-spoofable database principal/account mapping (or an equivalently strong DB-verified assertion), and preserve least-privilege grants.
