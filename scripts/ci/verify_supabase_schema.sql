@@ -28,6 +28,24 @@ BEGIN
         RAISE EXCEPTION 'expected 28 baseline RLS policies, found %', policy_total;
     END IF;
 
+    IF EXISTS (
+        SELECT 1
+        FROM pg_policies
+        WHERE schemaname = 'trader_eye'
+          AND tablename IN (
+              'broker_accounts', 'account_snapshots', 'symbol_specs',
+              'broker_positions', 'broker_orders', 'broker_order_observations',
+              'broker_deals', 'risk_ledger_entries', 'agent_heartbeats',
+              'market_quotes', 'market_bars', 'account_risk_states'
+          )
+          AND (
+              lower(trim(both '() ' from coalesce(qual, ''))) = 'true'
+              OR lower(trim(both '() ' from coalesce(with_check, ''))) = 'true'
+          )
+    ) THEN
+        RAISE EXCEPTION 'an account-bearing backend RLS policy is still unscoped';
+    END IF;
+
     IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid = 'trader_eye.agent_principals'::regclass) THEN
         RAISE EXCEPTION 'agent_principals must have RLS enabled';
     END IF;
