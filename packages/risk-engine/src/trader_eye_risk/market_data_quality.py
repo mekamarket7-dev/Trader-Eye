@@ -51,10 +51,12 @@ def evaluate_market_data_quality(
     max_symbol_spec_age_seconds: int = 300,
     max_spread_points: Decimal | None = None,
 ) -> MarketDataQualityReport:
-    """Validate all required quotes/specifications; any issue rejects the snapshot.
+    """Validate required quotes and execution-critical symbol metadata.
 
-    Capture time and exchange/broker source time are checked independently. This
-    prevents a recently fetched but stale cached tick from being treated as fresh.
+    Capture time and broker source time are checked independently. A recently
+    fetched but stale cached tick is not fresh. Symbol metadata needed to price
+    and size risk must also be present; unavailable tick value, tick size or
+    contract size rejects the symbol rather than silently treating it as zero.
     Spread limits are policy supplied; no broker-specific default is invented.
     """
     _require_utc(now_utc, "now_utc")
@@ -109,9 +111,17 @@ def evaluate_market_data_quality(
         spec_age = (now_utc - spec.captured_at_utc).total_seconds()
         if spec_age < 0 or spec_age > max_symbol_spec_age_seconds:
             reasons.append(f"{symbol}:SYMBOL_SPEC_STALE_OR_FUTURE")
+        if spec.trade_mode == 0:
+            reasons.append(f"{symbol}:SYMBOL_TRADING_DISABLED")
         if spec.point <= 0:
             reasons.append(f"{symbol}:SYMBOL_POINT_INVALID")
             continue
+        if spec.tick_size <= 0:
+            reasons.append(f"{symbol}:SYMBOL_TICK_SIZE_INVALID")
+        if spec.tick_value <= 0:
+            reasons.append(f"{symbol}:SYMBOL_TICK_VALUE_UNAVAILABLE")
+        if spec.contract_size <= 0:
+            reasons.append(f"{symbol}:SYMBOL_CONTRACT_SIZE_UNAVAILABLE")
 
         spread_points = (quote.ask - quote.bid) / spec.point
         spreads.append((symbol, spread_points))
