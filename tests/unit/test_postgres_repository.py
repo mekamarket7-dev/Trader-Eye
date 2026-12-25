@@ -39,7 +39,10 @@ class FakeConnection:
         self.health_row = {
             "role_name": "trader_eye_agent_test", "session_role_name": "trader_eye_agent_test",
             "mapped_agent_id": "test-agent", "mapped_account_id": "00000000-0000-0000-0000-000000000001",
-            "can_set_backend_role": False, "rolsuper": False,
+            "can_set_backend_role": False, "backend_inherit_option": True,
+            "backend_set_option": False, "backend_admin_option": False,
+            "other_role_memberships": 0, "can_read_agent_principals": False,
+            "can_write_agent_principals": False, "rolsuper": False,
             "rolbypassrls": False, "rolcreatedb": False,
             "rolcreaterole": False, "rolreplication": False,
             "role_can_login": True, "role_inherit": True,
