@@ -89,27 +89,53 @@ def _secure_dsn(value: str) -> str:
     return urlunsplit((parsed.scheme, parsed.netloc, parsed.path, urlencode(query, doseq=True), parsed.fragment))
 
 
-def _environment_connection() -> Callable[[], DatabaseConnection]:
+def _environment_agent_connections() -> tuple[
+    Callable[[str], DatabaseConnection], tuple[str, ...]
+]:
+    """Load one restricted PostgreSQL URL per authenticated Agent ID."""
     raw = read_secret_setting(
-        os.environ, "TRADER_EYE_DATABASE_URL", "TRADER_EYE_DATABASE_URL_FILE"
+        os.environ,
+        "TRADER_EYE_AGENT_DATABASE_URLS_JSON",
+        "TRADER_EYE_AGENT_DATABASE_URLS_JSON_FILE",
     )
     if not raw:
-        raise RuntimeError("TRADER_EYE_DATABASE_URL is not configured")
-    dsn = _secure_dsn(raw)
+        raise RuntimeError("TRADER_EYE_AGENT_DATABASE_URLS_JSON is not configured")
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise ValueError("TRADER_EYE_AGENT_DATABASE_URLS_JSON must be valid JSON") from exc
+    if not isinstance(parsed, dict) or not parsed:
+        raise ValueError("Agent database URL configuration must be a non-empty JSON object")
+
+    urls: dict[str, str] = {}
+    for agent_id, value in parsed.items():
+        if not isinstance(agent_id, str) or not agent_id.strip() or len(agent_id) > 100:
+            raise ValueError("Agent database URL keys must be valid Agent IDs")
+        if not isinstance(value, str) or not value:
+            raise ValueError(f"Database URL for Agent {agent_id!r} must be a non-empty string")
+        urls[agent_id] = _secure_dsn(value)
+
     try:
         import psycopg  # type: ignore[import-not-found]
         from psycopg.rows import dict_row  # type: ignore[import-not-found]
     except ImportError as exc:
         raise RuntimeError("Install PostgreSQL support with the [postgres] extra") from exc
 
-    def connect() -> DatabaseConnection:
+    def connect(agent_id: str) -> DatabaseConnection:
+        dsn = urls.get(agent_id)
+        if dsn is None:
+            raise RuntimeError(f"No dedicated PostgreSQL identity is configured for Agent {agent_id!r}")
         return cast(
             DatabaseConnection,
             psycopg.connect(
-                dsn, connect_timeout=8, application_name="trader-eye-cloud-core", row_factory=dict_row
+                dsn,
+                connect_timeout=8,
+                application_name=f"trader-eye-cloud-core:{agent_id}",
+                row_factory=dict_row,
             ),
         )
-    return connect
+
+    return connect, tuple(sorted(urls))
 
 
 class PostgresBrokerSnapshotRepository:
@@ -122,74 +148,103 @@ class PostgresBrokerSnapshotRepository:
     def __init__(
         self,
         connection_factory: Callable[[], DatabaseConnection] | None = None,
-        *, broker_name: str = "MetaTrader 5",
+        *,
+        agent_connection_factory: Callable[[str], DatabaseConnection] | None = None,
+        agent_ids: Sequence[str] | None = None,
+        broker_name: str = "MetaTrader 5",
     ) -> None:
         if not broker_name.strip():
             raise ValueError("broker_name is required")
-        self._connect = connection_factory or _environment_connection()
+        if connection_factory is not None and agent_connection_factory is not None:
+            raise ValueError("provide only one database connection factory")
+        if connection_factory is not None:
+            self._connect_for_agent = lambda _agent_id: connection_factory()
+            self._configured_agent_ids = ("test-agent",)
+        elif agent_connection_factory is not None:
+            self._connect_for_agent = agent_connection_factory
+            self._configured_agent_ids = tuple(sorted(set(agent_ids or ())))
+        else:
+            self._connect_for_agent, self._configured_agent_ids = _environment_agent_connections()
         self._broker_name = broker_name.strip()
 
+    @property
+    def configured_agent_ids(self) -> tuple[str, ...]:
+        return self._configured_agent_ids
+
     def health_check(self) -> bool:
-        """Verify the configured database login can establish a TLS PostgreSQL session."""
-        db = self._connect()
-        try:
-            row = db.execute(
-                """
-                SELECT current_user AS role_name, r.rolsuper, r.rolbypassrls,
-                       r.rolcreatedb, r.rolcreaterole, r.rolreplication,
-                       r.rolcanlogin AS role_can_login, r.rolinherit AS role_inherit,
-                       pg_has_role(current_user, 'trader_eye_backend', 'MEMBER') AS backend_role_member,
-                       has_schema_privilege(current_user, 'trader_eye', 'USAGE') AS schema_usage,
-                       has_schema_privilege(current_user, 'trader_eye', 'CREATE') AS can_create_schema,
-                       has_database_privilege(current_user, current_database(), 'CREATE') AS can_create_database,
-                       has_table_privilege(current_user, 'trader_eye.broker_accounts', 'SELECT') AS can_select_accounts,
-                       has_table_privilege(current_user, 'trader_eye.broker_accounts', 'INSERT') AS can_insert_accounts,
-                       has_table_privilege(current_user, 'trader_eye.account_snapshots', 'SELECT') AS can_select_snapshots,
-                       has_table_privilege(current_user, 'trader_eye.account_snapshots', 'INSERT') AS can_insert_snapshots,
-                       has_table_privilege(current_user, 'trader_eye.account_risk_states', 'SELECT') AS can_select_risk_states,
-                       has_table_privilege(current_user, 'trader_eye.account_risk_states', 'INSERT') AS can_insert_risk_states,
-                       (SELECT count(*) FROM pg_class c
-                        JOIN pg_namespace n ON n.oid = c.relnamespace
-                        WHERE n.nspname = 'trader_eye' AND c.relkind = 'r') AS table_count,
-                       (SELECT count(*) FROM pg_class c
-                        JOIN pg_namespace n ON n.oid = c.relnamespace
-                        WHERE n.nspname = 'trader_eye' AND c.relkind = 'r'
-                          AND c.relrowsecurity) AS rls_count,
-                       (SELECT bool_and(
-                            NOT has_table_privilege(current_user, c.oid, 'DELETE')
-                        ) FROM pg_class c
-                        JOIN pg_namespace n ON n.oid = c.relnamespace
-                        WHERE n.nspname = 'trader_eye' AND c.relkind = 'r') AS no_table_delete
-                FROM pg_roles r
-                WHERE r.rolname = current_user
-                """
-            ).fetchone()
-            return bool(
-                row is not None
-                and _value(row, "role_name") == "trader_eye_runtime"
-                and _value(row, "rolsuper") is False
-                and _value(row, "rolbypassrls") is False
-                and _value(row, "rolcreatedb") is False
-                and _value(row, "rolcreaterole") is False
-                and _value(row, "rolreplication") is False
-                and _value(row, "role_can_login") is True
-                and _value(row, "role_inherit") is True
-                and _value(row, "backend_role_member") is True
-                and _value(row, "can_create_schema") is False
-                and _value(row, "can_create_database") is False
-                and _value(row, "no_table_delete") is True
-                and _value(row, "schema_usage") is True
-                and _value(row, "can_select_accounts") is True
-                and _value(row, "can_insert_accounts") is True
-                and _value(row, "can_select_snapshots") is True
-                and _value(row, "can_insert_snapshots") is True
-                and _value(row, "can_select_risk_states") is True
-                and _value(row, "can_insert_risk_states") is True
-                and int(_value(row, "table_count") or 0) > 0
-                and _value(row, "rls_count") == _value(row, "table_count")
-            )
-        finally:
-            db.close()
+        """Verify every configured Agent uses its own mapped PostgreSQL LOGIN principal."""
+        if not self._configured_agent_ids:
+            return False
+        for agent_id in self._configured_agent_ids:
+            db = self._connect_for_agent(agent_id)
+            try:
+                row = db.execute(
+                    """
+                    SELECT current_user AS role_name, session_user AS session_role_name,
+                           trader_eye.current_agent_id() AS mapped_agent_id,
+                           trader_eye.current_agent_account_id() AS mapped_account_id,
+                           r.rolsuper, r.rolbypassrls, r.rolcreatedb, r.rolcreaterole,
+                           r.rolreplication, r.rolcanlogin AS role_can_login,
+                           r.rolinherit AS role_inherit,
+                           pg_has_role(current_user, 'trader_eye_backend', 'MEMBER') AS backend_role_member,
+                           pg_has_role(current_user, 'trader_eye_backend', 'SET') AS can_set_backend_role,
+                           has_schema_privilege(current_user, 'trader_eye', 'USAGE') AS schema_usage,
+                           has_schema_privilege(current_user, 'trader_eye', 'CREATE') AS can_create_schema,
+                           has_database_privilege(current_user, current_database(), 'CREATE') AS can_create_database,
+                           has_table_privilege(current_user, 'trader_eye.broker_accounts', 'SELECT') AS can_select_accounts,
+                           has_table_privilege(current_user, 'trader_eye.broker_accounts', 'INSERT') AS can_insert_accounts,
+                           has_table_privilege(current_user, 'trader_eye.account_snapshots', 'SELECT') AS can_select_snapshots,
+                           has_table_privilege(current_user, 'trader_eye.account_snapshots', 'INSERT') AS can_insert_snapshots,
+                           has_table_privilege(current_user, 'trader_eye.account_risk_states', 'SELECT') AS can_select_risk_states,
+                           has_table_privilege(current_user, 'trader_eye.account_risk_states', 'INSERT') AS can_insert_risk_states,
+                           (SELECT count(*) FROM pg_class c
+                            JOIN pg_namespace n ON n.oid = c.relnamespace
+                            WHERE n.nspname = 'trader_eye' AND c.relkind = 'r') AS table_count,
+                           (SELECT count(*) FROM pg_class c
+                            JOIN pg_namespace n ON n.oid = c.relnamespace
+                            WHERE n.nspname = 'trader_eye' AND c.relkind = 'r'
+                              AND c.relrowsecurity) AS rls_count,
+                           (SELECT bool_and(
+                                NOT has_table_privilege(current_user, c.oid, 'DELETE')
+                            ) FROM pg_class c
+                            JOIN pg_namespace n ON n.oid = c.relnamespace
+                            WHERE n.nspname = 'trader_eye' AND c.relkind = 'r') AS no_table_delete
+                    FROM pg_roles r
+                    WHERE r.rolname = current_user
+                    """
+                ).fetchone()
+                valid = bool(
+                    row is not None
+                    and _value(row, "role_name") == _value(row, "session_role_name")
+                    and _value(row, "mapped_agent_id") == agent_id
+                    and _value(row, "mapped_account_id") is not None
+                    and _value(row, "rolsuper") is False
+                    and _value(row, "rolbypassrls") is False
+                    and _value(row, "rolcreatedb") is False
+                    and _value(row, "rolcreaterole") is False
+                    and _value(row, "rolreplication") is False
+                    and _value(row, "role_can_login") is True
+                    and _value(row, "role_inherit") is True
+                    and _value(row, "backend_role_member") is True
+                    and _value(row, "can_set_backend_role") is False
+                    and _value(row, "can_create_schema") is False
+                    and _value(row, "can_create_database") is False
+                    and _value(row, "no_table_delete") is True
+                    and _value(row, "schema_usage") is True
+                    and _value(row, "can_select_accounts") is True
+                    and _value(row, "can_insert_accounts") is True
+                    and _value(row, "can_select_snapshots") is True
+                    and _value(row, "can_insert_snapshots") is True
+                    and _value(row, "can_select_risk_states") is True
+                    and _value(row, "can_insert_risk_states") is True
+                    and int(_value(row, "table_count") or 0) == 17
+                    and _value(row, "rls_count") == _value(row, "table_count")
+                )
+                if not valid:
+                    return False
+            finally:
+                db.close()
+        return True
 
     def sync_snapshot(
         self,
@@ -255,7 +310,7 @@ class PostgresBrokerSnapshotRepository:
             "account_risk_state_error": account_risk_state_error,
         }
         fingerprint = hashlib.sha256(_json(fingerprint_data).encode()).hexdigest()
-        db = self._connect()
+        db = self._connect_for_agent(agent_id)
         try:
             db.execute("BEGIN")
             account_row = db.execute(
