@@ -1,4 +1,5 @@
 """Deterministic OHLC history integrity checks with caller-supplied session expectations."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
