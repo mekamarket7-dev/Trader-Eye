@@ -193,6 +193,12 @@ BEGIN
            open_positions,source_agent_id,evidence_hash)
           VALUES ('00000000-0000-0000-0000-0000000000b2',now(),'ci-policy',1,'SAFE_HOLD',
                   ARRAY['CI'],'EUR',2000,0,0,0,'agent-a',repeat('c',64))$q$,
+        $q$INSERT INTO trader_eye.account_risk_states
+          (account_id,calculated_at_utc,policy_id,policy_version,status,reason_codes,
+           account_currency,equity,margin_utilization_fraction,new_trade_risk_budget,
+           open_positions,source_agent_id,evidence_hash)
+          VALUES ('00000000-0000-0000-0000-0000000000a1',now(),'ci-policy',1,'SAFE_HOLD',
+                  ARRAY['CI'],'USD',1000,0,0,0,'agent-b',repeat('d',64))$q$,
         $q$INSERT INTO trader_eye.agent_heartbeats
           (agent_id,account_id,agent_version,operating_mode,system_state,last_seen_at_utc)
           VALUES ('agent-b','00000000-0000-0000-0000-0000000000b2','ci','READ_ONLY','TEST',now())$q$,
