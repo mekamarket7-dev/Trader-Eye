@@ -1,15 +1,15 @@
 """Deterministic, fail-closed pre-trade assessment bound to the account risk ledger."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from decimal import Decimal, ROUND_DOWN
 from typing import Callable
 
 from trader_eye_domain.models import AccountSnapshot, QuoteSnapshot, SymbolSpec
 
-from .decision import RiskDecision, RiskVerdict
 from .cost_model import CostGateStatus, TradeCostInputs, TradeCostReport, evaluate_trade_costs
+from .decision import RiskDecision, RiskVerdict
 from .ledger import AccountRiskState, RiskLedgerStatus
 from .policy import RiskPolicy
 
