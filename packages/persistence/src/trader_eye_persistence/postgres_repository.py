@@ -190,6 +190,26 @@ class PostgresBrokerSnapshotRepository:
                            r.rolinherit AS role_inherit,
                            pg_has_role(current_user, 'trader_eye_backend', 'MEMBER') AS backend_role_member,
                            pg_has_role(current_user, 'trader_eye_backend', 'SET') AS can_set_backend_role,
+                           (SELECT am.inherit_option FROM pg_auth_members am
+                            JOIN pg_roles parent_role ON parent_role.oid = am.roleid
+                            WHERE am.member = r.oid AND parent_role.rolname = 'trader_eye_backend'
+                            LIMIT 1) AS backend_inherit_option,
+                           (SELECT am.set_option FROM pg_auth_members am
+                            JOIN pg_roles parent_role ON parent_role.oid = am.roleid
+                            WHERE am.member = r.oid AND parent_role.rolname = 'trader_eye_backend'
+                            LIMIT 1) AS backend_set_option,
+                           (SELECT am.admin_option FROM pg_auth_members am
+                            JOIN pg_roles parent_role ON parent_role.oid = am.roleid
+                            WHERE am.member = r.oid AND parent_role.rolname = 'trader_eye_backend'
+                            LIMIT 1) AS backend_admin_option,
+                           (SELECT count(*) FROM pg_auth_members am
+                            WHERE am.member = r.oid
+                              AND am.roleid <> (SELECT oid FROM pg_roles WHERE rolname = 'trader_eye_backend')
+                           ) AS other_role_memberships,
+                           has_table_privilege(current_user, 'trader_eye.agent_principals', 'SELECT')
+                               AS can_read_agent_principals,
+                           has_table_privilege(current_user, 'trader_eye.agent_principals', 'INSERT')
+                               AS can_write_agent_principals,
                            has_schema_privilege(current_user, 'trader_eye', 'USAGE') AS schema_usage,
                            has_schema_privilege(current_user, 'trader_eye', 'CREATE') AS can_create_schema,
                            has_database_privilege(current_user, current_database(), 'CREATE') AS can_create_database,
@@ -229,6 +249,12 @@ class PostgresBrokerSnapshotRepository:
                     and _value(row, "role_inherit") is True
                     and _value(row, "backend_role_member") is True
                     and _value(row, "can_set_backend_role") is False
+                    and _value(row, "backend_inherit_option") is True
+                    and _value(row, "backend_set_option") is False
+                    and _value(row, "backend_admin_option") is False
+                    and int(_value(row, "other_role_memberships") or 0) == 0
+                    and _value(row, "can_read_agent_principals") is False
+                    and _value(row, "can_write_agent_principals") is False
                     and _value(row, "can_create_schema") is False
                     and _value(row, "can_create_database") is False
                     and _value(row, "no_table_delete") is True
