@@ -19,8 +19,9 @@ The database migration creates the mapping table and replaces permissive backend
 
 1. Create a unique PostgreSQL LOGIN role named `trader_eye_agent_<stable_suffix>` with no superuser, no role/database creation, no replication and no RLS bypass.
 2. Grant membership in `trader_eye_backend` using `WITH INHERIT TRUE, SET FALSE`.
-3. Insert one mapping row in `trader_eye.agent_principals` matching the exact Agent ID, database role, broker name/server/login/currency.
-4. Store that Agent's dedicated PostgreSQL URL in the Cloud Core secret manager under the Agent ID. Never commit URLs or passwords.
+3. Pre-provision the matching `trader_eye.broker_accounts` row as the database operator. This is required because readiness intentionally fails until the principal resolves to an enabled account.
+4. Insert one mapping row in `trader_eye.agent_principals` matching the exact Agent ID, database role, broker name/server/login/currency.
+5. Store that Agent's dedicated PostgreSQL URL in the Cloud Core secret manager under the Agent ID. Never commit URLs or passwords.
 
 Example operator SQL (replace every placeholder locally; do not paste secrets into chat or Git):
 
@@ -31,6 +32,12 @@ CREATE ROLE trader_eye_agent_<stable_suffix>
 
 GRANT trader_eye_backend TO trader_eye_agent_<stable_suffix>
   WITH INHERIT TRUE, SET FALSE;
+
+INSERT INTO trader_eye.broker_accounts
+  (broker_name, server_name, login_id, account_currency, account_kind)
+VALUES
+  ('MetaTrader 5', '<BROKER_SERVER>', <BROKER_LOGIN>, '<CURRENCY>', 'UNKNOWN')
+ON CONFLICT (broker_name, server_name, login_id) DO NOTHING;
 
 INSERT INTO trader_eye.agent_principals
   (agent_id, database_role_name, broker_name, server_name, login_id, account_currency)
