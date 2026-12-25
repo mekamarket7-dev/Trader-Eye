@@ -37,7 +37,9 @@ class FakeConnection:
         self.fail_on = fail_on
         self.reject_sequence = reject_sequence
         self.health_row = {
-            "role_name": "trader_eye_runtime", "rolsuper": False,
+            "role_name": "trader_eye_agent_test", "session_role_name": "trader_eye_agent_test",
+            "mapped_agent_id": "test-agent", "mapped_account_id": "00000000-0000-0000-0000-000000000001",
+            "can_set_backend_role": False, "rolsuper": False,
             "rolbypassrls": False, "rolcreatedb": False,
             "rolcreaterole": False, "rolreplication": False,
             "role_can_login": True, "role_inherit": True,
@@ -47,7 +49,7 @@ class FakeConnection:
             "can_select_accounts": True, "can_insert_accounts": True,
             "can_select_snapshots": True, "can_insert_snapshots": True,
             "can_select_risk_states": True, "can_insert_risk_states": True,
-            "table_count": 16, "rls_count": 16,
+            "table_count": 17, "rls_count": 17,
         }
 
     def execute(self, query, params=()):
