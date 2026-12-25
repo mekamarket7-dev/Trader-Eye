@@ -3,6 +3,14 @@ from dataclasses import dataclass
 from typing import Any
 
 METAL_CODES = frozenset({"XAU", "XAG", "XPT", "XPD"})
+FIAT_CODES = frozenset({
+    "AED", "ARS", "AUD", "BDT", "BGN", "BHD", "BRL", "CAD", "CHF", "CLP",
+    "CNY", "CNH", "COP", "CZK", "DKK", "DZD", "EGP", "EUR", "GBP", "GEL",
+    "HKD", "HUF", "IDR", "ILS", "INR", "ISK", "JOD", "JPY", "KES", "KRW",
+    "KWD", "KZT", "MAD", "MXN", "MYR", "NGN", "NOK", "NZD", "OMR", "PEN",
+    "PHP", "PKR", "PLN", "QAR", "RON", "RSD", "RUB", "SAR", "SEK", "SGD",
+    "THB", "TND", "TRY", "TWD", "UAH", "UGX", "USD", "VND", "ZAR",
+})
 METAL_TERMS = ("gold", "silver", "platinum", "palladium", "precious metal", "metals")
 
 
@@ -36,8 +44,7 @@ def classify_instrument(row: Any, *, disabled_trade_mode: int = 0) -> Instrument
     if is_metal:
         asset_class = "METAL"
     elif (
-        len(base) == 3 and base.isalpha() and len(quote) == 3 and quote.isalpha()
-        and base != quote and base not in METAL_CODES and quote not in METAL_CODES
+        base in FIAT_CODES and quote in FIAT_CODES and base != quote
     ):
         asset_class = "FX"
     else:
