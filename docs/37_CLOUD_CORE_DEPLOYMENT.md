@@ -19,7 +19,7 @@ The service has no deployment yet. Its GitHub source is staged, not live:
 
 - Repository: `mekamarket7-dev/Trader-Eye`
 - Branch: `main`
-- Pending Railway patch: `47c7a40b-3d2a-4fba-8a73-009cf6cccc c7` (staged source/config patch; verify current patch in Railway before committing).
+- Pending Railway patch: `47c7a40b-3d2a-4fba-8a73-009cf6ccccc7` (staged source/config patch; verify current patch in Railway before committing).
 
 No compute service was deployed and no Cloud Core credentials were added. Do not accept/commit the staged Railway patch until the sealed variables below are ready.
 
