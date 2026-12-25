@@ -68,3 +68,16 @@ Unit tests cover deterministic cost arithmetic, missing inputs, spread/latency
 limits, news blackout, invalid stop geometry, malformed Decimal inputs, non-finite
 values and currency identity failures. Broker calibration remains a Demo acceptance
 requirement for every enabled instrument class.
+
+## Composition with deterministic risk sizing
+
+`assess_trade_with_cost_gate` in `risk-engine/assessment.py` is the composed
+pre-trade API. It first runs account/policy/ledger risk sizing. If risk does not
+approve, cost evaluation is not run. If risk approves, the caller-provided cost
+volume is replaced with the exact risk-approved lot volume before costs are
+calculated. The final result carries both the risk assessment and cost report.
+
+Missing, malformed or unknown cost evidence maps to `SAFE_HOLD`; explicit
+economic/policy failures map to `REJECT`. A symbol or direction mismatch between
+proposal and cost inputs is rejected. This API remains a deterministic assessment
+primitive only; the current Windows Agent is READ_ONLY and has no order-send path.
