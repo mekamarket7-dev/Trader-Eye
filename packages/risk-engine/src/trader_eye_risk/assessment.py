@@ -9,6 +9,7 @@ from typing import Callable
 from trader_eye_domain.models import AccountSnapshot, QuoteSnapshot, SymbolSpec
 
 from .decision import RiskDecision, RiskVerdict
+from .cost_model import CostGateStatus, TradeCostInputs, TradeCostReport, evaluate_trade_costs
 from .ledger import AccountRiskState, RiskLedgerStatus
 from .policy import RiskPolicy
 
@@ -267,3 +268,88 @@ def assess_trade(
         RiskDecision(RiskVerdict.APPROVE, (), str(policy.version)),
         volume, loss, margin,
     )
+
+
+
+@dataclass(frozen=True, slots=True)
+class CostAwareRiskAssessment:
+    """Risk sizing and cost evaluation for the exact risk-approved volume."""
+
+    risk_assessment: RiskAssessment
+    cost_report: TradeCostReport | None
+
+
+def assess_trade_with_cost_gate(
+    policy: RiskPolicy,
+    account: AccountSnapshot,
+    quote: QuoteSnapshot,
+    symbol_spec: SymbolSpec,
+    account_risk_state: AccountRiskState,
+    proposal: TradeProposal,
+    cost_inputs: TradeCostInputs,
+    now_utc: datetime | None = None,
+    max_market_data_age_seconds: int = 5,
+    margin_calculator: Callable[[str, str, Decimal, Decimal], Decimal] | None = None,
+) -> CostAwareRiskAssessment:
+    """Run deterministic risk sizing, then price costs on the approved volume.
+
+    The cost gate is never evaluated against a caller-selected volume: after risk
+    sizing, its input volume is replaced with the exact approved volume. A missing
+    or invalid cost input becomes SAFE_HOLD; an explicit economic/policy failure
+    becomes REJECT. This function does not submit or authorize broker orders.
+    """
+    risk = assess_trade(
+        policy,
+        account,
+        quote,
+        symbol_spec,
+        account_risk_state,
+        proposal,
+        now_utc,
+        max_market_data_age_seconds,
+        margin_calculator,
+    )
+    if risk.decision.verdict is not RiskVerdict.APPROVE:
+        return CostAwareRiskAssessment(risk, None)
+    if (
+        cost_inputs.symbol != proposal.symbol
+        or cost_inputs.direction != proposal.side
+    ):
+        rejected = RiskAssessment(
+            RiskDecision(
+                RiskVerdict.REJECT,
+                ("COST_INPUT_PROPOSAL_MISMATCH",),
+                str(policy.version),
+            ),
+            Decimal("0"),
+            Decimal("0"),
+            Decimal("0"),
+        )
+        return CostAwareRiskAssessment(rejected, None)
+
+    report = evaluate_trade_costs(
+        replace(cost_inputs, volume_lots=risk.approved_volume)
+    )
+    if report.status is CostGateStatus.APPROVED:
+        return CostAwareRiskAssessment(risk, report)
+
+    uncertain = any(
+        code.startswith((
+            "MISSING_COST_OR_EXECUTION_INPUT:",
+            "INVALID_DECIMAL_INPUT:",
+            "NON_FINITE_INPUT:",
+            "INVALID_IDENTITY_INPUT:",
+            "INVALID_EXECUTION_METRIC:",
+        ))
+        or code.endswith("_UNKNOWN")
+        or code.endswith("_UNAVAILABLE")
+        for code in report.reason_codes
+    )
+    verdict = RiskVerdict.SAFE_HOLD if uncertain else RiskVerdict.REJECT
+    gated = RiskAssessment(
+        RiskDecision(verdict, report.reason_codes, str(policy.version)),
+        Decimal("0"),
+        Decimal("0"),
+        Decimal("0"),
+    )
+    return CostAwareRiskAssessment(gated, report)
