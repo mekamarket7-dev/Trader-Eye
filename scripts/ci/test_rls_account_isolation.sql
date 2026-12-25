@@ -40,7 +40,7 @@ DECLARE
     changed_rows integer;
     blocked boolean := false;
 BEGIN
-    IF trader_eye.current_agent_id() <> 'agent-a' THEN
+    IF trader_eye.current_agent_id() IS DISTINCT FROM 'agent-a' THEN
         RAISE EXCEPTION 'database principal did not resolve to agent-a';
     END IF;
 
@@ -108,7 +108,7 @@ DO $$
 DECLARE
     visible_accounts integer;
 BEGIN
-    IF trader_eye.current_agent_id() <> 'agent-b' THEN
+    IF trader_eye.current_agent_id() IS DISTINCT FROM 'agent-b' THEN
         RAISE EXCEPTION 'database principal did not resolve to agent-b';
     END IF;
     SELECT count(*) INTO visible_accounts FROM trader_eye.broker_accounts;
