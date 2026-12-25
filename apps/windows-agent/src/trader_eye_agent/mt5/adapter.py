@@ -92,7 +92,7 @@ class MetaTrader5ReadOnlyAdapter:
             captured_at_utc=datetime.now(timezone.utc),
         )
 
-    def discover_fx_and_metals(self):
+    def discover_fx_and_metals(self) -> tuple[Any, ...]:
         """Discover broker-listed FX and metals; this never submits trade requests."""
         self._require_connection()
         from trader_eye_agent.instrument_universe import discover_fx_and_metals
