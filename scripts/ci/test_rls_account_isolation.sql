@@ -226,6 +226,30 @@ BEGIN
         RAISE EXCEPTION 'agent-a updated agent-b positions';
     END IF;
 
+    UPDATE trader_eye.broker_orders
+    SET order_state = 'CANCELLED'
+    WHERE account_id = '00000000-0000-0000-0000-0000000000b2';
+    GET DIAGNOSTICS changed_rows = ROW_COUNT;
+    IF changed_rows <> 0 THEN
+        RAISE EXCEPTION 'agent-a updated agent-b orders';
+    END IF;
+
+    UPDATE trader_eye.agent_heartbeats
+    SET system_state = 'COMPROMISED'
+    WHERE agent_id = 'agent-b';
+    GET DIAGNOSTICS changed_rows = ROW_COUNT;
+    IF changed_rows <> 0 THEN
+        RAISE EXCEPTION 'agent-a updated agent-b heartbeat';
+    END IF;
+
+    UPDATE trader_eye.broker_accounts
+    SET last_seen_at_utc = now()
+    WHERE login_id = 20002;
+    GET DIAGNOSTICS changed_rows = ROW_COUNT;
+    IF changed_rows <> 0 THEN
+        RAISE EXCEPTION 'agent-a updated agent-b broker account';
+    END IF;
+
     UPDATE trader_eye.broker_positions
     SET is_open = false
     WHERE account_id = '00000000-0000-0000-0000-0000000000a1';
