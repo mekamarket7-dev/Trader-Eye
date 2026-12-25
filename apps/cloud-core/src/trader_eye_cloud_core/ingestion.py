@@ -154,6 +154,10 @@ class AgentKeyring:
             )
         return cls(credentials)
 
+    @property
+    def agent_ids(self) -> tuple[str, ...]:
+        return tuple(sorted(self._credentials))
+
     def get(self, agent_id: str) -> AgentCredential | None:
         return self._credentials.get(agent_id)
 
