@@ -66,9 +66,9 @@ BEGIN
         RAISE EXCEPTION 'backend must not be able to update the agent primary identity';
     END IF;
 
-    IF NOT pg_has_role('trader_eye_runtime', 'trader_eye_backend', 'MEMBER')
+    IF pg_has_role('trader_eye_runtime', 'trader_eye_backend', 'MEMBER')
        OR (SELECT rolcanlogin FROM pg_roles WHERE rolname = 'trader_eye_runtime') THEN
-        RAISE EXCEPTION 'runtime template must inherit backend privileges and remain NOLOGIN';
+        RAISE EXCEPTION 'legacy shared runtime role must remain NOLOGIN and outside the backend group';
     END IF;
 
     RAISE NOTICE 'Trader Eye empty-database migration verification passed: % tables, % RLS policies',
