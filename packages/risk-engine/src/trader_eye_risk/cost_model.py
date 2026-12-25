@@ -61,6 +61,14 @@ class TradeCostReport:
 
 def evaluate_trade_costs(inputs: TradeCostInputs) -> TradeCostReport:
     reasons: list[str] = []
+    for name, value in (
+        ("symbol", inputs.symbol),
+        ("direction", inputs.direction),
+        ("account_currency", inputs.account_currency),
+        ("tick_value_currency", inputs.tick_value_currency),
+    ):
+        if not isinstance(value, str) or not value.strip():
+            reasons.append(f"INVALID_IDENTITY_INPUT:{name}")
     required = (
         ("spread_points", inputs.spread_points),
         ("max_spread_points", inputs.max_spread_points),
@@ -111,8 +119,12 @@ def evaluate_trade_costs(inputs: TradeCostInputs) -> TradeCostReport:
         ("minimum_net_reward_to_risk", inputs.minimum_net_reward_to_risk),
     )
     for name, value in decimal_fields:
-        if not value.is_finite():
+        if not isinstance(value, Decimal):
+            reasons.append(f"INVALID_DECIMAL_INPUT:{name}")
+        elif not value.is_finite():
             reasons.append(f"NON_FINITE_INPUT:{name}")
+    if reasons:
+        return _rejected(inputs, tuple(dict.fromkeys(reasons)))
     for name, value in (
         ("entry_price", inputs.entry_price),
         ("stop_price", inputs.stop_price),
