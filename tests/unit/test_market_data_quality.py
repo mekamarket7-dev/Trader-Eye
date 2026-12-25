@@ -16,11 +16,17 @@ NOW = datetime(2026, 12, 24, 10, 0, tzinfo=timezone.utc)
 
 def spec(symbol: str = "EURUSD", captured_at: datetime = NOW) -> SymbolSpec:
     return SymbolSpec(
-        symbol=symbol, digits=5, point=Decimal("0.00001"),
-        tick_size=Decimal("0.00001"), tick_value=Decimal("1"),
-        contract_size=Decimal("100000"), volume_min=Decimal("0.01"),
-        volume_max=Decimal("100"), volume_step=Decimal("0.01"),
-        trade_mode=4, captured_at_utc=captured_at,
+        symbol=symbol,
+        digits=5,
+        point=Decimal("0.00001"),
+        tick_size=Decimal("0.00001"),
+        tick_value=Decimal("1"),
+        contract_size=Decimal("100000"),
+        volume_min=Decimal("0.01"),
+        volume_max=Decimal("100"),
+        volume_step=Decimal("0.01"),
+        trade_mode=4,
+        captured_at_utc=captured_at,
     )
 
 
@@ -33,19 +39,15 @@ def quote(
     source_at: datetime = NOW,
 ) -> QuoteSnapshot:
     return QuoteSnapshot(
-        symbol=symbol, bid=Decimal(bid), ask=Decimal(ask),
+        symbol=symbol,
+        bid=Decimal(bid),
+        ask=Decimal(ask),
         time_msc=int(source_at.timestamp() * 1000),
         captured_at_utc=captured_at,
     )
 
 
-def evaluate(
-    *,
-    quotes=None,
-    specs=None,
-    required=("EURUSD",),
-    **overrides,
-):
+def evaluate(*, quotes=None, specs=None, required=("EURUSD",), **overrides):
     args = {
         "required_symbols": required,
         "quotes": quotes if quotes is not None else {"EURUSD": quote()},
@@ -88,10 +90,7 @@ def test_future_source_tick_beyond_clock_skew_is_rejected():
 def test_stale_capture_and_stale_symbol_spec_are_rejected():
     stale_quote = quote(captured_at=NOW - timedelta(seconds=6))
     stale_spec = spec(captured_at=NOW - timedelta(seconds=301))
-    report = evaluate(
-        quotes={"EURUSD": stale_quote},
-        specs={"EURUSD": stale_spec},
-    )
+    report = evaluate(quotes={"EURUSD": stale_quote}, specs={"EURUSD": stale_spec})
     assert "EURUSD:QUOTE_CAPTURE_STALE_OR_FUTURE" in report.reason_codes
     assert "EURUSD:SYMBOL_SPEC_STALE_OR_FUTURE" in report.reason_codes
 
