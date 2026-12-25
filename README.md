@@ -54,9 +54,9 @@ The Agent reads its Cloud ingress HMAC key from Windows Credential Manager when 
 
 ## Trusted Cloud Core → Supabase persistence
 
-The `trader_eye` schema remains private and is not exposed through PostgREST. Cloud Core connects directly to Supabase PostgreSQL over TLS using the restricted `trader_eye_runtime` login, not a service-role API key. See `docs/23_SUPABASE_BACKEND_INTEGRATION.md`, `docs/24_SUPABASE_RUNTIME_ROLE.md`, and `docs/28_POLICY_SIGNATURES.md` for role provisioning and runtime setup.
+The `trader_eye` schema remains private and is not exposed through PostgREST. Cloud Core connects directly to Supabase PostgreSQL over TLS using a dedicated database LOGIN principal per Agent, not a shared runtime login or service-role API key. See `docs/23_SUPABASE_BACKEND_INTEGRATION.md`, `docs/24_SUPABASE_RUNTIME_ROLE.md`, and `docs/28_POLICY_SIGNATURES.md` for role provisioning and runtime setup.
 
-Install the optional dependencies with `python -m pip install -e ".[postgres,cloud,policy]"`. Configure `TRADER_EYE_DATABASE_URL` and `TRADER_EYE_AGENT_KEYS_JSON` only in the Cloud Core secret manager. Each agent credential is bound to one exact broker login, server and deposit currency. Do not put credentials in the Windows client, repository, `.env.example`, or chat.
+Install the optional dependencies with `python -m pip install -e ".[postgres,cloud,policy]"`. Configure `TRADER_EYE_AGENT_DATABASE_URLS_JSON` and `TRADER_EYE_AGENT_KEYS_JSON` only in the Cloud Core secret manager. Both maps must contain exactly the same Agent IDs; each database URL must use that Agent's dedicated PostgreSQL principal. Each agent credential is bound to one exact broker login, server and deposit currency. Do not put credentials in the Windows client, repository, `.env.example`, or chat.
 
 Run the internal API behind TLS ingress:
 
@@ -66,7 +66,7 @@ uvicorn --factory trader_eye_cloud_core.http_api:create_app_from_environment --h
 
 The API verifies HMAC-SHA256 signatures, a 30-second timestamp window and a persistent increasing request sequence. `GET /internal/health/live` reports process liveness; `GET /internal/health/ready` checks the exact restricted runtime role, rejects superuser/RLS-bypass/create/delete privileges, and verifies schema/table access plus RLS posture. The Windows Agent has an HTTPS-only sender with a durable SQLite sequence counter. The API ingests broker observations only; it has no broker order-send/modify/close route. A production-oriented container build is provided in Dockerfile.cloud-core; deployment, secret injection and TLS/network requirements are documented in docs/29_CLOUD_CORE_CONTAINER.md.
 
-A hardened Docker Compose template is available at `deploy/docker-compose.cloud-core.yml` and supports mounted secret files via `TRADER_EYE_DATABASE_URL_FILE` and `TRADER_EYE_AGENT_KEYS_JSON_FILE`. A real authenticated database write/read smoke test remains pending until the operator provisions the restricted login and deploys Cloud Core with its URL and per-agent keys. Supabase MCP administration access is not a substitute for that runtime test. See `docs/25_CLOUD_CORE_INGESTION.md` and `docs/26_BROKER_RECONCILIATION.md`.
+A hardened Docker Compose template is available at `deploy/docker-compose.cloud-core.yml` and supports mounted secret files via `TRADER_EYE_DATABASE_URL_FILE` and `TRADER_EYE_AGENT_KEYS_JSON_FILE`. A real authenticated database write/read smoke test remains pending until the operator applies the account-isolation migration, provisions one restricted LOGIN principal and mapping per Agent, and deploys Cloud Core with per-Agent URLs and HMAC keys. Supabase MCP administration access is not a substitute for that runtime test. See `docs/25_CLOUD_CORE_INGESTION.md` and `docs/26_BROKER_RECONCILIATION.md`.
 
 ## Development checks
 
