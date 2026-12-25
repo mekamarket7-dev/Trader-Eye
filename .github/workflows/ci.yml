@@ -105,3 +105,9 @@ jobs:
         run: |
           psql "host=127.0.0.1 port=5432 dbname=trader_eye_ci user=postgres sslmode=disable" \
             -v ON_ERROR_STOP=1 -f scripts/ci/verify_supabase_schema.sql
+      - name: Prove account isolation between database principals
+        env:
+          PGPASSWORD: trader-eye-ci-only
+        run: |
+          psql "host=127.0.0.1 port=5432 dbname=trader_eye_ci user=postgres sslmode=disable" \
+            -v ON_ERROR_STOP=1 -f scripts/ci/test_rls_account_isolation.sql
