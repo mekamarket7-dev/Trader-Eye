@@ -16,6 +16,7 @@ dist/
 *.log
 runtime/
 state/
+.secrets/
 secrets/
 .vscode/
 .idea/
