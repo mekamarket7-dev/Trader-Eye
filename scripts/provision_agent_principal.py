@@ -109,8 +109,37 @@ def provision(args: argparse.Namespace) -> Path:
     hmac_b64 = base64.b64encode(hmac_secret).decode("ascii")
     agent_url = build_agent_database_url(admin_url, role_name, password)
     role_comment = f"trader-eye-agent:{args.agent_id}"
-
-    with psycopg.connect(admin_url, connect_timeout=10) as connection:
+    output = Path(args.output).expanduser().resolve()
+    if output.exists():
+        raise FileExistsError(f"refusing to overwrite existing secret bundle: {output}")
+    payload: dict[str, object] = {
+        "agent_id": args.agent_id,
+        "database_role": role_name,
+        "cloud_core": {
+            "TRADER_EYE_AGENT_DATABASE_URLS_JSON": json.dumps(
+                {args.agent_id: agent_url}, separators=(",", ":")
+            ),
+            "TRADER_EYE_AGENT_KEYS_JSON": json.dumps(
+                {
+                    args.agent_id: {
+                        "secret_b64": hmac_b64,
+                        "account_login": args.login_id,
+                        "broker_server": args.server_name,
+                        "account_currency": args.account_currency,
+                    }
+                },
+                separators=(",", ":"),
+            ),
+        },
+        "windows_agent": {
+            "TRADER_EYE_AGENT_ID": args.agent_id,
+            "TRADER_EYE_AGENT_HMAC_KEY_B64": hmac_b64,
+            "TRADER_EYE_CLOUD_URL": "SET_AFTER_CLOUD_CORE_DEPLOYMENT",
+        },
+    }
+    _write_private_json(output, payload)
+    try:
+        with psycopg.connect(admin_url, connect_timeout=10) as connection:
         with connection.cursor() as cursor:
             cursor.execute(
                 """SELECT agent_id, database_role_name, broker_name, server_name,
@@ -203,33 +232,9 @@ def provision(args: argparse.Namespace) -> Path:
             if attrs is None or attrs != (True, False, False, False, False, False, True):
                 raise RuntimeError("dedicated database role failed least-privilege verification")
 
-    payload: dict[str, object] = {
-        "agent_id": args.agent_id,
-        "database_role": role_name,
-        "cloud_core": {
-            "TRADER_EYE_AGENT_DATABASE_URLS_JSON": json.dumps(
-                {args.agent_id: agent_url}, separators=(",", ":")
-            ),
-            "TRADER_EYE_AGENT_KEYS_JSON": json.dumps(
-                {
-                    args.agent_id: {
-                        "secret_b64": hmac_b64,
-                        "account_login": args.login_id,
-                        "broker_server": args.server_name,
-                        "account_currency": args.account_currency,
-                    }
-                },
-                separators=(",", ":"),
-            ),
-        },
-        "windows_agent": {
-            "TRADER_EYE_AGENT_ID": args.agent_id,
-            "TRADER_EYE_AGENT_HMAC_KEY_B64": hmac_b64,
-            "TRADER_EYE_CLOUD_URL": "SET_AFTER_CLOUD_CORE_DEPLOYMENT",
-        },
-    }
-    output = Path(args.output).expanduser().resolve()
-    _write_private_json(output, payload)
+    except Exception:
+        output.unlink(missing_ok=True)
+        raise
     return output
 
 
