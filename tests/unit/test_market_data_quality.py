@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
@@ -55,7 +56,7 @@ def evaluate(
     return evaluate_market_data_quality(**args)
 
 
-def test_valid_quote_and_spec_are_accepted():
+def test_valid_quote_and_complete_symbol_spec_are_accepted():
     report = evaluate(max_spread_points=Decimal("30"))
     assert report.status is MarketDataQualityStatus.READY
     assert report.is_usable
@@ -113,6 +114,27 @@ def test_symbol_key_and_payload_identity_must_match():
 def test_duplicate_required_symbols_are_checked_once():
     report = evaluate(required=("EURUSD", "EURUSD"))
     assert report.checked_symbols == ("EURUSD",)
+
+
+@pytest.mark.parametrize(
+    ("field", "reason"),
+    [
+        ("tick_size", "EURUSD:SYMBOL_TICK_SIZE_INVALID"),
+        ("tick_value", "EURUSD:SYMBOL_TICK_VALUE_UNAVAILABLE"),
+        ("contract_size", "EURUSD:SYMBOL_CONTRACT_SIZE_UNAVAILABLE"),
+    ],
+)
+def test_missing_execution_critical_symbol_metadata_rejects(field, reason):
+    incomplete = replace(spec(), **{field: Decimal("0")})
+    report = evaluate(specs={"EURUSD": incomplete})
+    assert report.status is MarketDataQualityStatus.REJECTED
+    assert reason in report.reason_codes
+
+
+def test_disabled_symbol_rejects_even_with_fresh_quote_and_spec():
+    disabled = replace(spec(), trade_mode=0)
+    report = evaluate(specs={"EURUSD": disabled})
+    assert "EURUSD:SYMBOL_TRADING_DISABLED" in report.reason_codes
 
 
 @pytest.mark.parametrize(
