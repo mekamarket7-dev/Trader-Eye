@@ -94,7 +94,7 @@ VALUES
     ('00000000-0000-0000-0000-0000000000b2', 'agent-b', 'EURUSD', 'M5', now(), 1.2, 1.3, 1.1, 1.25, true, now());
 
 SET SESSION AUTHORIZATION trader_eye_agent_a;
-DO $$
+DO $agent_a$
 DECLARE
     visible_accounts integer;
     visible_foreign_snapshots integer;
@@ -244,7 +244,7 @@ BEGIN
         RAISE EXCEPTION 'agent-a was able to SET ROLE trader_eye_backend';
     END IF;
 END;
-$$;
+$agent_a$;
 RESET SESSION AUTHORIZATION;
 
 SET SESSION AUTHORIZATION trader_eye_agent_b;
