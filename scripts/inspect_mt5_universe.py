@@ -25,7 +25,7 @@ def main() -> int:
             "mode": "READ_ONLY",
             "symbol_count": len(symbols),
             "symbols": [{
-                "symbol": item.symbol, "asset_class": item.asset_class,
+                "symbol": item.symbol, "canonical": item.canonical, "asset_class": item.asset_class,
                 "currency_base": item.currency_base, "currency_profit": item.currency_profit,
                 "path": item.path, "trade_mode": item.trade_mode,
             } for item in symbols],
