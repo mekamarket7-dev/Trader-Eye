@@ -1,8 +1,16 @@
-"""Broker-native instrument classification for FX and precious metals."""
+"""Focused, broker-native trading universe for liquid FX, gold, silver and crude oil."""
 from dataclasses import dataclass
 from typing import Any
 
-METAL_CODES = frozenset({"XAU", "XAG", "XPT", "XPD"})
+# Deliberately small first-stage universe. This is a research/watchlist scope,
+# not a claim that these instruments are always liquid or profitable.
+PRIORITY_FX_PAIRS = (
+    ("EUR", "USD"), ("GBP", "USD"), ("USD", "JPY"), ("USD", "CHF"),
+    ("USD", "CAD"), ("AUD", "USD"), ("NZD", "USD"), ("EUR", "GBP"),
+    ("GBP", "JPY"), ("EUR", "JPY"), ("AUD", "JPY"),
+)
+METAL_BASES = frozenset({"XAU", "XAG"})
+OIL_TERMS = ("crude oil", "crude", "wti", "brent", "west texas", "uk oil", "us oil", "oil")
 FIAT_CODES = frozenset({
     "AED", "ARS", "AUD", "BDT", "BGN", "BHD", "BRL", "CAD", "CHF", "CLP",
     "CNY", "CNH", "COP", "CZK", "DKK", "DZD", "EGP", "EUR", "GBP", "GEL",
@@ -11,7 +19,6 @@ FIAT_CODES = frozenset({
     "PHP", "PKR", "PLN", "QAR", "RON", "RSD", "RUB", "SAR", "SEK", "SGD",
     "THB", "TND", "TRY", "TWD", "UAH", "UGX", "USD", "VND", "ZAR",
 })
-METAL_TERMS = ("gold", "silver", "platinum", "palladium", "precious metal", "metals")
 
 
 @dataclass(frozen=True, slots=True)
@@ -22,47 +29,50 @@ class InstrumentDescriptor:
     currency_profit: str
     path: str
     trade_mode: int
+    canonical: str
 
 
-def classify_instrument(row: Any, *, disabled_trade_mode: int = 0) -> InstrumentDescriptor | None:
-    """Classify using broker metadata; preserve exact symbol suffixes and prefixes."""
-    symbol = str(getattr(row, "name", "") or "").strip()
-    if not symbol:
-        return None
-    try:
-        trade_mode = int(getattr(row, "trade_mode", disabled_trade_mode))
-    except (TypeError, ValueError):
-        return None
-    if trade_mode == disabled_trade_mode:
-        return None
-    base = str(getattr(row, "currency_base", "") or "").strip().upper()
-    quote = str(getattr(row, "currency_profit", "") or "").strip().upper()
-    path = str(getattr(row, "path", "") or "").strip()
-    description = str(getattr(row, "description", "") or "").strip()
-    searchable = f"{path} {description}".casefold()
-    is_metal = base in METAL_CODES or any(term in searchable for term in METAL_TERMS)
-    if is_metal:
-        asset_class = "METAL"
-    elif (
-        base in FIAT_CODES and quote in FIAT_CODES and base != quote
-    ):
-        asset_class = "FX"
-    else:
-        return None
-    return InstrumentDescriptor(symbol, asset_class, base, quote, path, trade_mode)
+def _text(row: Any, field: str) -> str:
+    return str(getattr(row, field, "") or "").strip()
 
 
-def discover_fx_and_metals(rows: Any, *, disabled_trade_mode: int = 0) -> tuple[InstrumentDescriptor, ...]:
-    """Return stable, deduplicated broker-listed FX and precious metals."""
+def discover_priority_universe(rows: Any, *, disabled_trade_mode: int = 0) -> tuple[InstrumentDescriptor, ...]:
+    """Select only requested liquid FX pairs, XAU/XAG and broker-listed crude oil.
+
+    The exact broker symbol is preserved (suffixes/prefixes included). Unknown
+    oil naming is never guessed: broker metadata must identify crude/WTI/Brent/oil.
+    """
     if rows is None:
         raise ValueError("MT5 symbol catalog is unavailable")
-    discovered: dict[str, InstrumentDescriptor] = {}
+    found: dict[str, InstrumentDescriptor] = {}
+    pair_to_canonical = {pair: f"{pair[0]}{pair[1]}" for pair in PRIORITY_FX_PAIRS}
     for row in rows:
-        descriptor = classify_instrument(row, disabled_trade_mode=disabled_trade_mode)
-        if descriptor is None:
+        symbol = _text(row, "name")
+        if not symbol:
             continue
-        previous = discovered.get(descriptor.symbol)
-        if previous is not None and previous != descriptor:
-            raise ValueError(f"conflicting MT5 metadata for symbol {descriptor.symbol}")
-        discovered[descriptor.symbol] = descriptor
-    return tuple(discovered[name] for name in sorted(discovered))
+        try:
+            mode = int(getattr(row, "trade_mode", disabled_trade_mode))
+        except (TypeError, ValueError):
+            continue
+        if mode == disabled_trade_mode:
+            continue
+        base = _text(row, "currency_base").upper()
+        quote = _text(row, "currency_profit").upper()
+        path = _text(row, "path")
+        desc = _text(row, "description")
+        searchable = f"{symbol} {path} {desc}".casefold()
+        pair = (base, quote)
+        if pair in pair_to_canonical:
+            asset_class, canonical = "FX", pair_to_canonical[pair]
+        elif base in METAL_BASES and quote == "USD":
+            asset_class, canonical = "METAL", f"{base}USD"
+        elif any(term in searchable for term in OIL_TERMS):
+            asset_class, canonical = "ENERGY", "CRUDE_OIL"
+        else:
+            continue
+        descriptor = InstrumentDescriptor(symbol, asset_class, base, quote, path, mode, canonical)
+        prior = found.get(symbol)
+        if prior is not None and prior != descriptor:
+            raise ValueError(f"conflicting MT5 metadata for symbol {symbol}")
+        found[symbol] = descriptor
+    return tuple(sorted(found.values(), key=lambda item: (item.asset_class, item.canonical, item.symbol)))
