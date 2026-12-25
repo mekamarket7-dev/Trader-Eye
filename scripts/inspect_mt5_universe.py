@@ -1,6 +1,7 @@
 """Print the connected MT5 account's FX/precious-metals catalog (read-only)."""
 from __future__ import annotations
 import json
+import os
 import sys
 from trader_eye_agent.mt5.adapter import MetaTrader5ReadOnlyAdapter
 
@@ -10,6 +11,12 @@ def main() -> int:
     try:
         adapter.connect()
         account = adapter.account_snapshot()
+        expected_server = os.getenv("TRADER_EYE_EXPECTED_MT5_SERVER", "JustMarkets-Demo").strip()
+        expected_currency = os.getenv("TRADER_EYE_EXPECTED_ACCOUNT_CURRENCY", "USD").strip().upper()
+        if account.server != expected_server:
+            raise RuntimeError("Connected MT5 server does not match the configured Demo server")
+        if account.currency.upper() != expected_currency:
+            raise RuntimeError("Connected MT5 deposit currency does not match the configured currency")
         symbols = adapter.discover_fx_and_metals()
         print(json.dumps({
             "broker_server": account.server,
