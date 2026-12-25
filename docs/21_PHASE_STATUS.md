@@ -1,15 +1,15 @@
 # Phase Status and Evidence
 
-آخر تحديث: 2026-12-24  
+آخر تحديث: 2026-12-25  
 الفرع المعتمد: `main` فقط  
-آخر commit برمجي اجتاز بوابات CI/Package/Security: `8365de94d97c32c53e68bef035360c297aa1abda` — 291 اختبارًا ناجحًا
+آخر commit اجتاز بوابات CI/Package/Security: `1bb56bf4003c88fe084645e4e9d30dde06703163` — 291 اختبارًا ناجحًا
 
 ## الترتيب التنفيذي المعتمد
 
 | الترتيب | المسار | الحالة الحالية | ما يمنع الإغلاق |
 |---:|---|---|---|
 | 1 | Account Risk Ledger | IN_PROGRESS — حساب حتمي، risk-day/HWM دائم، signed-policy binding، pre-trade sizing، MT5 hypothetical margin calculation، سقف إجمالي للمخاطر المفتوحة وسقف تركّز مستقل لكل symbol محسوبان ديناميكيًا من Equity | تأهيل broker tick/margin semantics على حساب فعلي، حدود concentration/correlation، buffers للتكاليف والفجوات والانزلاق، واختبار دورة حساب مستمرة على بيانات وسيط موثوقة |
-| 2 | Cloud Core ↔ Supabase | IN_PROGRESS — كل ما سبق، إضافة إلى Cloud OHLC batch-sync service وaccount-scoped idempotent `market_bars` repository وHMAC/sequence replay protection ومigration رقم 13 في المستودع | migration 13 لم تطبق على الإنتاج؛ تفعيل runtime LOGIN/secrets خارج المحادثة، نشر API خلف TLS ingress، ثم authenticated OHLC write/read + replay smoke test |
+| 2 | Cloud Core ↔ Supabase | IN_PROGRESS — كل ما سبق، إضافة إلى Cloud OHLC batch-sync service وaccount-scoped idempotent `market_bars` repository وHMAC/sequence replay protection؛ migration رقم 13 موجودة ومطبقة على Supabase | إصلاح عزل الحسابات على مستوى PostgreSQL؛ تفعيل runtime LOGIN/secrets خارج المحادثة، نشر API خلف TLS ingress، ثم authenticated OHLC write/read + replay smoke test |
 | 3 | Broker Reconciliation | IN_PROGRESS — مطابقة intents/orders/deals/positions، MT5 position identifier، التحقق من symbol وopening/in-out deal origin، tags حتمية account-scoped بـmagic/comment لاستعادة SUBMISSION_UNKNOWN، وتخزين تاريخ الوسيط محليًا بصورة durable | توصيل tag في MT5 submission adapter، تأهيل احتفاظ الوسيط بالـmagic/comment، تأهيل "All History" فعليًا، ومصالحة تشغيلية على حساب Demo |
 | 4 | Windows Agent continuity/recovery | IN_PROGRESS — supervised foreground loop كل 15 ثانية، bounded backoff، SQLite WAL journal مع تحقق hash-chain عند startup فقط، risk-day store، durable broker-history store، sequence store، stale-history fail-closed بعد 60 ثانية، Task Scheduler bootstrap، وWindows Credential Manager adapter | تنفيذ Task Scheduler على جهاز Windows، sleep-resume/crash/reboot drills، وتأكيد Credential Manager وMT5 فعليًا |
 | 5 | Risk Authority gates | IN_PROGRESS — Ed25519 policy verification، offline signer، Windows policy installer، policy version binding، AccountRiskState، broker-calculated hypothetical margin، وfail-closed assessment | policy issuer/approval/distribution المركزي، تثبيت سياسة kill-switch على Windows في تمرين فعلي، تشغيل دورة كاملة على MT5، واستكمال حدود المحفظة والتأهيل التشغيلي |
@@ -24,7 +24,7 @@
 
 - المستودع: `mekamarket7-dev/Trader-Eye`
 - الفرع: `main`
-- آخر commit برمجي اجتاز جميع البوابات: `8365de94d97c32c53e68bef035360c297aa1abda`
+- آخر commit برمجي اجتاز جميع البوابات: `1bb56bf4003c88fe084645e4e9d30dde06703163`
 - GitHub CI على SHA نفسه: Ruff passed، mypy passed، و291 اختبارًا ناجحًا؛ كما نجح بناء التوزيعات وصورة Cloud Core.
 - Package Check: success، وSecurity: success على SHA نفسه.
 - Security: success، بما يشمل dependency audit وsecret scan.
@@ -46,7 +46,7 @@
 ## Cloud Core وSupabase
 
 - Supabase project: `sbgrzhvgahyxrsbthrid`، الحالة `ACTIVE_HEALTHY`، المنطقة `eu-west-1`.
-- يوجد 13 ملف migration في `main`؛ آخر 12 migration كانت منشورة عند آخر فحص موثق، بينما `20261224223000_scope_market_bars_to_broker_account` جديدة ولم تُطبق على الإنتاج؛ تم إنشاء `trader_eye_runtime` كـNOLOGIN template مع عضوية backend verified. فحص SQL مباشر أكد أن `trader_eye_backend` و`trader_eye_runtime` كلاهما NOLOGIN حاليًا، وأن runtime عضو في backend. توجد 16 جدولًا في schema خاص `trader_eye`; RLS enabled على الجداول الـ16، مع 26 سياسة RLS مقيدة بدور backend فقط، ولا توجد بيانات تشغيلية حتى آخر فحص. فحوص Supabase security/performance/health لم تعرض issues بدرجة warning أو أعلى.
+- يوجد 13 ملف migration في `main`، وجميع الإصدارات الـ13 ظاهرة في سجل Supabase كمطبقة؛ أحدثها `20261224224601_scope_market_bars_to_broker_account`؛ تم إنشاء `trader_eye_runtime` كـNOLOGIN template مع عضوية backend verified. فحص SQL مباشر أكد أن `trader_eye_backend` و`trader_eye_runtime` كلاهما NOLOGIN حاليًا، وأن runtime عضو في backend. توجد 16 جدولًا في schema خاص `trader_eye`; RLS enabled على الجداول الـ16، مع 28 سياسة RLS على 12 جدولًا، ولا توجد بيانات تشغيلية حتى آخر فحص. فحوص Supabase security/performance/health لم تعرض issues بدرجة warning أو أعلى.
 - schema غير مكشوف عبر PostgREST. `anon` و`authenticated` لا يملكان schema usage.
 - مجموعة `trader_eye_backend` هي NOLOGIN، ليست superuser، لا تتجاوز RLS، ولا تملك DELETE أو DDL أو صلاحية تنفيذ أوامر وسيط. تم التحقق من column grants مباشرة: يسمح بتحديث حقول الحالة المصرح بها فقط ويرفض تحديث account login وposition stop وorder ticket وagent identity؛ ولا يوجد table-wide UPDATE.
 - Cloud Core يستخدم direct PostgreSQL TLS عبر `TRADER_EYE_DATABASE_URL` وليس service-role API key. HMAC ingress يربط كل agent بـ broker login/server/currency، ويتحقق من timestamp window وbody signature وmonotonic request sequence. API يتحقق من HMAC وحدود الجسم قبل تحليل JSON. readiness يفحص أن runtime هو LOGIN+INHERIT وعضو في `trader_eye_backend`، إضافة إلى column-level UPDATE grants المطلوبة، ويرفض table-wide UPDATE وأي تعديل لحقول هوية الحساب/الأمر/الوكيل.
@@ -80,7 +80,7 @@
 - AgentEvidence يوحّد agent/school/version/regime/source quality/freshness/evidence/counter-evidence/invalidation/limitations. Scenario synthesizer يطلب مصدرين مستقلين على الأقل ويرفض إعادة عدّ source ID مشترك.
 - Model gateway يدعم OpenAI-compatible HTTPS JSON mode، secret env/file، منع redirects، response/request limits، provider fallback وSQLite spend reservations. لم يتم ضبط أي provider endpoint أو API key، ولم يتم ربطه بعد بمسار orchestration تشغيلي.
 - Strategy Lab: backtest OHLC يدخل عند الشمعة التالية، ويعالج gaps وsame-bar stop/target بصورة محافظة، ويخصم التكاليف المهيأة. Walk-forward ينشئ strategy instance لكل fold ويمنع تداخل test windows. Monte Carlo هو IID trade bootstrap فقط. Experiment registry append-only ويكشف تعديل السجل بالـhash. هذه أدوات تنفيذية وليست نتائج أداء؛ لم تُشغل بعد على dataset وسيط حقيقي أو strategy مؤهلة.
-- CI على `8365de94d97c32c53e68bef035360c297aa1abda`: 291 passed، Ruff/mypy/build/Cloud Core image/Package Check/Security جميعها success.
+- CI على `1bb56bf4003c88fe084645e4e9d30dde06703163`: 291 passed، Ruff/mypy/build/Cloud Core image/Package Check/Security جميعها success.
 
 ## الحالة الفعلية والقيود
 
@@ -110,4 +110,4 @@
 - price_action.py لا يؤكد swing إلا بعد إغلاق آخر شمعة في نافذة التأكيد؛ التقارير تستخدم close-time وليس open-time لتجنب look-ahead.
 - technical.py ينتج RSI/MACD/ATR/Bollinger/Stochastic. regime.py يستخدم Wilder ADX وATR/efficiency/breakout metrics. عتبات regime لا تُفعل افتراضيًا؛ يلزم ضبط per-series عبر TRADER_EYE_REGIME_THRESHOLDS_JSON.
 - Windows Agent يدمج OHLC ingestion والتحليل في snapshot وسجل محلي. أضيف Cloud OHLC batch sender وaccount-scoped repository وmigration رقم 13؛ migration لم تطبق على الإنتاج، وCloud Core لم ينشر بعد، لذلك لا يوجد authenticated cloud ingestion proof.
-- أحدث CI موثق على SHA 8365de94d97c32c53e68bef035360c297aa1abda: 291 passed. هذه اختبارات deterministic fixtures وليست تأهيلًا لوسيط حقيقي.
+- أحدث CI موثق على SHA 1bb56bf4003c88fe084645e4e9d30dde06703163: 291 passed. هذه اختبارات deterministic fixtures وليست تأهيلًا لوسيط حقيقي.
