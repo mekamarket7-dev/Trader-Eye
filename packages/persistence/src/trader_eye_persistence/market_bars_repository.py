@@ -30,6 +30,8 @@ class PostgresMarketBarsRepository:
             raise ValueError("broker_name is required")
         if connection_factory is not None and agent_connection_factory is not None:
             raise ValueError("provide only one database connection factory")
+        self._connect_for_agent: Callable[[str], DatabaseConnection]
+        self._configured_agent_ids: tuple[str, ...]
         if connection_factory is not None:
             self._connect_for_agent = lambda _agent_id: connection_factory()
             self._configured_agent_ids = ("test-agent",)
@@ -39,6 +41,10 @@ class PostgresMarketBarsRepository:
         else:
             self._connect_for_agent, self._configured_agent_ids = _environment_agent_connections()
         self._broker_name = broker_name.strip()
+
+    @property
+    def configured_agent_ids(self) -> tuple[str, ...]:
+        return self._configured_agent_ids
 
     def sync_market_bars(
         self,
