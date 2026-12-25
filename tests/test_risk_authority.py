@@ -5,7 +5,12 @@ from decimal import Decimal
 import pytest
 
 from trader_eye_domain.models import AccountSnapshot, QuoteSnapshot, SymbolSpec
-from trader_eye_risk.assessment import TradeProposal, assess_trade
+from trader_eye_risk.assessment import (
+    TradeProposal,
+    assess_trade,
+    assess_trade_with_cost_gate,
+)
+from trader_eye_risk.cost_model import CostGateStatus, TradeCostInputs
 from trader_eye_risk.decision import RiskVerdict
 from trader_eye_risk.ledger import AccountRiskState, RiskLedgerStatus
 from trader_eye_risk.policy import RiskPolicy
@@ -411,3 +416,83 @@ def test_symbol_headroom_cannot_mask_an_invalid_account_wide_trade_budget():
     result = assess(policy=selected_policy, risk_state=state)
     assert result.decision.verdict is RiskVerdict.SAFE_HOLD
     assert result.decision.reason_codes == ("ACCOUNT_RISK_PER_TRADE_BUDGET_MISMATCH",)
+
+
+
+def cost_inputs(**overrides):
+    values = {
+        "symbol": "EURUSD",
+        "direction": "BUY",
+        "account_currency": "USD",
+        "tick_value_currency": "USD",
+        "commission_currency": "USD",
+        "swap_currency": "USD",
+        "entry_price": Decimal("1.1000"),
+        "stop_price": Decimal("1.0950"),
+        "target_price": Decimal("1.1100"),
+        "volume_lots": Decimal("99"),
+        "point_size": Decimal("0.00001"),
+        "tick_size": Decimal("0.00001"),
+        "tick_value_loss_per_lot": Decimal("1"),
+        "spread_points": 10,
+        "max_spread_points": 30,
+        "commission_per_lot_round_turn": Decimal("7"),
+        "slippage_points_per_side": Decimal("2"),
+        "swap_cost_total": Decimal("0"),
+        "estimated_latency_ms": 80,
+        "max_latency_ms": 150,
+        "quote_age_ms": 100,
+        "max_quote_age_ms": 500,
+        "session_allowed": True,
+        "news_blackout_active": False,
+        "minimum_net_reward_to_risk": Decimal("1.5"),
+    }
+    values.update(overrides)
+    return TradeCostInputs(**values)
+
+
+def test_cost_aware_assessment_prices_the_exact_risk_approved_volume():
+    account, quote, spec, proposal = inputs()
+    result = assess_trade_with_cost_gate(
+        make_policy(), account, quote, spec, ledger_state(), proposal,
+        cost_inputs(),
+        NOW,
+        margin_calculator=lambda *_: Decimal("220"),
+    )
+    assert result.risk_assessment.decision.verdict is RiskVerdict.APPROVE
+    assert result.risk_assessment.approved_volume == Decimal("0.20")
+    assert result.cost_report is not None
+    assert result.cost_report.status is CostGateStatus.APPROVED
+    assert result.cost_report.total_cost == Decimal("4.20")
+
+
+def test_cost_aware_assessment_holds_when_execution_cost_evidence_is_missing():
+    account, quote, spec, proposal = inputs()
+    result = assess_trade_with_cost_gate(
+        make_policy(), account, quote, spec, ledger_state(), proposal,
+        cost_inputs(commission_per_lot_round_turn=None),
+        NOW,
+        margin_calculator=lambda *_: Decimal("220"),
+    )
+    assert result.risk_assessment.decision.verdict is RiskVerdict.SAFE_HOLD
+    assert result.risk_assessment.approved_volume == Decimal("0")
+    assert result.cost_report is not None
+    assert result.cost_report.status is CostGateStatus.REJECTED
+    assert "MISSING_COST_OR_EXECUTION_INPUT:commission_per_lot_round_turn" in (
+        result.risk_assessment.decision.reason_codes
+    )
+
+
+def test_cost_aware_assessment_rejects_cost_inputs_for_another_proposal():
+    account, quote, spec, proposal = inputs()
+    result = assess_trade_with_cost_gate(
+        make_policy(), account, quote, spec, ledger_state(), proposal,
+        cost_inputs(symbol="GBPUSD"),
+        NOW,
+        margin_calculator=lambda *_: Decimal("220"),
+    )
+    assert result.risk_assessment.decision.verdict is RiskVerdict.REJECT
+    assert result.risk_assessment.decision.reason_codes == (
+        "COST_INPUT_PROPOSAL_MISMATCH",
+    )
+    assert result.cost_report is None
