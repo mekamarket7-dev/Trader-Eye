@@ -237,4 +237,5 @@ CREATE POLICY trader_eye_backend_insert ON trader_eye.account_risk_states
 
 -- A shared runtime login cannot be safely mapped to multiple agents.
 -- Keep the legacy template non-login; provision one dedicated login per agent.
+REVOKE trader_eye_backend FROM trader_eye_runtime;
 ALTER ROLE trader_eye_runtime NOLOGIN;
