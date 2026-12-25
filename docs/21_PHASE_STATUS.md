@@ -46,7 +46,7 @@
 ## Cloud Core وSupabase
 
 - Supabase project: `sbgrzhvgahyxrsbthrid`، الحالة `ACTIVE_HEALTHY`، المنطقة `eu-west-1`.
-- يوجد 14 ملف migration في `main` وسجل Supabase يؤكد تطبيقها جميعًا، وآخرها `20261225015257_enforce_database_principal_account_isolation`. توجد 17 جدولًا في schema خاص `trader_eye`، وRLS مفعّل على الجداول الـ17. Migration 14 أنشأت `agent_principals` واستبدلت سياسات Backend الواسعة بسياسات مربوطة بهوية PostgreSQL `session_user`. أدوار `trader_eye_backend` و`trader_eye_runtime` ما زالت NOLOGIN؛ لم يتم provision لأي Agent LOGIN أو إضافة mapping، ولا توجد بيانات تشغيلية. Supabase Health Advisor نظيف؛ Security Advisor يعرض 5 معلومات `rls_enabled_no_policy` على جداول مغلقة بلا سياسات (agent_principals, analysis_runs, execution_events, execution_intents, system_events)، ولا توجد صلاحيات Backend عليها، لذلك هي fail-closed وليست دليلًا على تعرض خارجي.
+- يوجد 14 ملف migration في `main` وسجل Supabase يؤكد تطبيقها جميعًا، وآخرها `20261225015257_enforce_database_principal_account_isolation`، واسم الملف في GitHub تمت مواءمته مع رقم النسخة المسجلة في Supabase. توجد 17 جدولًا في schema خاص `trader_eye`، وRLS مفعّل على الجداول الـ17. Migration 14 أنشأت `agent_principals` واستبدلت سياسات Backend الواسعة بسياسات مربوطة بهوية PostgreSQL `session_user`. أدوار `trader_eye_backend` و`trader_eye_runtime` ما زالت NOLOGIN؛ لم يتم provision لأي Agent LOGIN أو إضافة mapping، ولا توجد بيانات تشغيلية. Supabase Health Advisor نظيف؛ Security Advisor يعرض 5 معلومات `rls_enabled_no_policy` على جداول مغلقة بلا سياسات (agent_principals, analysis_runs, execution_events, execution_intents, system_events)، ولا توجد صلاحيات Backend عليها، لذلك هي fail-closed وليست دليلًا على تعرض خارجي.
 - schema غير مكشوف عبر PostgREST. `anon` و`authenticated` لا يملكان schema usage.
 - مجموعة `trader_eye_backend` هي NOLOGIN، ليست superuser، لا تتجاوز RLS، ولا تملك DELETE أو DDL أو صلاحية تنفيذ أوامر وسيط. تم التحقق من column grants مباشرة: يسمح بتحديث حقول الحالة المصرح بها فقط ويرفض تحديث account login وposition stop وorder ticket وagent identity؛ ولا يوجد table-wide UPDATE.
 - Cloud Core code يستخدم direct PostgreSQL TLS عبر `TRADER_EYE_AGENT_DATABASE_URLS_JSON`، مع URL مستقل لكل Agent ID، وليس service-role API key أو shared DB login. HMAC ingress يربط كل Agent بـ broker login/server/currency ويتحقق من timestamp window وbody signature وmonotonic request sequence. `create_app_from_environment` يرفض أي اختلاف بين مفاتيح HMAC وخريطة URLs. readiness يفحص لكل Agent أن `current_user = session_user` وأن `current_agent_id()` و`current_agent_account_id()` يطابقان principal المخصص، وأن role يرث `trader_eye_backend` مع SET ROLE disabled، إضافة إلى grants المحدودة وRLS على كل الجداول.
@@ -115,7 +115,7 @@
 
 ## تنفيذ 2026-12-25 — Red Team remediation
 
-- `main` HEAD: `f48ad870e821cd5126d092f7fc69739f3ae97c54` (تحديثات توثيق لاحقة؛ آخر كود اجتاز CI على `147e10234d54f8cab4469e6c57c24631171e9103`).
+- `main` HEAD: `99881dfac4b559bfb316bc09892ce97bbb74b45b` (تحديث توثيق ومواءمة اسم Migration؛ آخر كود اجتاز CI على `147e10234d54f8cab4469e6c57c24631171e9103`).
 - CI: `292 passed`; Ruff, Mypy, distributions and Cloud Core image build all succeeded. Empty PostgreSQL 17 rebuild, 17-table RLS/grant verification, and two-Agent plus unmapped-principal isolation tests succeeded.
 - Security and Package Check also succeeded on the same HEAD.
 - Migration 14 is applied to production. `trader_eye_backend` and `trader_eye_runtime` remain NOLOGIN; runtime is no longer a member of backend. No per-Agent LOGIN principal or `agent_principals` mapping has been provisioned, and no runtime credential or broker account has been configured.
@@ -130,3 +130,5 @@
 - `trader_eye_backend` and `trader_eye_runtime` are both NOLOGIN, non-superuser, and non-BYPASSRLS. No per-Agent LOGIN role exists yet.
 - The only Railway project currently visible is `energetic-clarity`, containing `MY-TWIN-PRO`; it is a MyTwin deployment and is not to be repurposed for Trader Eye. A dedicated Trader Eye Railway project/service is still required.
 - CI, Security, and Package Check were all successful on code commit `147e10234d54f8cab4469e6c57c24631171e9103` (292 tests). Later documentation-only commits have not triggered workflow runs.
+
+- Main HEAD بعد مواءمة اسم Migration: `99881dfac4b559bfb316bc09892ce97bbb74b45b`. التغيير الأخير لا يغيّر SQL المطبق؛ يعالج تطابق اسم ملف migration مع version المسجل في قاعدة الإنتاج. لم تُشغّل بوابات CI على هذا التغيير الوثائقي/الاسمي وحده؛ آخر كود اجتازها هو `147e10234d54f8cab4469e6c57c24631171e9103`.
