@@ -10,7 +10,7 @@ from trader_eye_persistence.postgres_repository import (
     DatabaseConnection,
     PersistenceIntegrityError,
     ReplayDetected,
-    _environment_connection,
+    _environment_agent_connections,
     _value,
 )
 
@@ -22,11 +22,22 @@ class PostgresMarketBarsRepository:
         self,
         connection_factory: Callable[[], DatabaseConnection] | None = None,
         *,
+        agent_connection_factory: Callable[[str], DatabaseConnection] | None = None,
+        agent_ids: tuple[str, ...] | None = None,
         broker_name: str = "MetaTrader 5",
     ) -> None:
         if not broker_name.strip():
             raise ValueError("broker_name is required")
-        self._connect = connection_factory or _environment_connection()
+        if connection_factory is not None and agent_connection_factory is not None:
+            raise ValueError("provide only one database connection factory")
+        if connection_factory is not None:
+            self._connect_for_agent = lambda _agent_id: connection_factory()
+            self._configured_agent_ids = ("test-agent",)
+        elif agent_connection_factory is not None:
+            self._connect_for_agent = agent_connection_factory
+            self._configured_agent_ids = tuple(sorted(set(agent_ids or ())))
+        else:
+            self._connect_for_agent, self._configured_agent_ids = _environment_agent_connections()
         self._broker_name = broker_name.strip()
 
     def sync_market_bars(
@@ -55,7 +66,7 @@ class PostgresMarketBarsRepository:
                 raise PersistenceIntegrityError("duplicate market bar has conflicting evidence")
             unique[identity] = bar
 
-        db = self._connect()
+        db = self._connect_for_agent(agent_id)
         inserted = unchanged = 0
         try:
             db.execute("BEGIN")
