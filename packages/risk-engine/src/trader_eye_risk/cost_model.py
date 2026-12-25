@@ -204,21 +204,25 @@ def evaluate_trade_costs(inputs: TradeCostInputs) -> TradeCostReport:
     )
     spread_cost = value_per_point * Decimal(inputs.spread_points or 0) * inputs.volume_lots
     slippage_cost = (
-        value_per_point * (inputs.slippage_points_per_side or Decimal("0"))
-        * Decimal("2") * inputs.volume_lots
+        value_per_point
+        * (inputs.slippage_points_per_side or Decimal("0"))
+        * Decimal("2")
+        * inputs.volume_lots
     )
-    commission_cost = (
-        (inputs.commission_per_lot_round_turn or Decimal("0")) * inputs.volume_lots
-    )
+    commission_cost = (inputs.commission_per_lot_round_turn or Decimal("0")) * inputs.volume_lots
     swap_cost = inputs.swap_cost_total or Decimal("0")
     total_cost = spread_cost + slippage_cost + commission_cost + swap_cost
     gross_stop_risk = (
-        abs(inputs.entry_price - inputs.stop_price) / inputs.tick_size
-        * inputs.tick_value_loss_per_lot * inputs.volume_lots
+        abs(inputs.entry_price - inputs.stop_price)
+        / inputs.tick_size
+        * inputs.tick_value_loss_per_lot
+        * inputs.volume_lots
     )
     gross_reward = (
-        abs(inputs.target_price - inputs.entry_price) / inputs.tick_size
-        * inputs.tick_value_loss_per_lot * inputs.volume_lots
+        abs(inputs.target_price - inputs.entry_price)
+        / inputs.tick_size
+        * inputs.tick_value_loss_per_lot
+        * inputs.volume_lots
     )
     net_reward = gross_reward - total_cost
     net_risk = gross_stop_risk + total_cost
@@ -229,20 +233,42 @@ def evaluate_trade_costs(inputs: TradeCostInputs) -> TradeCostReport:
         reasons.append("NET_REWARD_TO_RISK_BELOW_POLICY")
     return TradeCostReport(
         CostGateStatus.REJECTED if reasons else CostGateStatus.APPROVED,
-        inputs.symbol, tuple(reasons), gross_reward, gross_stop_risk, spread_cost,
-        commission_cost, slippage_cost, swap_cost, total_cost, net_reward, net_risk,
-        net_ratio, "PRE_TRADE_COST_GATE_ONLY",
-        ("COSTS_ARE_ESTIMATES_AND_REQUIRE_BROKER_CALIBRATION",
-         "NO_CURRENCY_CONVERSION_IS_PERFORMED",
-         "THIS_MODULE_DOES_NOT_SUBMIT_OR_MODIFY_ORDERS"),
+        inputs.symbol,
+        tuple(reasons),
+        gross_reward,
+        gross_stop_risk,
+        spread_cost,
+        commission_cost,
+        slippage_cost,
+        swap_cost,
+        total_cost,
+        net_reward,
+        net_risk,
+        net_ratio,
+        "PRE_TRADE_COST_GATE_ONLY",
+        (
+            "COSTS_ARE_ESTIMATES_AND_REQUIRE_BROKER_CALIBRATION",
+            "NO_CURRENCY_CONVERSION_IS_PERFORMED",
+            "THIS_MODULE_DOES_NOT_SUBMIT_OR_MODIFY_ORDERS",
+        ),
     )
 
 
 def _rejected(inputs: TradeCostInputs, reasons: tuple[str, ...]) -> TradeCostReport:
     return TradeCostReport(
-        CostGateStatus.REJECTED, inputs.symbol, reasons,
-        None, None, None, None, None, None, None, None, None, None,
+        CostGateStatus.REJECTED,
+        inputs.symbol,
+        reasons,
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
         "PRE_TRADE_COST_GATE_ONLY",
-        ("MISSING_OR_INVALID_INPUTS_FAIL_CLOSED",
-         "THIS_MODULE_DOES_NOT_SUBMIT_OR_MODIFY_ORDERS"),
+        ("MISSING_OR_INVALID_INPUTS_FAIL_CLOSED", "THIS_MODULE_DOES_NOT_SUBMIT_OR_MODIFY_ORDERS"),
     )
