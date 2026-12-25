@@ -92,6 +92,20 @@ class MetaTrader5ReadOnlyAdapter:
             captured_at_utc=datetime.now(timezone.utc),
         )
 
+    def discover_fx_and_metals(self):
+        """Discover broker-listed FX and metals; this never submits trade requests."""
+        self._require_connection()
+        from trader_eye_agent.instrument_universe import discover_fx_and_metals
+
+        rows = self._mt5.symbols_get()
+        if rows is None:
+            raise BrokerConnectionError(f"MT5 symbols_get failed: {self._mt5.last_error()}")
+        disabled_mode = getattr(self._mt5, "SYMBOL_TRADE_MODE_DISABLED", 0)
+        try:
+            return discover_fx_and_metals(rows, disabled_trade_mode=int(disabled_mode))
+        except ValueError as exc:
+            raise BrokerConnectionError(f"MT5 symbol catalog is invalid: {exc}") from exc
+
     def symbol_spec(self, symbol: str) -> SymbolSpec:
         self._require_connection()
         info = self._mt5.symbol_info(symbol)
