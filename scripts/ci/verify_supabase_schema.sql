@@ -18,14 +18,22 @@ BEGIN
     FROM pg_policies
     WHERE schemaname = 'trader_eye';
 
-    IF table_total <> 16 THEN
-        RAISE EXCEPTION 'expected 16 trader_eye tables, found %', table_total;
+    IF table_total <> 17 THEN
+        RAISE EXCEPTION 'expected 17 trader_eye tables, found %', table_total;
     END IF;
     IF rls_total <> table_total THEN
         RAISE EXCEPTION 'RLS is not enabled on every table (% of %)', rls_total, table_total;
     END IF;
     IF policy_total <> 28 THEN
         RAISE EXCEPTION 'expected 28 baseline RLS policies, found %', policy_total;
+    END IF;
+
+    IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid = 'trader_eye.agent_principals'::regclass) THEN
+        RAISE EXCEPTION 'agent_principals must have RLS enabled';
+    END IF;
+    IF has_table_privilege('trader_eye_backend', 'trader_eye.agent_principals', 'SELECT')
+       OR has_table_privilege('trader_eye_backend', 'trader_eye.agent_principals', 'INSERT') THEN
+        RAISE EXCEPTION 'backend must not access the agent principal mapping table directly';
     END IF;
 
     IF has_schema_privilege('anon', 'trader_eye', 'USAGE')
