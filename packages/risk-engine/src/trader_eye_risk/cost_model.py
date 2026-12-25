@@ -66,6 +66,8 @@ def evaluate_trade_costs(inputs: TradeCostInputs) -> TradeCostReport:
         ("direction", inputs.direction),
         ("account_currency", inputs.account_currency),
         ("tick_value_currency", inputs.tick_value_currency),
+        ("commission_currency", inputs.commission_currency),
+        ("swap_currency", inputs.swap_currency),
     ):
         if not isinstance(value, str) or not value.strip():
             reasons.append(f"INVALID_IDENTITY_INPUT:{name}")
