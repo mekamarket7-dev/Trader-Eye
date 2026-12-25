@@ -529,6 +529,40 @@ def test_runtime_rejects_policy_excessive_spread_before_risk_state_can_be_ready(
 
 
 
+def test_runtime_blocks_analysis_when_latest_closed_bar_is_stale(tmp_path):
+    class StaleBarBroker(FakeBroker):
+        def history_bars(self, symbol, timeframe, start_utc, end_utc):
+            self.bar_history_calls.append((symbol, timeframe, start_utc, end_utc))
+            opened = end_utc - timedelta(hours=2)
+            captured = datetime.now(timezone.utc)
+            return (
+                OHLCBar(
+                    symbol, timeframe, opened, Decimal("1.1"), Decimal("1.11"),
+                    Decimal("1.09"), Decimal("1.105"), 100, 10, 0, captured,
+                ),
+            )
+
+    broker = StaleBarBroker()
+    start = datetime.now(timezone.utc) - timedelta(days=1)
+    with (
+        SQLiteEventJournal(tmp_path / "journal.sqlite3") as journal,
+        SQLiteOHLCBarStore(tmp_path / "bars.sqlite3") as bar_store,
+    ):
+        runtime = ReadOnlyAgentRuntime(
+            broker, journal, ("EURUSD",), bar_store=bar_store,
+            bar_timeframes=(BarTimeframe.M5,), bar_history_start_utc=start,
+        )
+        snapshot = runtime.capture_once()
+
+    series = snapshot["bar_history"]["EURUSD:M5"]
+    assert series["status"] == "QUALITY_REJECTED"
+    assert series["quality"]["is_usable"] is False
+    assert "LATEST_BAR_STALE" in series["quality"]["reason_codes"]
+    assert snapshot["market_analysis"]["EURUSD:M5"]["technical_indicators"]["status"] == (
+        "DATA_QUALITY_REJECTED"
+    )
+
+
 def test_runtime_ingests_and_replays_broker_ohlc_into_durable_store(tmp_path):
     broker = FakeBroker()
     start = datetime.now(timezone.utc) - timedelta(days=1)
