@@ -56,3 +56,48 @@ jobs:
           python -m build
       - name: Build Cloud Core container
         run: docker build -f Dockerfile.cloud-core -t trader-eye-cloud-core:ci .
+
+  database-rebuild:
+    name: Empty PostgreSQL migration rebuild
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: trader_eye_ci
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: trader-eye-ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d trader_eye_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Bootstrap Supabase platform roles
+        env:
+          PGPASSWORD: trader-eye-ci-only
+        run: |
+          psql "host=127.0.0.1 port=5432 dbname=trader_eye_ci user=postgres sslmode=disable" \
+            -v ON_ERROR_STOP=1 -f scripts/ci/bootstrap_supabase_roles.sql
+      - name: Rebuild schema from every migration
+        env:
+          PGPASSWORD: trader-eye-ci-only
+        run: |
+          for migration in supabase/migrations/*.sql; do
+            echo "Applying $migration"
+            psql "host=127.0.0.1 port=5432 dbname=trader_eye_ci user=postgres sslmode=disable" \
+              -v ON_ERROR_STOP=1 -f "$migration"
+          done
+      - name: Verify rebuilt schema, RLS and least-privilege grants
+        env:
+          PGPASSWORD: trader-eye-ci-only
+        run: |
+          psql "host=127.0.0.1 port=5432 dbname=trader_eye_ci user=postgres sslmode=disable" \
+            -v ON_ERROR_STOP=1 -f scripts/ci/verify_supabase_schema.sql
