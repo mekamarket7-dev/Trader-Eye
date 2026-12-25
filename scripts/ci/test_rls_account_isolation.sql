@@ -32,6 +32,67 @@ VALUES
     ('00000000-0000-0000-0000-0000000000a1', 11, 'EURUSD', 'BUY', 0.1, 1.1, 0, now(), now()),
     ('00000000-0000-0000-0000-0000000000b2', 22, 'EURUSD', 'BUY', 0.1, 1.1, 0, now(), now());
 
+INSERT INTO trader_eye.symbol_specs
+    (account_id, symbol, digits, point_size, tick_size, tick_value, contract_size,
+     volume_min, volume_max, volume_step, trade_mode, observed_at_utc)
+VALUES
+    ('00000000-0000-0000-0000-0000000000a1', 'EURUSD', 5, 0.00001, 0.00001, 1, 100000, 0.01, 100, 0.01, 4, now()),
+    ('00000000-0000-0000-0000-0000000000b2', 'EURUSD', 5, 0.00001, 0.00001, 1, 100000, 0.01, 100, 0.01, 4, now());
+
+INSERT INTO trader_eye.broker_orders
+    (account_id, ticket, symbol, order_type, order_state, volume_initial,
+     volume_current, price_open, setup_at_utc, observed_at_utc)
+VALUES
+    ('00000000-0000-0000-0000-0000000000a1', 111, 'EURUSD', 'BUY', 'ACTIVE', 0.1, 0.1, 1.1, now(), now()),
+    ('00000000-0000-0000-0000-0000000000b2', 222, 'EURUSD', 'BUY', 'ACTIVE', 0.1, 0.1, 1.1, now(), now());
+
+INSERT INTO trader_eye.broker_order_observations
+    (account_id, ticket, observed_at_utc, order_state, volume_current)
+VALUES
+    ('00000000-0000-0000-0000-0000000000a1', 111, now(), 'ACTIVE', 0.1),
+    ('00000000-0000-0000-0000-0000000000b2', 222, now(), 'ACTIVE', 0.1);
+
+INSERT INTO trader_eye.broker_deals
+    (account_id, deal_ticket, symbol, deal_type, entry_type, volume, price, occurred_at_utc)
+VALUES
+    ('00000000-0000-0000-0000-0000000000a1', 1111, 'EURUSD', '0', '0', 0.1, 1.1, now()),
+    ('00000000-0000-0000-0000-0000000000b2', 2222, 'EURUSD', '0', '0', 0.1, 1.1, now());
+
+INSERT INTO trader_eye.risk_ledger_entries
+    (account_id, idempotency_key, event_type, amount, currency, occurred_at_utc)
+VALUES
+    ('00000000-0000-0000-0000-0000000000a1', 'ci-a', 'TRADING', 1, 'USD', now()),
+    ('00000000-0000-0000-0000-0000000000b2', 'ci-b', 'TRADING', 1, 'EUR', now());
+
+INSERT INTO trader_eye.account_risk_states
+    (account_id, calculated_at_utc, policy_id, policy_version, status, reason_codes,
+     account_currency, equity, margin_utilization_fraction, new_trade_risk_budget,
+     open_positions, source_agent_id, evidence_hash)
+VALUES
+    ('00000000-0000-0000-0000-0000000000a1', now(), 'ci-policy', 1, 'SAFE_HOLD',
+     ARRAY['CI'], 'USD', 1000, 0, 0, 0, 'agent-a', repeat('a', 64)),
+    ('00000000-0000-0000-0000-0000000000b2', now(), 'ci-policy', 1, 'SAFE_HOLD',
+     ARRAY['CI'], 'EUR', 2000, 0, 0, 0, 'agent-b', repeat('b', 64));
+
+INSERT INTO trader_eye.agent_heartbeats
+    (agent_id, account_id, agent_version, operating_mode, system_state, last_seen_at_utc)
+VALUES
+    ('agent-a', '00000000-0000-0000-0000-0000000000a1', 'ci', 'READ_ONLY', 'TEST', now()),
+    ('agent-b', '00000000-0000-0000-0000-0000000000b2', 'ci', 'READ_ONLY', 'TEST', now());
+
+INSERT INTO trader_eye.market_quotes
+    (source_id, symbol, bid, ask, source_time_utc, captured_at_utc)
+VALUES
+    ('agent-a', 'EURUSD', 1.1, 1.1001, now(), now()),
+    ('agent-b', 'EURUSD', 1.2, 1.2001, now(), now());
+
+INSERT INTO trader_eye.market_bars
+    (account_id, source_id, symbol, timeframe, open_time_utc,
+     open, high, low, close, is_complete, captured_at_utc)
+VALUES
+    ('00000000-0000-0000-0000-0000000000a1', 'agent-a', 'EURUSD', 'M5', now(), 1.1, 1.2, 1.0, 1.15, true, now()),
+    ('00000000-0000-0000-0000-0000000000b2', 'agent-b', 'EURUSD', 'M5', now(), 1.2, 1.3, 1.1, 1.25, true, now());
+
 SET SESSION AUTHORIZATION trader_eye_agent_a;
 DO $$
 DECLARE
@@ -55,6 +116,37 @@ BEGIN
     IF visible_foreign_snapshots <> 0 THEN
         RAISE EXCEPTION 'agent-a can read agent-b account snapshots';
     END IF;
+
+    SELECT count(*) INTO visible_foreign_snapshots FROM trader_eye.symbol_specs
+    WHERE account_id = '00000000-0000-0000-0000-0000000000b2';
+    IF visible_foreign_snapshots <> 0 THEN RAISE EXCEPTION 'agent-a can read agent-b symbol specs'; END IF;
+    SELECT count(*) INTO visible_foreign_snapshots FROM trader_eye.broker_positions
+    WHERE account_id = '00000000-0000-0000-0000-0000000000b2';
+    IF visible_foreign_snapshots <> 0 THEN RAISE EXCEPTION 'agent-a can read agent-b positions'; END IF;
+    SELECT count(*) INTO visible_foreign_snapshots FROM trader_eye.broker_orders
+    WHERE account_id = '00000000-0000-0000-0000-0000000000b2';
+    IF visible_foreign_snapshots <> 0 THEN RAISE EXCEPTION 'agent-a can read agent-b orders'; END IF;
+    SELECT count(*) INTO visible_foreign_snapshots FROM trader_eye.broker_order_observations
+    WHERE account_id = '00000000-0000-0000-0000-0000000000b2';
+    IF visible_foreign_snapshots <> 0 THEN RAISE EXCEPTION 'agent-a can read agent-b order observations'; END IF;
+    SELECT count(*) INTO visible_foreign_snapshots FROM trader_eye.broker_deals
+    WHERE account_id = '00000000-0000-0000-0000-0000000000b2';
+    IF visible_foreign_snapshots <> 0 THEN RAISE EXCEPTION 'agent-a can read agent-b deals'; END IF;
+    SELECT count(*) INTO visible_foreign_snapshots FROM trader_eye.risk_ledger_entries
+    WHERE account_id = '00000000-0000-0000-0000-0000000000b2';
+    IF visible_foreign_snapshots <> 0 THEN RAISE EXCEPTION 'agent-a can read agent-b risk ledger'; END IF;
+    SELECT count(*) INTO visible_foreign_snapshots FROM trader_eye.account_risk_states
+    WHERE account_id = '00000000-0000-0000-0000-0000000000b2';
+    IF visible_foreign_snapshots <> 0 THEN RAISE EXCEPTION 'agent-a can read agent-b risk states'; END IF;
+    SELECT count(*) INTO visible_foreign_snapshots FROM trader_eye.agent_heartbeats
+    WHERE agent_id = 'agent-b';
+    IF visible_foreign_snapshots <> 0 THEN RAISE EXCEPTION 'agent-a can read agent-b heartbeat'; END IF;
+    SELECT count(*) INTO visible_foreign_snapshots FROM trader_eye.market_quotes
+    WHERE source_id = 'agent-b';
+    IF visible_foreign_snapshots <> 0 THEN RAISE EXCEPTION 'agent-a can read agent-b quotes'; END IF;
+    SELECT count(*) INTO visible_foreign_snapshots FROM trader_eye.market_bars
+    WHERE account_id = '00000000-0000-0000-0000-0000000000b2';
+    IF visible_foreign_snapshots <> 0 THEN RAISE EXCEPTION 'agent-a can read agent-b market bars'; END IF;
 
     PERFORM set_config('trader_eye.account_id', '00000000-0000-0000-0000-0000000000b2', true);
     SELECT count(*) INTO visible_accounts FROM trader_eye.broker_accounts;
