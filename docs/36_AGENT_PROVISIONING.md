@@ -58,11 +58,14 @@ Set these as sealed/secret Railway service variables for Cloud Core:
 
 The JSON values are stored inside the local secret bundle under `cloud_core`. Upload their values through Railway's secret-variable UI or the connected secret manager. Do not commit the bundle.
 
-On the Windows Agent, use the supported secret store command for the HMAC key and configure:
+On the Windows Agent, configure `TRADER_EYE_AGENT_ID` and `TRADER_EYE_CLOUD_URL`, then store the HMAC key interactively in Windows Credential Manager:
 
-- `TRADER_EYE_AGENT_ID`
-- `TRADER_EYE_CLOUD_URL`
-- `TRADER_EYE_AGENT_HMAC_KEY_B64` (prefer the Windows Credential Manager command instead of a persistent environment variable)
+```powershell
+python -m pip install -e ".[windows-secrets]"
+python -m trader_eye_agent.secret_store set cloud-agent-hmac
+```
+
+Paste the base64 value from the local secret bundle at the hidden prompt twice. The command stores it for the current Windows user; the Agent reads it from Credential Manager when `TRADER_EYE_CLOUD_URL` is set. Do not set `TRADER_EYE_AGENT_HMAC_KEY_B64` persistently unless using a controlled temporary setup.
 
 The Cloud Core URL is filled after its separate service has been deployed and its HTTPS health endpoints have passed.
 
