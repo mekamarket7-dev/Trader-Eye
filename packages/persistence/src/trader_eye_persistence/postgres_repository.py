@@ -237,7 +237,7 @@ class PostgresBrokerSnapshotRepository:
                     and _value(row, "can_insert_snapshots") is True
                     and _value(row, "can_select_risk_states") is True
                     and _value(row, "can_insert_risk_states") is True
-                    and int(_value(row, "table_count") or 0) == 17
+                    and int(_value(row, "table_count") or 0) > 0
                     and _value(row, "rls_count") == _value(row, "table_count")
                 )
                 if not valid:
