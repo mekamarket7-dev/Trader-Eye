@@ -100,6 +100,7 @@ DECLARE
     visible_foreign_snapshots integer;
     changed_rows integer;
     blocked boolean := false;
+    statement text;
 BEGIN
     IF trader_eye.current_agent_id() IS DISTINCT FROM 'agent-a' THEN
         RAISE EXCEPTION 'database principal did not resolve to agent-a';
@@ -165,6 +166,57 @@ BEGIN
     IF NOT blocked THEN
         RAISE EXCEPTION 'agent-a inserted an account-b snapshot';
     END IF;
+
+    FOREACH statement IN ARRAY ARRAY[
+        $INSERT INTO trader_eye.symbol_specs
+          (account_id,symbol,digits,point_size,tick_size,tick_value,contract_size,
+           volume_min,volume_max,volume_step,trade_mode,observed_at_utc)
+          VALUES ('00000000-0000-0000-0000-0000000000b2','GBPUSD',5,0.00001,0.00001,1,100000,0.01,100,0.01,4,now())$,
+        $INSERT INTO trader_eye.broker_positions
+          (account_id,ticket,symbol,side,volume,price_open,profit,opened_at_utc,observed_at_utc)
+          VALUES ('00000000-0000-0000-0000-0000000000b2',99,'GBPUSD','BUY',0.1,1.2,0,now(),now())$,
+        $INSERT INTO trader_eye.broker_orders
+          (account_id,ticket,symbol,order_type,order_state,volume_initial,volume_current,price_open,setup_at_utc,observed_at_utc)
+          VALUES ('00000000-0000-0000-0000-0000000000b2',99,'GBPUSD','BUY','ACTIVE',0.1,0.1,1.2,now(),now())$,
+        $INSERT INTO trader_eye.broker_order_observations
+          (account_id,ticket,observed_at_utc,order_state,volume_current)
+          VALUES ('00000000-0000-0000-0000-0000000000b2',99,now(),'ACTIVE',0.1)$,
+        $INSERT INTO trader_eye.broker_deals
+          (account_id,deal_ticket,symbol,deal_type,entry_type,volume,price,occurred_at_utc)
+          VALUES ('00000000-0000-0000-0000-0000000000b2',999,'GBPUSD','0','0',0.1,1.2,now())$,
+        $INSERT INTO trader_eye.risk_ledger_entries
+          (account_id,idempotency_key,event_type,amount,currency,occurred_at_utc)
+          VALUES ('00000000-0000-0000-0000-0000000000b2','cross-a','TRADING',1,'EUR',now())$,
+        $INSERT INTO trader_eye.account_risk_states
+          (account_id,calculated_at_utc,policy_id,policy_version,status,reason_codes,
+           account_currency,equity,margin_utilization_fraction,new_trade_risk_budget,
+           open_positions,source_agent_id,evidence_hash)
+          VALUES ('00000000-0000-0000-0000-0000000000b2',now(),'ci-policy',1,'SAFE_HOLD',
+                  ARRAY['CI'],'EUR',2000,0,0,0,'agent-a',repeat('c',64))$,
+        $INSERT INTO trader_eye.agent_heartbeats
+          (agent_id,account_id,agent_version,operating_mode,system_state,last_seen_at_utc)
+          VALUES ('agent-b','00000000-0000-0000-0000-0000000000b2','ci','READ_ONLY','TEST',now())$,
+        $INSERT INTO trader_eye.market_quotes
+          (source_id,symbol,bid,ask,source_time_utc,captured_at_utc)
+          VALUES ('agent-b','GBPUSD',1.2,1.2001,now(),now())$,
+        $INSERT INTO trader_eye.market_bars
+          (account_id,source_id,symbol,timeframe,open_time_utc,open,high,low,close,is_complete,captured_at_utc)
+          VALUES ('00000000-0000-0000-0000-0000000000b2','agent-a','GBPUSD','M5',now(),1.2,1.3,1.1,1.25,true,now())$,
+        $INSERT INTO trader_eye.broker_accounts
+          (broker_name,server_name,login_id,account_currency,account_kind)
+          VALUES ('MetaTrader 5','Demo-B',20002,'EUR','DEMO')$
+    ]
+    LOOP
+        blocked := false;
+        BEGIN
+            EXECUTE statement;
+        EXCEPTION WHEN insufficient_privilege THEN
+            blocked := true;
+        END;
+        IF NOT blocked THEN
+            RAISE EXCEPTION 'agent-a executed a cross-account INSERT: %', statement;
+        END IF;
+    END LOOP;
 
     UPDATE trader_eye.broker_positions
     SET is_open = false
