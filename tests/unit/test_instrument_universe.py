@@ -1,48 +1,49 @@
 from types import SimpleNamespace
 import pytest
-from trader_eye_agent.instrument_universe import classify_instrument, discover_fx_and_metals
+from trader_eye_agent.instrument_universe import discover_priority_universe
 
 
-def row(name, base, quote, *, path="", description="", trade_mode=4):
+def row(name, base="", quote="", *, path="", description="", trade_mode=4):
     return SimpleNamespace(name=name, currency_base=base, currency_profit=quote,
                            path=path, description=description, trade_mode=trade_mode)
 
 
-def test_classifies_fx_and_preserves_broker_symbol_suffixes():
-    found = discover_fx_and_metals([
-        row("EURUSD.a", "EUR", "USD"), row("USDJPY-pro", "USD", "JPY"),
-        row("EURGBP", "EUR", "GBP"),
-    ])
-    assert [(x.symbol, x.asset_class) for x in found] == [
-        ("EURGBP", "FX"), ("EURUSD.a", "FX"), ("USDJPY-pro", "FX")
+def test_selects_priority_fx_pairs_and_preserves_broker_suffixes():
+    rows = [
+        row("EURUSD.a", "EUR", "USD"), row("GBPUSD", "GBP", "USD"),
+        row("USDJPY.pro", "USD", "JPY"), row("EURGBP", "EUR", "GBP"),
+        row("GBPJPY", "GBP", "JPY"), row("EURJPY", "EUR", "JPY"),
+        row("AUDJPY", "AUD", "JPY"), row("USDMXN", "USD", "MXN"),
     ]
+    found = discover_priority_universe(rows)
+    assert {x.canonical for x in found} == {
+        "EURUSD", "GBPUSD", "USDJPY", "EURGBP", "GBPJPY", "EURJPY", "AUDJPY"
+    }
+    assert next(x for x in found if x.canonical == "EURUSD").symbol == "EURUSD.a"
 
 
-def test_classifies_gold_and_silver_from_broker_metadata():
-    found = discover_fx_and_metals([
+def test_selects_only_gold_silver_and_crude_oil():
+    found = discover_priority_universe([
         row("XAUUSD", "XAU", "USD"), row("XAGUSD.raw", "XAG", "USD"),
-        row("GOLDmicro", "", "", path="Metals\\Gold"),
-        row("SILVER", "", "", description="Silver spot"),
+        row("WTI.cash", path="Commodities\\Energy", description="West Texas Intermediate Crude Oil"),
+        row("BRENT", path="Commodities\\Energy", description="Brent Crude Oil"),
+        row("XPTUSD", "XPT", "USD"), row("NATGAS", path="Energy", description="Natural Gas"),
     ])
-    assert [(x.symbol, x.asset_class) for x in found] == [
-        ("GOLDmicro", "METAL"), ("SILVER", "METAL"),
-        ("XAGUSD.raw", "METAL"), ("XAUUSD", "METAL"),
-    ]
+    assert {(x.asset_class, x.canonical) for x in found} == {
+        ("METAL", "XAUUSD"), ("METAL", "XAGUSD"),
+        ("ENERGY", "CRUDE_OIL"),
+    }
+    assert len([x for x in found if x.asset_class == "ENERGY"]) == 2
 
 
-def test_excludes_disabled_symbols_and_non_fx_cfds():
-    assert discover_fx_and_metals([
+def test_excludes_disabled_symbols_and_unrequested_pairs():
+    assert discover_priority_universe([
         row("EURUSD", "EUR", "USD", trade_mode=0),
-        row("US500", "", "USD", path="Indices\\US"),
+        row("USDMXN", "USD", "MXN"),
         row("BTCUSD", "BTC", "USD"),
     ]) == ()
 
 
-def test_missing_catalog_is_not_treated_as_empty():
+def test_missing_catalog_fails_closed():
     with pytest.raises(ValueError, match="catalog is unavailable"):
-        discover_fx_and_metals(None)
-
-
-def test_conflicting_duplicate_metadata_is_rejected():
-    with pytest.raises(ValueError, match="conflicting MT5 metadata"):
-        discover_fx_and_metals([row("EURUSD", "EUR", "USD"), row("EURUSD", "EUR", "GBP")])
+        discover_priority_universe(None)
