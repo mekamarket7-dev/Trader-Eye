@@ -21,14 +21,14 @@ services:
     environment:
       TRADER_EYE_ENV: production
       TRADER_EYE_LOG_LEVEL: INFO
-      TRADER_EYE_DATABASE_URL_FILE: /run/secrets/database_url
+      TRADER_EYE_AGENT_DATABASE_URLS_JSON_FILE: /run/secrets/agent_database_urls
       TRADER_EYE_AGENT_KEYS_JSON_FILE: /run/secrets/agent_keys
     secrets:
-      - database_url
+      - agent_database_urls
       - agent_keys
 
 secrets:
-  database_url:
-    file: ./secrets/trader_eye_database_url
+  agent_database_urls:
+    file: ./secrets/trader_eye_agent_database_urls.json
   agent_keys:
     file: ./secrets/trader_eye_agent_keys.json
