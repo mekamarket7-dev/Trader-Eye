@@ -4,7 +4,7 @@
 
 Cloud Core writes to Supabase PostgreSQL using a dedicated database login that inherits the non-login `trader_eye_backend` privilege group. The `trader_eye` schema remains private and is not added to PostgREST's exposed schemas. This avoids broadening the Data API surface and avoids putting a service-role API key in a client or desktop agent. The Windows Agent authenticates to Cloud Core; only Cloud Core receives the database connection secret.
 
-The connection uses `TRADER_EYE_DATABASE_URL`, TLS, parameterized SQL, and a bounded connection timeout. The adapter lazily imports psycopg, so the core package and Linux CI do not require a PostgreSQL driver unless the `postgres` extra is installed.
+Each authenticated Agent uses a dedicated PostgreSQL LOGIN URL selected from `TRADER_EYE_AGENT_DATABASE_URLS_JSON` by its verified Agent ID. Connections use TLS, parameterized SQL, and a bounded connection timeout. The adapter lazily imports psycopg, so the core package and Linux CI do not require a PostgreSQL driver unless the `postgres` extra is installed.
 
 ## Installation and configuration
 
@@ -14,7 +14,7 @@ Install the backend extra:
 python -m pip install -e ".[postgres]"
 ```
 
-Provision the restricted runtime login using `docs/24_SUPABASE_RUNTIME_ROLE.md`, then store the connection URL as a secret in the Cloud Core runtime. Never commit it, put it in `.env.example`, or send it in chat. The code rejects plaintext SSL modes and adds `sslmode=require` when no SSL mode is supplied. Prefer `verify-full` with the Supabase root certificate when the deployment has it configured.
+Provision one restricted PostgreSQL LOGIN principal per Agent using `docs/24_SUPABASE_RUNTIME_ROLE.md` and `docs/40_DATABASE_TENANT_ISOLATION.md`, then store each URL in the Cloud Core secret manager. Never commit it, put it in `.env.example`, or send it in chat. The code rejects plaintext SSL modes and adds `sslmode=require` when no SSL mode is supplied. Prefer `verify-full` with the Supabase root certificate when the deployment has it configured.
 
 ## Persisted evidence
 
@@ -37,12 +37,7 @@ policies target only this group on the ingestion tables, including
 broker-order-submission privilege. `anon` and `authenticated` have no schema
 usage. The service-role API key is not used by this adapter.
 
-The Cloud Core HTTP ingress authenticates agent requests with HMAC-SHA256 and
-a per-agent key, a 30-second timestamp window, and a monotonic request sequence
-persisted atomically in `agent_heartbeats`. The Windows Agent sender signs the
-exact body and stores its increasing sequence in a local SQLite WAL database.
-The database sequence reservation and broker snapshot batch share one
-transaction, so replay rejection rolls back all writes.
+The Cloud Core HTTP ingress authenticates agent requests with HMAC-SHA256 and a per-agent key, a 30-second timestamp window, and a monotonic request sequence persisted atomically in `agent_heartbeats`. The Windows Agent sender signs the exact body and stores its increasing sequence in a local SQLite WAL database. The database sequence reservation and broker snapshot batch share one transaction, so replay rejection rolls back all writes. PostgreSQL RLS independently binds every query to `session_user` through the private `agent_principals` table; the Cloud Core selects a dedicated connection URL only after authenticating the Agent ID.
 
 ## Verification status
 
@@ -68,7 +63,7 @@ broker orders and does not enable demo or live execution.
 
 ## Health and readiness endpoints
 
-The optional HTTP API exposes `GET /internal/health/live` for process liveness and `GET /internal/health/ready` for database readiness. Readiness does not merely run `SELECT 1`: it verifies that the connected role is exactly `trader_eye_runtime`, is neither superuser nor RLS-bypass, cannot create databases/roles/schemas or delete rows, has schema usage and the required account/snapshot SELECT+INSERT privileges, and that every table in the private `trader_eye` schema has RLS enabled. Failure returns HTTP 503 with a generic response; database details are not disclosed. Keep these endpoints behind the same internal network/TLS ingress restrictions as the ingestion API.
+The optional HTTP API exposes `GET /internal/health/live` for process liveness and `GET /internal/health/ready` for database readiness. Readiness does not merely run `SELECT 1`: it verifies every configured Agent connection maps to the exact Agent ID and one enabled account, `current_user = session_user`, the role is LOGIN+INHERIT and a member of `trader_eye_backend` with SET ROLE disabled, is neither superuser nor RLS-bypass, cannot create databases/roles/schemas or delete rows, has the required account/snapshot/risk-state SELECT+INSERT privileges, and every private-schema table has RLS enabled. Failure returns HTTP 503 with a generic response; database details are not disclosed. Keep these endpoints behind the same internal network/TLS ingress restrictions as the ingestion API.
 
 
 ## Account risk state audit snapshots
@@ -80,6 +75,6 @@ The persistence boundary checks that the reported risk state matches the broker 
 This table is an audit record of the Agent's calculation, not a Cloud-side trading authorization. The Cloud Core does not trust an Agent-reported READY state as permission to submit orders; an independent server-side Risk Authority and a separately gated execution service are still required.
 
 
-## Red Team remediation — tenant isolation (P1, open)
+## Red Team remediation — tenant isolation (implementation staged; production unverified)
 
-The current backend policies include broad `USING (true)` / `WITH CHECK (true)` predicates on multiple account-bearing ingestion tables. The HMAC-to-account binding is currently enforced in Cloud Core application code, not independently by PostgreSQL RLS. `market_bars` currently checks only that `account_id` is non-NULL. This is not sufficient database-enforced tenant isolation. Do not treat the current policy set as an account-isolation boundary, and do not enable multi-account Cloud Core runtime until the remediation is merged and cross-account PostgreSQL tests prove SELECT/INSERT/UPDATE denial. A caller-supplied custom GUC is not an acceptable fix because a shared DB role can set it. The remediation design must bind each authenticated database session to a non-spoofable database principal/account mapping (or an equivalently strong DB-verified assertion), and preserve least-privilege grants.
+The source migration now replaces the broad policies with account/Agent predicates derived from PostgreSQL `session_user` and a private `agent_principals` mapping. Cloud Core persistence now selects a dedicated PostgreSQL URL by authenticated Agent ID, and startup requires exact equality between Agent-key and database-URL maps. The production Supabase database has not yet received this migration, and the new cross-account CI suite is pending; therefore production tenant isolation remains unverified and multi-account runtime must remain disabled until all gates pass.
