@@ -132,12 +132,21 @@ def test_secure_dsn_adds_tls_and_rejects_plaintext():
 def test_snapshot_sync_persists_quotes_and_evidence_transactionally():
     connection = FakeConnection()
     account, specs, positions, orders, deals, quotes = fixtures()
-    repository = PostgresBrokerSnapshotRepository(lambda: connection)
+    connected_agents = []
+
+    def connect_agent(agent_id):
+        connected_agents.append(agent_id)
+        return connection
+
+    repository = PostgresBrokerSnapshotRepository(
+        agent_connection_factory=connect_agent, agent_ids=("agent-1",)
+    )
 
     result = repository.sync_snapshot(
         account=account, symbol_specs=specs, positions=positions,
         orders=orders, deals=deals, quotes=quotes,
         history_complete=True, positions_complete=True, request_sequence=7,
+        agent_id="agent-1",
         account_risk_state={
             "status": "READY", "policy_id": "demo-policy", "policy_version": 1,
             "reason_codes": [], "account_currency": "USD", "equity": "10000",
@@ -152,6 +161,7 @@ def test_snapshot_sync_persists_quotes_and_evidence_transactionally():
         account_risk_state_status="READY",
     )
 
+    assert connected_agents == ["agent-1"]
     assert result.account_id == "00000000-0000-0000-0000-000000000001"
     assert result.account_snapshot_inserted is True
     assert result.symbol_specs_inserted == 1
@@ -295,6 +305,23 @@ def test_postgres_repository_health_check_rejects_superuser_or_disabled_rls():
     repository = PostgresBrokerSnapshotRepository(lambda: connection)
     assert repository.health_check() is False
     assert connection.closed is True
+
+
+def test_postgres_repository_health_check_rejects_wrong_agent_mapping_or_set_role():
+    connection = FakeConnection()
+    connection.health_row["mapped_agent_id"] = "agent-b"
+    repository = PostgresBrokerSnapshotRepository(lambda: connection)
+    assert repository.health_check() is False
+
+    connection = FakeConnection()
+    connection.health_row["can_set_backend_role"] = True
+    repository = PostgresBrokerSnapshotRepository(lambda: connection)
+    assert repository.health_check() is False
+
+    connection = FakeConnection()
+    connection.health_row["mapped_account_id"] = None
+    repository = PostgresBrokerSnapshotRepository(lambda: connection)
+    assert repository.health_check() is False
 
 
 def test_postgres_repository_health_check_rejects_database_or_delete_privileges():
