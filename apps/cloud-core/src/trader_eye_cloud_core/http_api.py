@@ -118,9 +118,17 @@ def create_fastapi_app(
 
 def create_app_from_environment() -> Any:
     """Uvicorn factory; runtime secrets must be provisioned before startup."""
-    repository = PostgresBrokerSnapshotRepository()
     keyring = AgentKeyring.from_environment()
-    service = CloudIngestionService(repository, keyring)
+    repository = PostgresBrokerSnapshotRepository()
     bars_repository = PostgresMarketBarsRepository()
+    expected_agents = set(keyring.agent_ids)
+    if (
+        set(repository.configured_agent_ids) != expected_agents
+        or set(bars_repository.configured_agent_ids) != expected_agents
+    ):
+        raise RuntimeError(
+            "Agent HMAC keys and dedicated PostgreSQL URLs must contain exactly the same Agent IDs"
+        )
+    service = CloudIngestionService(repository, keyring)
     bars_service = CloudMarketBarsIngestionService(bars_repository, keyring, service)
     return create_fastapi_app(service, bars_service)
