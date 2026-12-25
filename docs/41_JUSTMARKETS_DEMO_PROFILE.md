@@ -1,50 +1,59 @@
-# JustMarkets Demo qualification profile
+# JustMarkets Demo — focused instrument scope
 
-## Broker profile captured from the supplied account details
-
+## Broker profile
 - Broker: JustMarkets
 - MT5 server: `JustMarkets-Demo`
 - Account type: Standard
 - Deposit currency: USD
 - Displayed leverage: 1:1000
-- Qualification mode: READ_ONLY first; Demo supervised qualification is a separate gate.
+- Mode: read-only discovery and qualification; no trade requests.
 
-The MT5 login number and displayed balance are intentionally not stored in this public repository. The trading password, investor password, Supabase database URL, generated PostgreSQL password, and HMAC key must never be committed or pasted into chat.
+Credentials and account login must remain outside this public repository and outside chat.
 
-## Instrument coverage
+## Instruments in scope
 
-Trader Eye must support the complete FX and precious-metals catalog exposed by the connected JustMarkets MT5 server, not a hard-coded list of example symbols.
+The system intentionally does not scan or trade every available FX/CFD symbol. Its initial research universe is:
 
-The adapter discovers broker-native symbols using MT5 `symbols_get()` metadata and classifies:
-- FX pairs using broker-provided base/profit currency codes restricted to known fiat currency codes.
-- Precious metals using XAU, XAG, XPT, XPD base codes and broker path/description metadata for Gold, Silver, Platinum, Palladium, or Metals.
+### FX priority pairs
+- EUR/USD
+- GBP/USD
+- USD/JPY
+- USD/CHF
+- USD/CAD
+- AUD/USD
+- NZD/USD
+- EUR/GBP
+- GBP/JPY
+- EUR/JPY
+- AUD/JPY
 
-The exact broker symbol is preserved, including any suffix/prefix (for example, a broker may expose a symbol with a suffix rather than the textbook EURUSD spelling). Disabled instruments are excluded. Crypto, indices, energies, and unrelated CFDs are not silently mixed into the FX/metals universe.
+The first five named by the operator are explicitly included. The additional pairs are a limited shortlist of commonly traded major/cross pairs, not a guarantee of current liquidity.
 
-Examples supplied by the operator include EUR/USD, USD/JPY, XAU/USD, and XAG/USD. These are examples only; the broker catalog is authoritative for actual symbol names and availability.
+### Metals
+- XAU/USD (Gold)
+- XAG/USD (Silver)
 
-## Read-only local qualification
+### Energy
+- Crude oil only, where the broker exposes an identifiable WTI and/or Brent instrument. Both may be listed if available. Natural gas and other energy products are excluded.
 
-After MT5 is installed on the Windows machine, the terminal is logged into the Demo account, and the repository is installed with the `[mt5]` extra, run:
+## Broker-native mapping
+The connected MT5 terminal's symbol metadata is authoritative. The implementation preserves exact broker symbol names and suffixes, maps the selected currency pairs using base/profit currencies, selects XAU/XAG quoted in USD, and identifies crude oil from broker symbol/path/description metadata. It excludes disabled symbols and all unrequested pairs.
+
+The canonical label (for example `EURUSD` or `CRUDE_OIL`) is separate from the actual broker symbol (which may contain a suffix). No symbol name is invented if the broker catalog does not expose it.
+
+## Liquidity is measured, not assumed
+A shortlist is only an initial universe. Before a symbol becomes eligible for a strategy, Trader Eye must evaluate its live spread, spread relative to ATR, tick activity, quote freshness, session, slippage observations, trading hours, contract size, tick size/value, volume limits, margin, swaps, and commissions where available. A symbol can be on the shortlist and still be rejected at a particular time.
+
+High liquidity does not guarantee profitability. Strategy promotion requires out-of-sample and walk-forward evidence after realistic costs, drawdown controls, and risk limits.
+
+## Local read-only inspection
+With the Demo terminal logged in on Windows:
 
 ```powershell
 python -m pip install -e ".[mt5]"
 python scripts/inspect_mt5_universe.py
 ```
 
-The command prints broker server, deposit currency, leverage, and discovered symbol metadata. It deliberately omits the account login number and does not print credentials. It does not submit, modify, or close orders.
+The command validates the expected server and USD account currency, then prints the focused catalog. It does not submit, modify, or close orders.
 
-Save the output locally as a qualification artifact. Review:
-1. The server matches `JustMarkets-Demo`.
-2. The account currency is USD.
-3. Expected FX pairs and metals appear under their actual broker symbol names.
-4. No disabled symbols are included.
-5. Each candidate has a valid quote, symbol specification, tick size, tick value, contract size, volume limits, and broker trade mode before it can enter risk evaluation.
-
-## Remaining live qualification
-
-A local Windows/MT5 terminal is required to prove the real broker catalog, quotes, contract specifications, and historical data. CI tests only validate deterministic classification against fixtures; they do not prove the actual JustMarkets server feed.
-
-The Cloud Core principal still requires a local operator-run provisioning step using the Supabase direct PostgreSQL URL. Keep the account login number in that local command/secret bundle only. No production principal has been provisioned by this profile document.
-
-Order submission remains disabled. Do not infer that the 1:1000 leverage is an acceptable risk setting; leverage is broker capacity, not a position-sizing recommendation. Risk policy must independently cap exposure, margin, drawdown, spread, and event risk.
+The actual JustMarkets symbol catalog, specifications, quotes, and historical bars still require a local terminal connection. CI fixtures do not prove live broker availability.
