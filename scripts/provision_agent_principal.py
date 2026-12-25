@@ -140,98 +140,98 @@ def provision(args: argparse.Namespace) -> Path:
     _write_private_json(output, payload)
     try:
         with psycopg.connect(admin_url, connect_timeout=10) as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                """SELECT agent_id, database_role_name, broker_name, server_name,
-                          login_id, account_currency
-                   FROM trader_eye.agent_principals
-                   WHERE agent_id = %s
-                      OR (broker_name = %s AND server_name = %s AND login_id = %s)""",
-                (args.agent_id, args.broker_name, args.server_name, args.login_id),
-            )
-            existing = cursor.fetchall()
-            expected = (
-                args.agent_id, role_name, args.broker_name, args.server_name,
-                args.login_id, args.account_currency,
-            )
-            if existing and (
-                len(existing) != 1
-                or tuple(str(value) if index in {0, 1, 2, 3, 5} else value
-                         for index, value in enumerate(existing[0])) != expected
-            ):
-                raise RuntimeError(
-                    "Agent/account identity conflicts with an existing principal mapping; "
-                    "no role or mapping was changed"
-                )
-
-            cursor.execute(
-                """SELECT oid, rolcanlogin, rolsuper, rolcreatedb, rolcreaterole,
-                          rolreplication, rolbypassrls,
-                          shobj_description(oid, 'pg_authid')
-                   FROM pg_roles WHERE rolname = %s""",
-                (role_name,),
-            )
-            role = cursor.fetchone()
-            if role is not None and role[7] != role_comment:
-                raise RuntimeError("deterministic role name exists but is not owned by this Agent")
-            if role is None:
+            with connection.cursor() as cursor:
                 cursor.execute(
-                    sql.SQL(
-                        "CREATE ROLE {} LOGIN PASSWORD {} INHERIT NOSUPERUSER "
-                        "NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS"
-                    ).format(sql.Identifier(role_name), sql.Literal(password))
+                    """SELECT agent_id, database_role_name, broker_name, server_name,
+                              login_id, account_currency
+                       FROM trader_eye.agent_principals
+                       WHERE agent_id = %s
+                          OR (broker_name = %s AND server_name = %s AND login_id = %s)""",
+                    (args.agent_id, args.broker_name, args.server_name, args.login_id),
                 )
-            else:
-                cursor.execute(
-                    sql.SQL(
-                        "ALTER ROLE {} WITH LOGIN PASSWORD {} INHERIT NOSUPERUSER "
-                        "NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS"
-                    ).format(sql.Identifier(role_name), sql.Literal(password))
-                )
-            cursor.execute(
-                sql.SQL("COMMENT ON ROLE {} IS {}").format(
-                    sql.Identifier(role_name), sql.Literal(role_comment)
-                )
-            )
-            cursor.execute(
-                sql.SQL("GRANT trader_eye_backend TO {}").format(sql.Identifier(role_name))
-            )
-            cursor.execute(
-                """INSERT INTO trader_eye.agent_principals
-                   (agent_id, database_role_name, broker_name, server_name, login_id, account_currency)
-                   VALUES (%s, %s, %s, %s, %s, %s)
-                   ON CONFLICT (agent_id) DO NOTHING""",
-                (
+                existing = cursor.fetchall()
+                expected = (
                     args.agent_id, role_name, args.broker_name, args.server_name,
                     args.login_id, args.account_currency,
-                ),
-            )
-            cursor.execute(
-                """SELECT agent_id, database_role_name, broker_name, server_name,
-                          login_id, account_currency
-                   FROM trader_eye.agent_principals WHERE agent_id = %s""",
-                (args.agent_id,),
-            )
-            persisted = cursor.fetchone()
-            if persisted is None:
-                raise RuntimeError("principal mapping was not persisted")
-            normalized = tuple(
-                str(value) if index in {0, 1, 2, 3, 5} else value
-                for index, value in enumerate(persisted)
-            )
-            if normalized != expected:
-                raise RuntimeError("persisted principal mapping does not match requested identity")
-            cursor.execute(
-                """SELECT r.rolcanlogin, r.rolsuper, r.rolcreatedb, r.rolcreaterole,
-                          r.rolreplication, r.rolbypassrls,
-                          pg_has_role(r.rolname, 'trader_eye_backend', 'MEMBER')
-                   FROM pg_roles r WHERE r.rolname = %s""",
-                (role_name,),
-            )
-            attrs = cursor.fetchone()
-            if attrs is None or attrs != (True, False, False, False, False, False, True):
-                raise RuntimeError("dedicated database role failed least-privilege verification")
-
+                )
+                if existing and (
+                    len(existing) != 1
+                    or tuple(str(value) if index in {0, 1, 2, 3, 5} else value
+                             for index, value in enumerate(existing[0])) != expected
+                ):
+                    raise RuntimeError(
+                        "Agent/account identity conflicts with an existing principal mapping; "
+                        "no role or mapping was changed"
+                    )
+    
+                cursor.execute(
+                    """SELECT oid, rolcanlogin, rolsuper, rolcreatedb, rolcreaterole,
+                              rolreplication, rolbypassrls,
+                              shobj_description(oid, 'pg_authid')
+                       FROM pg_roles WHERE rolname = %s""",
+                    (role_name,),
+                )
+                role = cursor.fetchone()
+                if role is not None and role[7] != role_comment:
+                    raise RuntimeError("deterministic role name exists but is not owned by this Agent")
+                if role is None:
+                    cursor.execute(
+                        sql.SQL(
+                            "CREATE ROLE {} LOGIN PASSWORD {} INHERIT NOSUPERUSER "
+                            "NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS"
+                        ).format(sql.Identifier(role_name), sql.Literal(password))
+                    )
+                else:
+                    cursor.execute(
+                        sql.SQL(
+                            "ALTER ROLE {} WITH LOGIN PASSWORD {} INHERIT NOSUPERUSER "
+                            "NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS"
+                        ).format(sql.Identifier(role_name), sql.Literal(password))
+                    )
+                cursor.execute(
+                    sql.SQL("COMMENT ON ROLE {} IS {}").format(
+                        sql.Identifier(role_name), sql.Literal(role_comment)
+                    )
+                )
+                cursor.execute(
+                    sql.SQL("GRANT trader_eye_backend TO {}").format(sql.Identifier(role_name))
+                )
+                cursor.execute(
+                    """INSERT INTO trader_eye.agent_principals
+                       (agent_id, database_role_name, broker_name, server_name, login_id, account_currency)
+                       VALUES (%s, %s, %s, %s, %s, %s)
+                       ON CONFLICT (agent_id) DO NOTHING""",
+                    (
+                        args.agent_id, role_name, args.broker_name, args.server_name,
+                        args.login_id, args.account_currency,
+                    ),
+                )
+                cursor.execute(
+                    """SELECT agent_id, database_role_name, broker_name, server_name,
+                              login_id, account_currency
+                       FROM trader_eye.agent_principals WHERE agent_id = %s""",
+                    (args.agent_id,),
+                )
+                persisted = cursor.fetchone()
+                if persisted is None:
+                    raise RuntimeError("principal mapping was not persisted")
+                normalized = tuple(
+                    str(value) if index in {0, 1, 2, 3, 5} else value
+                    for index, value in enumerate(persisted)
+                )
+                if normalized != expected:
+                    raise RuntimeError("persisted principal mapping does not match requested identity")
+                cursor.execute(
+                    """SELECT r.rolcanlogin, r.rolsuper, r.rolcreatedb, r.rolcreaterole,
+                              r.rolreplication, r.rolbypassrls,
+                              pg_has_role(r.rolname, 'trader_eye_backend', 'MEMBER')
+                       FROM pg_roles r WHERE r.rolname = %s""",
+                    (role_name,),
+                )
+                attrs = cursor.fetchone()
+                if attrs is None or attrs != (True, False, False, False, False, False, True):
+                    raise RuntimeError("dedicated database role failed least-privilege verification")
+    
     except Exception:
         output.unlink(missing_ok=True)
         raise
