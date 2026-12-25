@@ -109,5 +109,5 @@
 - replay_bars يرفض التكرار والترتيب غير الصحيح والفواصل الزمنية غير المتوافقة، ويعرض الفجوات كـUNCLASSIFIED_SESSION_GAP لعدم وجود broker session calendar.
 - price_action.py لا يؤكد swing إلا بعد إغلاق آخر شمعة في نافذة التأكيد؛ التقارير تستخدم close-time وليس open-time لتجنب look-ahead.
 - technical.py ينتج RSI/MACD/ATR/Bollinger/Stochastic. regime.py يستخدم Wilder ADX وATR/efficiency/breakout metrics. عتبات regime لا تُفعل افتراضيًا؛ يلزم ضبط per-series عبر TRADER_EYE_REGIME_THRESHOLDS_JSON.
-- Windows Agent يدمج OHLC ingestion والتحليل في snapshot وسجل محلي. أضيف Cloud OHLC batch sender وaccount-scoped repository وmigration رقم 13؛ migration لم تطبق على الإنتاج، وCloud Core لم ينشر بعد، لذلك لا يوجد authenticated cloud ingestion proof.
+- Windows Agent يدمج OHLC ingestion والتحليل في snapshot وسجل محلي. أضيف Cloud OHLC batch sender وaccount-scoped repository وmigration رقم 13؛ migration مطبقة على الإنتاج، لكن Cloud Core لم ينشر بعد، لذلك لا يوجد authenticated cloud ingestion proof.
 - أحدث CI موثق على SHA 1bb56bf4003c88fe084645e4e9d30dde06703163: 291 passed. هذه اختبارات deterministic fixtures وليست تأهيلًا لوسيط حقيقي.
