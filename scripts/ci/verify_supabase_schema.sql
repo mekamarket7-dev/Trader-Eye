@@ -50,8 +50,28 @@ BEGIN
         RAISE EXCEPTION 'agent_principals must have RLS enabled';
     END IF;
     IF has_table_privilege('trader_eye_backend', 'trader_eye.agent_principals', 'SELECT')
-       OR has_table_privilege('trader_eye_backend', 'trader_eye.agent_principals', 'INSERT') THEN
+       OR has_table_privilege('trader_eye_backend', 'trader_eye.agent_principals', 'INSERT')
+       OR has_table_privilege('trader_eye_backend', 'trader_eye.agent_principals', 'UPDATE')
+       OR has_table_privilege('trader_eye_backend', 'trader_eye.agent_principals', 'DELETE') THEN
         RAISE EXCEPTION 'backend must not access the agent principal mapping table directly';
+    END IF;
+
+    IF NOT has_function_privilege(
+        'trader_eye_backend', 'trader_eye.current_agent_id()', 'EXECUTE'
+    ) OR has_function_privilege(
+        'anon', 'trader_eye.current_agent_id()', 'EXECUTE'
+    ) OR has_function_privilege(
+        'authenticated', 'trader_eye.current_agent_id()', 'EXECUTE'
+    ) THEN
+        RAISE EXCEPTION 'agent identity helper function grants are incorrect';
+    END IF;
+
+    IF NOT (
+        SELECT prosecdef
+        FROM pg_proc
+        WHERE oid = 'trader_eye.current_agent_id()'::regprocedure
+    ) THEN
+        RAISE EXCEPTION 'agent identity helper must be SECURITY DEFINER';
     END IF;
 
     IF has_schema_privilege('anon', 'trader_eye', 'USAGE')
