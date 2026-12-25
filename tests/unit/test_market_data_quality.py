@@ -119,7 +119,6 @@ def test_duplicate_required_symbols_are_checked_once():
 @pytest.mark.parametrize(
     ("field", "reason"),
     [
-        ("tick_size", "EURUSD:SYMBOL_TICK_SIZE_INVALID"),
         ("tick_value", "EURUSD:SYMBOL_TICK_VALUE_UNAVAILABLE"),
         ("contract_size", "EURUSD:SYMBOL_CONTRACT_SIZE_UNAVAILABLE"),
     ],
@@ -129,6 +128,11 @@ def test_missing_execution_critical_symbol_metadata_rejects(field, reason):
     report = evaluate(specs={"EURUSD": incomplete})
     assert report.status is MarketDataQualityStatus.REJECTED
     assert reason in report.reason_codes
+
+
+def test_invalid_tick_size_is_rejected_by_canonical_symbol_spec():
+    with pytest.raises(ValueError, match="tick_size must be a finite positive Decimal"):
+        replace(spec(), tick_size=Decimal("0"))
 
 
 def test_disabled_symbol_rejects_even_with_fresh_quote_and_spec():
