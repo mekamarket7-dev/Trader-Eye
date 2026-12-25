@@ -105,6 +105,7 @@ def test_agent_keyring_loads_base64_secrets_from_runtime_environment():
     }}
     keyring = AgentKeyring.from_environment({"TRADER_EYE_AGENT_KEYS_JSON": json.dumps(config)})
     assert keyring.get("agent-1") == AgentCredential(SECRET, 123456, "Demo-Server", "USD")
+    assert keyring.agent_ids == ("agent-1",)
     with pytest.raises(RuntimeError, match="not configured"):
         AgentKeyring.from_environment({})
 
