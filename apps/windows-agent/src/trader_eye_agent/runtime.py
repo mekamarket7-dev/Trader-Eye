@@ -3,12 +3,15 @@
 from dataclasses import asdict, replace
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
-from typing import Any, Mapping, cast
+from typing import Any, Mapping, Sequence, cast
 
 from trader_eye_agent.broker import ReadOnlyBroker
 from trader_eye_agent.local_state.policy_cache import LocalPolicyCache, PolicyCacheError
 from trader_eye_domain.models import PositionSnapshot, SystemState
 from trader_eye_domain.market_data import BarTimeframe
+from trader_eye_domain.scenario import AgentEvidence, synthesize_scenario
+from trader_eye_domain.multi_timeframe import TimeframeEvidence, evaluate_multi_timeframe
+from trader_eye_domain.event_risk import ScheduledMarketEvent, evaluate_event_risk
 from trader_eye_domain.replay import replay_bars
 from trader_eye_domain.price_action import analyze_price_action
 from trader_eye_domain.regime import RegimeThresholds, classify_market_regime
@@ -240,6 +243,74 @@ class ReadOnlyAgentRuntime:
             return result
         finally:
             self._broker.close()
+
+    def evaluate_analyzed_candidate(
+        self,
+        request: TradeDecisionRequest,
+        *,
+        agent_evidence: Sequence[AgentEvidence],
+        timeframe_evidence: Sequence[TimeframeEvidence],
+        scheduled_events: Sequence[ScheduledMarketEvent],
+        event_feed_source: str | None,
+        event_feed_source_qualified: bool,
+        event_feed_fetched_at_utc: datetime | None,
+        required_schools: tuple[str, ...] = (),
+        required_timeframes: tuple[BarTimeframe, ...] = (),
+        minimum_independent_groups: int = 2,
+        max_event_feed_age_seconds: int = 900,
+        pre_event_blackout_seconds: int = 1800,
+        post_event_blackout_seconds: int = 900,
+    ) -> TradeDecisionResult:
+        """Build scenario, MTF and event evidence from qualified inputs, then evaluate.
+
+        The regime is recalculated from closed broker bars using locally configured
+        per-symbol/timeframe calibration. This wrapper does not fetch news or call an LLM.
+        """
+        if not request.bars:
+            raise RuntimeError("ANALYSIS_REQUIRES_CLOSED_BROKER_BARS")
+        symbol = request.proposal.symbol
+        timeframe = request.bars[-1].timeframe
+        if any(bar.symbol != symbol or bar.timeframe is not timeframe for bar in request.bars):
+            raise ValueError("analysis bars must match the candidate symbol and timeframe")
+        thresholds = self._regime_thresholds.get(f"{symbol}|{timeframe.value}")
+        if thresholds is None:
+            raise RuntimeError("MARKET_REGIME_CALIBRATION_UNAVAILABLE")
+        now_utc = datetime.now(timezone.utc)
+        regime_report = classify_market_regime(request.bars, thresholds)
+        scenario = synthesize_scenario(
+            agent_evidence,
+            active_regime=regime_report.regime.value,
+            now_utc=now_utc,
+            required_schools=required_schools,
+            minimum_independent_groups=minimum_independent_groups,
+        )
+        multi_timeframe = evaluate_multi_timeframe(
+            timeframe_evidence,
+            now_utc=now_utc,
+            required_timeframes=required_timeframes,
+        )
+        event_risk = evaluate_event_risk(
+            symbol=symbol,
+            events=scheduled_events,
+            feed_source=event_feed_source,
+            feed_source_qualified=event_feed_source_qualified,
+            fetched_at_utc=event_feed_fetched_at_utc,
+            now_utc=now_utc,
+            max_feed_age_seconds=max_event_feed_age_seconds,
+            pre_event_seconds=pre_event_blackout_seconds,
+            post_event_seconds=post_event_blackout_seconds,
+        )
+        model_versions = tuple(sorted({(item.agent_id, item.model_version) for item in agent_evidence}))
+        integrated_request = replace(
+            request,
+            scenario=scenario,
+            multi_timeframe=multi_timeframe,
+            event_risk=event_risk,
+            now_utc=now_utc,
+            model_versions=model_versions,
+            max_event_feed_age_seconds=max_event_feed_age_seconds,
+        )
+        return self.evaluate_trade_candidate(integrated_request)
 
     def capture_once(self) -> dict[str, Any]:
         self.state = SystemState.CONNECTING
