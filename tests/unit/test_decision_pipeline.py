@@ -224,7 +224,7 @@ def test_complete_pipeline_returns_review_only_decision_and_uses_authoritative_c
     assert result.trace.bar_series_quality_json is not None
     assert result.trace.risk_cost_evidence_json is not None
     risk_cost_evidence = json.loads(result.trace.risk_cost_evidence_json)
-    assert risk_cost_evidence["cost_report"]["gross_reward"] == "200.000"
+    assert Decimal(risk_cost_evidence["cost_report"]["gross_reward"]) == Decimal("200")
     assert result.risk_and_cost is not None
     assert result.risk_and_cost.risk_assessment.approved_volume == Decimal("0.20")
     assert result.risk_and_cost.cost_report is not None
@@ -286,7 +286,12 @@ def test_non_aligned_timeframes_produce_wait_not_a_trade_candidate():
 
 def test_ai_direction_override_is_rejected_without_changing_risk_authority():
     selected = request()
-    proposal = replace(selected.proposal, side="SELL", stop_loss=Decimal("1.10500"))
+    proposal = replace(
+        selected.proposal,
+        side="SELL",
+        stop_loss=Decimal("1.10500"),
+        target_price=Decimal("1.09000"),
+    )
     result = evaluate_trade_decision(replace(selected, proposal=proposal))
     assert result.outcome is TradeDecisionOutcome.REJECT
     assert result.reason_codes == ("AI_PROPOSAL_DIRECTION_CONFLICTS_WITH_ANALYSIS",)

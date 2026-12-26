@@ -36,6 +36,10 @@ def trace(reason: str = "NO_SETUP") -> DecisionTrace:
         "policy_id": payload["policy_id"],
         "policy_version": 1,
         "code_version": "test-v1",
+        "model_versions": [],
+        "market_data_quality_json": None,
+        "bar_series_quality_json": None,
+        "risk_cost_evidence_json": None,
     }
     encoded = json.dumps(canonical, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
     digest = hashlib.sha256(encoded.encode("utf-8")).hexdigest()
