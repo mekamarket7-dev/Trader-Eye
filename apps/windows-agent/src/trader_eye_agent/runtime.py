@@ -6,6 +6,12 @@ from decimal import Decimal
 from typing import Any, Mapping, Sequence, cast
 
 from trader_eye_agent.broker import ReadOnlyBroker
+from trader_eye_agent.providers import (
+    EvidenceProvider,
+    MarketEventProvider,
+    ProviderGateway,
+    ProviderStatus,
+)
 from trader_eye_agent.local_state.policy_cache import LocalPolicyCache, PolicyCacheError
 from trader_eye_domain.models import PositionSnapshot, SystemState
 from trader_eye_domain.market_data import BarTimeframe
@@ -288,6 +294,7 @@ class ReadOnlyAgentRuntime:
         max_event_feed_age_seconds: int = 900,
         pre_event_blackout_seconds: int = 1800,
         post_event_blackout_seconds: int = 900,
+        provider_failure_reasons: tuple[str, ...] = (),
     ) -> TradeDecisionResult:
         """Build scenario, MTF and event evidence from qualified inputs, then evaluate.
 
@@ -312,6 +319,11 @@ class ReadOnlyAgentRuntime:
             required_schools=required_schools,
             minimum_independent_groups=minimum_independent_groups,
         )
+        if provider_failure_reasons:
+            scenario = replace(
+                scenario,
+                limitations=scenario.limitations + provider_failure_reasons,
+            )
         multi_timeframe = evaluate_multi_timeframe(
             timeframe_evidence,
             now_utc=now_utc,
@@ -339,6 +351,84 @@ class ReadOnlyAgentRuntime:
             max_event_feed_age_seconds=max_event_feed_age_seconds,
         )
         return self.evaluate_trade_candidate(integrated_request)
+
+    def evaluate_with_providers(
+        self,
+        request: TradeDecisionRequest,
+        *,
+        provider_gateway: ProviderGateway,
+        evidence_providers: Sequence[EvidenceProvider],
+        event_provider: MarketEventProvider,
+        timeframe_evidence: Sequence[TimeframeEvidence],
+        required_schools: tuple[str, ...] = (),
+        required_timeframes: tuple[BarTimeframe, ...] = (),
+        minimum_independent_groups: int = 2,
+        max_event_feed_age_seconds: int = 900,
+        pre_event_blackout_seconds: int = 1800,
+        post_event_blackout_seconds: int = 900,
+    ) -> TradeDecisionResult:
+        """Collect qualified provider inputs, then run the single read-only decision path.
+
+        Failed/stale providers contribute no evidence. Their reason codes are
+        preserved in the scenario trace; an unavailable event feed is UNKNOWN
+        and therefore blocks candidate eligibility.
+        """
+        if not request.bars:
+            raise RuntimeError("ANALYSIS_REQUIRES_CLOSED_BROKER_BARS")
+        symbol = request.proposal.symbol
+        timeframe = request.bars[-1].timeframe
+        now_utc = datetime.now(timezone.utc)
+        evidence_results = tuple(
+            provider_gateway.collect_evidence(
+                provider,
+                symbol=symbol,
+                timeframe=timeframe,
+                bars=request.bars,
+                now_utc=now_utc,
+            )
+            for provider in evidence_providers
+        )
+        agent_evidence = tuple(
+            item for result in evidence_results
+            if result.status is ProviderStatus.READY
+            for item in result.items
+        )
+        provider_failures = tuple(
+            f"AI_PROVIDER:{result.provider_id}:{reason}"
+            for result in evidence_results
+            if result.status is not ProviderStatus.READY
+            for reason in result.reason_codes
+        )
+        event_result = provider_gateway.collect_events(
+            event_provider,
+            symbols=(symbol,),
+            now_utc=now_utc,
+        )
+        if event_result.status is not ProviderStatus.READY:
+            provider_failures += tuple(
+                f"EVENT_PROVIDER:{event_result.provider_id}:{reason}"
+                for reason in event_result.reason_codes
+            )
+        return self.evaluate_analyzed_candidate(
+            request,
+            agent_evidence=agent_evidence,
+            timeframe_evidence=timeframe_evidence,
+            scheduled_events=event_result.items,
+            event_feed_source=(
+                event_result.provider_id
+                if event_result.status is ProviderStatus.READY
+                else None
+            ),
+            event_feed_source_qualified=event_result.status is ProviderStatus.READY,
+            event_feed_fetched_at_utc=event_result.fetched_at_utc,
+            required_schools=required_schools,
+            required_timeframes=required_timeframes,
+            minimum_independent_groups=minimum_independent_groups,
+            max_event_feed_age_seconds=max_event_feed_age_seconds,
+            pre_event_blackout_seconds=pre_event_blackout_seconds,
+            post_event_blackout_seconds=post_event_blackout_seconds,
+            provider_failure_reasons=provider_failures,
+        )
 
     def capture_once(self) -> dict[str, Any]:
         self.state = SystemState.CONNECTING
