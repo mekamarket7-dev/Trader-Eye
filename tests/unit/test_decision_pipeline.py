@@ -21,6 +21,19 @@ from trader_eye_risk.policy import RiskPolicy
 NOW = datetime(2026, 12, 26, 12, 0, tzinfo=timezone.utc)
 
 
+class MemoryTraceRecorder:
+    def __init__(self):
+        self.traces = {}
+
+    def record(self, account_login, trace):
+        self.traces[trace.decision_id] = (account_login, trace)
+
+
+class FailingTraceRecorder:
+    def record(self, account_login, trace):
+        raise OSError("trace store unavailable")
+
+
 def request(**overrides):
     policy = RiskPolicy(
         policy_id="test-policy",
@@ -193,6 +206,7 @@ def request(**overrides):
         "event_risk": event,
         "now_utc": NOW,
         "margin_calculator": lambda *_: Decimal("220"),
+        "trace_recorder": MemoryTraceRecorder(),
     }
     values.update(overrides)
     return TradeDecisionRequest(**values)
@@ -201,6 +215,7 @@ def request(**overrides):
 def test_complete_pipeline_returns_review_only_decision_and_uses_authoritative_cost_inputs():
     result = evaluate_trade_decision(request())
     assert result.outcome is TradeDecisionOutcome.ELIGIBLE_FOR_DEMO_REVIEW
+    assert result.trace_persisted
     assert result.risk_and_cost is not None
     assert result.risk_and_cost.risk_assessment.approved_volume == Decimal("0.20")
     assert result.risk_and_cost.cost_report is not None
@@ -294,3 +309,20 @@ def test_changed_cost_evidence_changes_decision_fingerprint():
     second = evaluate_trade_decision(changed)
     assert first.trace.input_fingerprint != second.trace.input_fingerprint
     assert first.trace.decision_id != second.trace.decision_id
+
+
+
+def test_missing_trace_recorder_prevents_eligibility():
+    selected = request()
+    result = evaluate_trade_decision(replace(selected, trace_recorder=None))
+    assert result.outcome is TradeDecisionOutcome.SAFE_HOLD
+    assert not result.trace_persisted
+    assert "DECISION_TRACE_RECORDER_UNAVAILABLE" in result.reason_codes
+
+
+def test_trace_store_failure_prevents_eligibility():
+    selected = request(trace_recorder=FailingTraceRecorder())
+    result = evaluate_trade_decision(selected)
+    assert result.outcome is TradeDecisionOutcome.SAFE_HOLD
+    assert not result.trace_persisted
+    assert "DECISION_TRACE_PERSISTENCE_FAILED" in result.reason_codes
