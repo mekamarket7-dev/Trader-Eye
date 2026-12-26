@@ -51,7 +51,6 @@ class DecisionTrace:
     trace_hash: str
 
 
-@dataclass(frozen=True, slots=True)
 class DecisionTraceRecorder(Protocol):
     def record(self, account_login: int, trace: DecisionTrace) -> None:
         """Persist a trace immutably before a decision is returned."""
