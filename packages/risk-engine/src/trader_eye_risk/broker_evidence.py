@@ -1,7 +1,7 @@
 """Versioned broker cost and UTC session evidence contracts.
 
-These contracts validate provenance and freshness. They do not calibrate broker
-values; calibration remains an operator/data qualification responsibility.
+Calibration values are operator-owned and source-backed. No defaults or synthetic
+broker prices are embedded in this module.
 """
 from __future__ import annotations
 
@@ -13,9 +13,6 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 from typing import Sequence
-
-from .cost_model import TradeCostInputs
-
 
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
@@ -35,35 +32,69 @@ def _validate_sources(source_ids: Sequence[str], source_sha256: str) -> None:
 
 
 @dataclass(frozen=True, slots=True)
-class BrokerCostProfile:
-    """Operator-calibrated cost inputs bound to one broker server/account currency."""
+class BrokerCostTerms:
+    """Only calibrated execution-cost terms; trade geometry comes from live inputs."""
 
+    commission_currency: str
+    swap_currency: str
+    commission_per_lot_round_turn: Decimal
+    slippage_points_per_side: Decimal
+    swap_cost_total: Decimal
+    estimated_latency_ms: int
+    max_latency_ms: int
+    max_quote_age_ms: int
+    minimum_net_reward_to_risk: Decimal
+
+    def __post_init__(self) -> None:
+        if not self.commission_currency.strip() or not self.swap_currency.strip():
+            raise ValueError("cost currencies are required")
+        for name in (
+            "commission_per_lot_round_turn",
+            "slippage_points_per_side",
+            "swap_cost_total",
+            "minimum_net_reward_to_risk",
+        ):
+            value = getattr(self, name)
+            if not isinstance(value, Decimal) or not value.is_finite():
+                raise ValueError(f"{name} must be a finite Decimal")
+            if value < 0 or (name == "minimum_net_reward_to_risk" and value == 0):
+                raise ValueError(f"{name} is outside its permitted range")
+        for name in ("estimated_latency_ms", "max_latency_ms", "max_quote_age_ms"):
+            value = getattr(self, name)
+            if type(value) is not int or value < 0:
+                raise ValueError(f"{name} must be a non-negative integer")
+        if self.max_latency_ms == 0 or self.max_quote_age_ms == 0:
+            raise ValueError("latency and quote-age limits must be positive")
+
+
+@dataclass(frozen=True, slots=True)
+class BrokerCostProfile:
     broker_server: str
+    symbol: str
     account_currency: str
     profile_version: str
     calibrated_at_utc: datetime
     expires_at_utc: datetime
     source_ids: tuple[str, ...]
     source_sha256: str
-    inputs: TradeCostInputs
+    terms: BrokerCostTerms
 
     def __post_init__(self) -> None:
-        for name in ("broker_server", "account_currency", "profile_version"):
+        for name in ("broker_server", "symbol", "account_currency", "profile_version"):
             if not getattr(self, name).strip():
                 raise ValueError(f"{name} is required")
+        if self.symbol != self.symbol.upper():
+            raise ValueError("cost profile symbol must be an uppercase broker symbol")
         _utc(self.calibrated_at_utc, "calibrated_at_utc")
         _utc(self.expires_at_utc, "expires_at_utc")
         if self.expires_at_utc <= self.calibrated_at_utc:
             raise ValueError("cost profile expiry must follow calibration")
         _validate_sources(self.source_ids, self.source_sha256)
-        if not self.inputs.symbol or self.inputs.symbol != self.inputs.symbol.upper():
-            raise ValueError("cost profile symbol must be an uppercase broker symbol")
-        if self.inputs.account_currency.upper() != self.account_currency.upper():
-            raise ValueError("cost profile account currency mismatch")
-        if self.inputs.session_allowed is not None:
-            raise ValueError("session_allowed must come from the broker session calendar")
-        if self.inputs.news_blackout_active is not None:
-            raise ValueError("news blackout must come from qualified event evidence")
+        if (
+            self.terms.commission_currency.upper() != self.account_currency.upper()
+            or self.terms.swap_currency.upper() != self.account_currency.upper()
+        ):
+            raise ValueError("cost profile currencies must match account currency")
 
     def is_fresh(self, now_utc: datetime) -> bool:
         _utc(now_utc, "now_utc")
@@ -146,7 +177,7 @@ class BrokerEvidenceRegistry:
             raise ValueError("broker_server is required")
         if self.session_calendar.broker_server != self.broker_server:
             raise ValueError("session calendar broker server mismatch")
-        symbols = [item.inputs.symbol for item in self.cost_profiles]
+        symbols = [item.symbol for item in self.cost_profiles]
         if len(symbols) != len(set(symbols)):
             raise ValueError("cost profiles must be unique per exact broker symbol")
         if any(item.broker_server != self.broker_server for item in self.cost_profiles):
@@ -156,7 +187,7 @@ class BrokerEvidenceRegistry:
         self, symbol: str, account_currency: str, now_utc: datetime
     ) -> BrokerCostProfile | None:
         for profile in self.cost_profiles:
-            if profile.inputs.symbol == symbol:
+            if profile.symbol == symbol:
                 if (
                     profile.account_currency.upper() != account_currency.upper()
                     or not profile.is_fresh(now_utc)
@@ -164,7 +195,6 @@ class BrokerEvidenceRegistry:
                     return None
                 return profile
         return None
-
 
 
 def load_broker_evidence_registry(
@@ -177,46 +207,52 @@ def load_broker_evidence_registry(
     if hashlib.sha256(raw).hexdigest() != expected_sha256:
         raise ValueError("BROKER_EVIDENCE_FILE_HASH_MISMATCH")
     payload = json.loads(raw)
-    if not isinstance(payload, dict):
-        raise ValueError("BROKER_EVIDENCE_DOCUMENT_INVALID")
-    required_root = {"broker_server", "cost_profiles", "session_calendar"}
-    if set(payload) != required_root:
+    if not isinstance(payload, dict) or set(payload) != {
+        "broker_server", "cost_profiles", "session_calendar"
+    }:
         raise ValueError("BROKER_EVIDENCE_ROOT_FIELDS_INVALID")
 
-    decimal_fields = {
-        "entry_price", "stop_price", "target_price", "volume_lots",
-        "point_size", "tick_size", "tick_value_loss_per_lot",
-        "commission_per_lot_round_turn", "slippage_points_per_side",
-        "swap_cost_total", "minimum_net_reward_to_risk",
-    }
     profiles: list[BrokerCostProfile] = []
     for item in payload["cost_profiles"]:
         if not isinstance(item, dict) or set(item) != {
-            "broker_server", "account_currency", "profile_version",
-            "calibrated_at_utc", "expires_at_utc", "source_ids",
-            "source_sha256", "inputs",
+            "broker_server", "symbol", "account_currency", "profile_version",
+            "calibrated_at_utc", "expires_at_utc", "source_ids", "source_sha256", "terms",
         }:
             raise ValueError("BROKER_COST_PROFILE_FIELDS_INVALID")
-        inputs_payload = dict(item["inputs"])
-        for field in decimal_fields:
-            if field in inputs_payload and inputs_payload[field] is not None:
-                inputs_payload[field] = Decimal(str(inputs_payload[field]))
+        terms_data = item["terms"]
+        if not isinstance(terms_data, dict) or set(terms_data) != {
+            "commission_currency", "swap_currency", "commission_per_lot_round_turn",
+            "slippage_points_per_side", "swap_cost_total", "estimated_latency_ms",
+            "max_latency_ms", "max_quote_age_ms", "minimum_net_reward_to_risk",
+        }:
+            raise ValueError("BROKER_COST_TERMS_FIELDS_INVALID")
+        terms = BrokerCostTerms(
+            commission_currency=str(terms_data["commission_currency"]),
+            swap_currency=str(terms_data["swap_currency"]),
+            commission_per_lot_round_turn=Decimal(str(terms_data["commission_per_lot_round_turn"])),
+            slippage_points_per_side=Decimal(str(terms_data["slippage_points_per_side"])),
+            swap_cost_total=Decimal(str(terms_data["swap_cost_total"])),
+            estimated_latency_ms=int(terms_data["estimated_latency_ms"]),
+            max_latency_ms=int(terms_data["max_latency_ms"]),
+            max_quote_age_ms=int(terms_data["max_quote_age_ms"]),
+            minimum_net_reward_to_risk=Decimal(str(terms_data["minimum_net_reward_to_risk"])),
+        )
         profiles.append(BrokerCostProfile(
             broker_server=str(item["broker_server"]),
+            symbol=str(item["symbol"]),
             account_currency=str(item["account_currency"]),
             profile_version=str(item["profile_version"]),
             calibrated_at_utc=_parse_utc(item["calibrated_at_utc"]),
             expires_at_utc=_parse_utc(item["expires_at_utc"]),
             source_ids=tuple(item["source_ids"]),
             source_sha256=str(item["source_sha256"]),
-            inputs=TradeCostInputs(**inputs_payload),
+            terms=terms,
         ))
 
     calendar_data = payload["session_calendar"]
     if not isinstance(calendar_data, dict) or set(calendar_data) != {
-        "broker_server", "calendar_version", "valid_from_utc",
-        "expires_at_utc", "source_ids", "source_sha256",
-        "weekly_windows", "holidays_utc",
+        "broker_server", "calendar_version", "valid_from_utc", "expires_at_utc",
+        "source_ids", "source_sha256", "weekly_windows", "holidays_utc",
     }:
         raise ValueError("BROKER_SESSION_CALENDAR_FIELDS_INVALID")
     calendar = BrokerSessionCalendar(
