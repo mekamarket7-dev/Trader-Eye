@@ -164,15 +164,18 @@ def _build_trace(
     )
     market_quality_json = (
         json.dumps(_canonical(market_quality), sort_keys=True, separators=(",", ":"))
-        if market_quality is not None else None
+        if market_quality is not None
+        else None
     )
     bars_quality_json = (
         json.dumps(_canonical(bars_quality), sort_keys=True, separators=(",", ":"))
-        if bars_quality is not None else None
+        if bars_quality is not None
+        else None
     )
     risk_cost_json = (
         json.dumps(_canonical(risk_and_cost), sort_keys=True, separators=(",", ":"))
-        if risk_and_cost is not None else None
+        if risk_and_cost is not None
+        else None
     )
     payload = {
         "input_fingerprint": fingerprint,
@@ -222,13 +225,18 @@ def _result(
     if request.trace_recorder is None:
         if outcome is TradeDecisionOutcome.ELIGIBLE_FOR_DEMO_REVIEW:
             outcome = TradeDecisionOutcome.SAFE_HOLD
-        unique_reasons = tuple(dict.fromkeys(
-            (*unique_reasons, "DECISION_TRACE_RECORDER_UNAVAILABLE")
-        ))
+        unique_reasons = tuple(
+            dict.fromkeys((*unique_reasons, "DECISION_TRACE_RECORDER_UNAVAILABLE"))
+        )
         final_gates += (("audit_trace", "RECORDER_UNAVAILABLE"),)
         trace = _build_trace(
-            request, outcome, unique_reasons, final_gates,
-            market_quality, bars_quality, risk_and_cost,
+            request,
+            outcome,
+            unique_reasons,
+            final_gates,
+            market_quality,
+            bars_quality,
+            risk_and_cost,
         )
         persisted = False
     else:
@@ -242,9 +250,9 @@ def _result(
         except Exception:
             if outcome is TradeDecisionOutcome.ELIGIBLE_FOR_DEMO_REVIEW:
                 outcome = TradeDecisionOutcome.SAFE_HOLD
-            unique_reasons = tuple(dict.fromkeys(
-                (*unique_reasons, "DECISION_TRACE_PERSISTENCE_FAILED")
-            ))
+            unique_reasons = tuple(
+                dict.fromkeys((*unique_reasons, "DECISION_TRACE_PERSISTENCE_FAILED"))
+            )
             final_gates += (("audit_trace", "PERSISTENCE_FAILED"),)
             trace = _build_trace(
                 request, outcome, unique_reasons, final_gates,
@@ -268,14 +276,9 @@ def _result(
             except Exception:
                 persisted = False
     return TradeDecisionResult(
-        outcome,
-        unique_reasons,
-        trace,
-        risk_and_cost,
-        market_quality,
-        bars_quality,
-        persisted,
+        outcome, unique_reasons, trace, risk_and_cost, market_quality, bars_quality, persisted
     )
+
 
 def evaluate_trade_decision(request: TradeDecisionRequest) -> TradeDecisionResult:
     """Evaluate every required gate in order; no branch submits or authorizes an order.
@@ -293,8 +296,7 @@ def evaluate_trade_decision(request: TradeDecisionRequest) -> TradeDecisionResul
             (("clock", "FAILED"),),
         )
     if any(
-        len(item) != 2
-        or not all(isinstance(part, str) and part.strip() for part in item)
+        len(item) != 2 or not all(isinstance(part, str) and part.strip() for part in item)
         for item in request.model_versions
     ) or len({item[0] for item in request.model_versions}) != len(request.model_versions):
         return _result(
@@ -651,8 +653,7 @@ def evaluate_trade_decision(request: TradeDecisionRequest) -> TradeDecisionResul
                 outcome = TradeDecisionOutcome.WAIT
             else:
                 outcome = (
-                    TradeDecisionOutcome.SAFE_HOLD
-                    if uncertain else TradeDecisionOutcome.REJECT
+                    TradeDecisionOutcome.SAFE_HOLD if uncertain else TradeDecisionOutcome.REJECT
                 )
             return _result(
                 request,
