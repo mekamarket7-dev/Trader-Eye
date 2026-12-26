@@ -14,8 +14,11 @@ from trader_eye_domain.price_action import analyze_price_action
 from trader_eye_domain.regime import RegimeThresholds, classify_market_regime
 from trader_eye_domain.technical import calculate_technical_indicators
 from trader_eye_risk.policy import RiskPolicy
-from trader_eye_risk.assessment import TradeProposal
-from trader_eye_risk.decision_pipeline import TradeDecisionRequest, TradeDecisionResult, evaluate_trade_decision
+from trader_eye_risk.decision_pipeline import (
+    TradeDecisionRequest,
+    TradeDecisionResult,
+    evaluate_trade_decision,
+)
 from trader_eye_risk.market_data_quality import evaluate_market_data_quality
 from trader_eye_risk.bar_series_quality import evaluate_bar_series_quality
 from trader_eye_risk.ledger import (
@@ -144,6 +147,8 @@ class ReadOnlyAgentRuntime:
         )
         self._regime_thresholds = dict(regime_thresholds or {})
         self._decision_trace_store = decision_trace_store
+        if decision_trace_store is not None and not decision_trace_store.verify_chain():
+            raise ValueError("DECISION_TRACE_STORE_INTEGRITY_FAILURE")
         self._last_decision_context: tuple[
             RiskPolicy, AccountRiskState, str, int, datetime
         ] | None = None
