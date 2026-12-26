@@ -85,9 +85,7 @@ def test_update_and_delete_are_blocked_by_append_only_triggers(tmp_path):
     store.record(123456, trace())
     with sqlite3.connect(path) as connection:
         with pytest.raises(sqlite3.IntegrityError, match="append-only"):
-            connection.execute(
-                "UPDATE decision_traces SET payload_json = '{}' WHERE sequence = 1"
-            )
+            connection.execute("UPDATE decision_traces SET payload_json = '{}' WHERE sequence = 1")
         with pytest.raises(sqlite3.IntegrityError, match="append-only"):
             connection.execute("DELETE FROM decision_traces WHERE sequence = 1")
 
@@ -98,9 +96,7 @@ def test_chain_verification_detects_payload_tampering(tmp_path):
     store.record(123456, trace())
     with sqlite3.connect(path) as connection:
         connection.execute("DROP TRIGGER decision_traces_no_update")
-        connection.execute(
-            "UPDATE decision_traces SET payload_json = '{}' WHERE sequence = 1"
-        )
+        connection.execute("UPDATE decision_traces SET payload_json = '{}' WHERE sequence = 1")
     assert not store.verify_chain()
 
 
@@ -110,9 +106,7 @@ def test_chain_verification_detects_account_identity_tampering(tmp_path):
     store.record(123456, trace())
     with sqlite3.connect(path) as connection:
         connection.execute("DROP TRIGGER decision_traces_no_update")
-        connection.execute(
-            "UPDATE decision_traces SET account_login = 999999 WHERE sequence = 1"
-        )
+        connection.execute("UPDATE decision_traces SET account_login = 999999 WHERE sequence = 1")
     assert not store.verify_chain()
 
 
@@ -128,7 +122,6 @@ def test_chain_verification_detects_decision_id_tampering(tmp_path):
     with sqlite3.connect(path) as connection:
         connection.execute("DROP TRIGGER decision_traces_no_update")
         connection.execute(
-            "UPDATE decision_traces SET decision_id = ? WHERE sequence = 1",
-            ("c" * 64,),
+            "UPDATE decision_traces SET decision_id = ? WHERE sequence = 1", ("c" * 64,)
         )
     assert not store.verify_chain()
