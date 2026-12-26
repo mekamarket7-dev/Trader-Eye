@@ -609,6 +609,10 @@ def evaluate_trade_decision(request: TradeDecisionRequest) -> TradeDecisionResul
 
     risk_decision = risk_and_cost.risk_assessment.decision
     gates.append(("risk_authority", risk_decision.verdict.value))
+    if risk_and_cost.cost_report is None:
+        gates.append(("cost_gate", "NOT_RUN"))
+    else:
+        gates.append(("cost_gate", risk_and_cost.cost_report.status.value))
     if risk_decision.verdict.value == "SAFE_HOLD":
         return _result(
             request,
@@ -639,7 +643,6 @@ def evaluate_trade_decision(request: TradeDecisionRequest) -> TradeDecisionResul
             market_quality=market_quality,
             bars_quality=bars_quality,
         )
-    gates.append(("cost_gate", risk_and_cost.cost_report.status.value))
     if risk_and_cost.cost_report.status.value != "APPROVED":
         reasons = risk_and_cost.cost_report.reason_codes or ("COST_GATE_REJECTED",)
         uncertain = any(
