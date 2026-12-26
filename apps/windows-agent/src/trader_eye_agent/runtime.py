@@ -14,6 +14,7 @@ from trader_eye_domain.price_action import analyze_price_action
 from trader_eye_domain.regime import RegimeThresholds, classify_market_regime
 from trader_eye_domain.technical import calculate_technical_indicators
 from trader_eye_risk.policy import RiskPolicy
+from trader_eye_risk.cost_model import TradeCostInputs
 from trader_eye_risk.decision_pipeline import (
     TradeDecisionRequest,
     TradeDecisionResult,
@@ -100,6 +101,7 @@ class ReadOnlyAgentRuntime:
         bar_history_start_utc: datetime | None = None,
         regime_thresholds: Mapping[str, RegimeThresholds] | None = None,
         decision_trace_store: SQLiteDecisionTraceStore | None = None,
+        cost_profiles: Mapping[str, TradeCostInputs] | None = None,
     ) -> None:
         normalized = tuple(dict.fromkeys(symbol.strip() for symbol in symbols if symbol.strip()))
         if not normalized:
@@ -147,6 +149,10 @@ class ReadOnlyAgentRuntime:
         )
         self._regime_thresholds = dict(regime_thresholds or {})
         self._decision_trace_store = decision_trace_store
+        self._cost_profiles = {
+            symbol.strip().upper(): profile
+            for symbol, profile in (cost_profiles or {}).items()
+        }
         if decision_trace_store is not None and not decision_trace_store.verify_chain():
             raise ValueError("DECISION_TRACE_STORE_INTEGRITY_FAILURE")
         self._last_decision_context: tuple[
@@ -179,6 +185,9 @@ class ReadOnlyAgentRuntime:
         symbol = request.proposal.symbol
         if symbol not in self._symbols:
             raise ValueError("candidate symbol is outside the configured agent universe")
+        cost_profile = self._cost_profiles.get(symbol)
+        if cost_profile is None or cost_profile.symbol != symbol:
+            raise RuntimeError("BROKER_CALIBRATED_COST_PROFILE_UNAVAILABLE")
         if self._bar_store is None or not request.bars:
             raise RuntimeError("BROKER_OHLC_STORE_OR_CANDIDATE_BARS_UNAVAILABLE")
         timeframe = request.bars[0].timeframe
@@ -223,6 +232,7 @@ class ReadOnlyAgentRuntime:
                 quote=quote,
                 symbol_spec=symbol_spec,
                 account_risk_state=account_risk_state,
+                cost_inputs=cost_profile,
                 bars=stored_bars,
                 now_utc=now_utc,
                 margin_calculator=self._broker.calculate_margin,
