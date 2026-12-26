@@ -187,3 +187,6 @@
 - Added `ReadOnlyAgentRuntime.evaluate_analyzed_candidate`: local calibrated regime calculation, independent-school scenario synthesis, MTF alignment, qualified event-feed gate, model-version derivation, then the unified decision pipeline.
 - Stage B remains IN_PROGRESS. Real broker calibration/session evidence is not loaded; AI/news provider adapters and actual Windows/MT5 qualification remain open. WFO/OOS cannot be claimed without real broker historical data.
 - READ_ONLY remains enforced. No production migration, Cloud Core deployment, paid resource, Demo order, or Live order was activated.
+
+
+- Follow-up verification on commit `93347c64c0ef9476bef72e3792f6a4c71fb74442`: CI #427 (`52012711193`), Package Check #427 (`52012711225`), and Security #427 (`52012711198`) all completed successfully. CI confirms `361 passed`, Ruff formatting/lint, Mypy, distribution build, Cloud Core image build, and empty PostgreSQL rebuild. Added a runtime test proving the analysis orchestrator refuses to evaluate without per-symbol/timeframe regime calibration.
