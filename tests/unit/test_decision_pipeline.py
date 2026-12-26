@@ -40,91 +40,158 @@ def request(**overrides):
         max_open_positions=3,
     )
     account = AccountSnapshot(
-        login=123456, server="Demo-Server", currency="USD",
-        balance=Decimal("10000"), equity=Decimal("10000"),
-        margin=Decimal("0"), margin_free=Decimal("10000"),
-        leverage=100, captured_at_utc=NOW,
+        login=123456,
+        server="Demo-Server",
+        currency="USD",
+        balance=Decimal("10000"),
+        equity=Decimal("10000"),
+        margin=Decimal("0"),
+        margin_free=Decimal("10000"),
+        leverage=100,
+        captured_at_utc=NOW,
     )
     quote = QuoteSnapshot(
-        symbol="EURUSD", bid=Decimal("1.09990"), ask=Decimal("1.10000"),
-        time_msc=int(NOW.timestamp() * 1000), captured_at_utc=NOW,
+        symbol="EURUSD",
+        bid=Decimal("1.09990"),
+        ask=Decimal("1.10000"),
+        time_msc=int(NOW.timestamp() * 1000),
+        captured_at_utc=NOW,
     )
     spec = SymbolSpec(
-        symbol="EURUSD", digits=5, point=Decimal("0.00001"),
-        tick_size=Decimal("0.00001"), tick_value=Decimal("1"),
-        contract_size=Decimal("100000"), volume_min=Decimal("0.01"),
-        volume_max=Decimal("100"), volume_step=Decimal("0.01"),
-        trade_mode=4, captured_at_utc=NOW,
+        symbol="EURUSD",
+        digits=5,
+        point=Decimal("0.00001"),
+        tick_size=Decimal("0.00001"),
+        tick_value=Decimal("1"),
+        contract_size=Decimal("100000"),
+        volume_min=Decimal("0.01"),
+        volume_max=Decimal("100"),
+        volume_step=Decimal("0.01"),
+        trade_mode=4,
+        captured_at_utc=NOW,
     )
     state = AccountRiskState(
-        status=RiskLedgerStatus.READY, policy_id=policy.policy_id,
-        policy_version=policy.version, reason_codes=(), account_currency="USD",
-        equity=Decimal("10000"), margin_utilization_fraction=Decimal("0"),
-        daily_net_pnl=Decimal("0"), daily_loss_amount=Decimal("0"),
-        daily_loss_fraction=Decimal("0"), drawdown_amount=Decimal("0"),
-        drawdown_fraction=Decimal("0"), open_position_risk=Decimal("0"),
+        status=RiskLedgerStatus.READY,
+        policy_id=policy.policy_id,
+        policy_version=policy.version,
+        reason_codes=(),
+        account_currency="USD",
+        equity=Decimal("10000"),
+        margin_utilization_fraction=Decimal("0"),
+        daily_net_pnl=Decimal("0"),
+        daily_loss_amount=Decimal("0"),
+        daily_loss_fraction=Decimal("0"),
+        drawdown_amount=Decimal("0"),
+        drawdown_fraction=Decimal("0"),
+        open_position_risk=Decimal("0"),
         remaining_daily_risk_capacity=Decimal("500"),
         remaining_drawdown_capacity=Decimal("500"),
         remaining_open_risk_capacity=Decimal("200"),
-        open_risk_by_symbol=(), new_trade_risk_budget=Decimal("100"),
-        open_positions=0, calculated_at_utc=NOW,
+        open_risk_by_symbol=(),
+        new_trade_risk_budget=Decimal("100"),
+        open_positions=0,
+        calculated_at_utc=NOW,
     )
     proposal = TradeProposal(
-        symbol="EURUSD", side="BUY", entry_price=Decimal("1.10000"),
-        stop_loss=Decimal("1.09500"), observed_at_utc=NOW,
+        symbol="EURUSD",
+        side="BUY",
+        entry_price=Decimal("1.10000"),
+        stop_loss=Decimal("1.09500"),
+        observed_at_utc=NOW,
     )
     costs = TradeCostInputs(
-        symbol="EURUSD", direction="BUY", account_currency="BAD",
-        tick_value_currency="BAD", commission_currency="USD", swap_currency="USD",
-        entry_price=Decimal("9"), stop_price=Decimal("8"), target_price=Decimal("10"),
-        volume_lots=Decimal("99"), point_size=Decimal("9"), tick_size=Decimal("9"),
-        tick_value_loss_per_lot=Decimal("9"), spread_points=999,
-        max_spread_points=1, commission_per_lot_round_turn=Decimal("7"),
-        slippage_points_per_side=Decimal("2"), swap_cost_total=Decimal("0"),
-        estimated_latency_ms=80, max_latency_ms=150, quote_age_ms=0,
-        max_quote_age_ms=500, session_allowed=True, news_blackout_active=True,
+        symbol="EURUSD",
+        direction="BUY",
+        account_currency="BAD",
+        tick_value_currency="BAD",
+        commission_currency="USD",
+        swap_currency="USD",
+        entry_price=Decimal("9"),
+        stop_price=Decimal("8"),
+        target_price=Decimal("10"),
+        volume_lots=Decimal("99"),
+        point_size=Decimal("9"),
+        tick_size=Decimal("9"),
+        tick_value_loss_per_lot=Decimal("9"),
+        spread_points=999,
+        max_spread_points=1,
+        commission_per_lot_round_turn=Decimal("7"),
+        slippage_points_per_side=Decimal("2"),
+        swap_cost_total=Decimal("0"),
+        estimated_latency_ms=80,
+        max_latency_ms=150,
+        quote_age_ms=0,
+        max_quote_age_ms=500,
+        session_allowed=True,
+        news_blackout_active=True,
         minimum_net_reward_to_risk=Decimal("1.5"),
     )
     opened = (NOW - timedelta(minutes=10), NOW - timedelta(minutes=5))
     bars = tuple(
         OHLCBar(
-            symbol="EURUSD", timeframe=BarTimeframe.M5, open_time_utc=stamp,
-            open=Decimal("1.1000"), high=Decimal("1.1010"),
-            low=Decimal("1.0990"), close=Decimal("1.1005"),
-            tick_volume=100, spread_points=10, real_volume=0,
+            symbol="EURUSD",
+            timeframe=BarTimeframe.M5,
+            open_time_utc=stamp,
+            open=Decimal("1.1000"),
+            high=Decimal("1.1010"),
+            low=Decimal("1.0990"),
+            close=Decimal("1.1005"),
+            tick_volume=100,
+            spread_points=10,
+            real_volume=0,
             captured_at_utc=NOW,
         )
         for stamp in opened
     )
     scenario = ScenarioSynthesisReport(
-        status=ScenarioStatus.CANDIDATE, direction="BULLISH",
-        active_regime="TRENDING", supporting_agents=("technical", "structure"),
-        independent_groups=("price", "structure"), evidence=("breakout", "higher-low"),
+        status=ScenarioStatus.CANDIDATE,
+        direction="BULLISH",
+        active_regime="TRENDING",
+        supporting_agents=("technical", "structure"),
+        independent_groups=("price", "structure"),
+        evidence=("breakout", "higher-low"),
         counter_evidence=("near-resistance",),
         invalidation_levels=(("structure", Decimal("1.0950")),),
         limitations=("SCENARIO_IS_NOT_AN_ORDER_OR_PROBABILITY_ESTIMATE",),
         confidence_status="NOT_AGGREGATED_OR_CALIBRATED",
-        decision_role="CONTEXT_ONLY", as_of_utc=NOW,
+        decision_role="CONTEXT_ONLY",
+        as_of_utc=NOW,
     )
     mtf = MultiTimeframeReport(
-        status=MultiTimeframeStatus.ALIGNED, direction="BULLISH",
-        ready_timeframes=("M5", "H1"), directional_timeframes=("M5", "H1"),
-        neutral_timeframes=(), conflicting_timeframes=(),
-        evidence=("NO_MAJORITY_VOTING",), decision_role="CONTEXT_ONLY",
+        status=MultiTimeframeStatus.ALIGNED,
+        direction="BULLISH",
+        ready_timeframes=("M5", "H1"),
+        directional_timeframes=("M5", "H1"),
+        neutral_timeframes=(),
+        conflicting_timeframes=(),
+        evidence=("NO_MAJORITY_VOTING",),
+        decision_role="CONTEXT_ONLY",
         as_of_utc=NOW,
     )
     event = EventRiskReport(
-        status=EventRiskStatus.CLEAR, symbol="EURUSD", matching_events=(),
+        status=EventRiskStatus.CLEAR,
+        symbol="EURUSD",
+        matching_events=(),
         reason_codes=("NO_MATCHING_EVENT_IN_WINDOW",),
-        feed_source="qualified-test-feed", feed_age_seconds=10,
-        decision_role="CLEAR", evaluated_at_utc=NOW,
+        feed_source="qualified-test-feed",
+        feed_age_seconds=10,
+        decision_role="CLEAR",
+        evaluated_at_utc=NOW,
     )
     values = {
-        "policy": policy, "account": account, "quote": quote,
-        "symbol_spec": spec, "account_risk_state": state, "proposal": proposal,
-        "cost_inputs": costs, "bars": bars,
-        "expected_bar_open_times_utc": opened, "scenario": scenario,
-        "multi_timeframe": mtf, "event_risk": event, "now_utc": NOW,
+        "policy": policy,
+        "account": account,
+        "quote": quote,
+        "symbol_spec": spec,
+        "account_risk_state": state,
+        "proposal": proposal,
+        "cost_inputs": costs,
+        "bars": bars,
+        "expected_bar_open_times_utc": opened,
+        "scenario": scenario,
+        "multi_timeframe": mtf,
+        "event_risk": event,
+        "now_utc": NOW,
         "margin_calculator": lambda *_: Decimal("220"),
     }
     values.update(overrides)
@@ -139,16 +206,12 @@ def test_complete_pipeline_returns_review_only_decision_and_uses_authoritative_c
     assert result.risk_and_cost.cost_report is not None
     assert result.risk_and_cost.cost_report.gross_stop_risk == Decimal("100.000")
     assert result.risk_and_cost.cost_report.total_cost == Decimal("4.200")
-    assert result.trace.gate_results[-1] == (
-        "execution_authority", "READ_ONLY_NO_ORDER_PERMISSION"
-    )
+    assert result.trace.gate_results[-1] == ("execution_authority", "READ_ONLY_NO_ORDER_PERMISSION")
 
 
 def test_missing_broker_cost_evidence_stops_pipeline_with_safe_hold():
     result = evaluate_trade_decision(
-        request(cost_inputs=replace(
-            request().cost_inputs, commission_per_lot_round_turn=None
-        ))
+        request(cost_inputs=replace(request().cost_inputs, commission_per_lot_round_turn=None))
     )
     assert result.outcome is TradeDecisionOutcome.SAFE_HOLD
     assert any("MISSING_COST_OR_EXECUTION_INPUT" in code for code in result.reason_codes)
@@ -157,9 +220,12 @@ def test_missing_broker_cost_evidence_stops_pipeline_with_safe_hold():
 def test_event_feed_unknown_never_reaches_risk_authority():
     selected = request()
     event = replace(
-        selected.event_risk, status=EventRiskStatus.UNKNOWN,
-        reason_codes=("EVENT_FEED_NOT_QUALIFIED",), feed_source=None,
-        feed_age_seconds=None, decision_role="WAIT_EVENT_RISK_UNKNOWN",
+        selected.event_risk,
+        status=EventRiskStatus.UNKNOWN,
+        reason_codes=("EVENT_FEED_NOT_QUALIFIED",),
+        feed_source=None,
+        feed_age_seconds=None,
+        decision_role="WAIT_EVENT_RISK_UNKNOWN",
     )
     result = evaluate_trade_decision(replace(selected, event_risk=event))
     assert result.outcome is TradeDecisionOutcome.SAFE_HOLD
@@ -170,7 +236,8 @@ def test_event_feed_unknown_never_reaches_risk_authority():
 def test_event_blackout_rejects_before_risk_authority():
     selected = request()
     event = replace(
-        selected.event_risk, status=EventRiskStatus.BLACKOUT,
+        selected.event_risk,
+        status=EventRiskStatus.BLACKOUT,
         reason_codes=("HIGH_IMPACT_EVENT_IN_BLACKOUT_WINDOW",),
         decision_role="BLOCK_NEW_ENTRIES",
     )
@@ -182,8 +249,10 @@ def test_event_blackout_rejects_before_risk_authority():
 def test_non_aligned_timeframes_produce_wait_not_a_trade_candidate():
     selected = request()
     mtf = replace(
-        selected.multi_timeframe, status=MultiTimeframeStatus.CONFLICT,
-        direction=None, decision_role="WAIT_CONFLICT",
+        selected.multi_timeframe,
+        status=MultiTimeframeStatus.CONFLICT,
+        direction=None,
+        decision_role="WAIT_CONFLICT",
     )
     result = evaluate_trade_decision(replace(selected, multi_timeframe=mtf))
     assert result.outcome is TradeDecisionOutcome.WAIT
