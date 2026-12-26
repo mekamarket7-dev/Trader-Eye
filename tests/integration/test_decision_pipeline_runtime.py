@@ -1,11 +1,13 @@
 import sqlite3
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+from types import SimpleNamespace
 from typing import cast
 
 import pytest
 
 from trader_eye_agent.runtime import ReadOnlyAgentRuntime
+from trader_eye_domain.market_data import BarTimeframe, OHLCBar
 from trader_eye_domain.models import AccountSnapshot, QuoteSnapshot, SymbolSpec
 from trader_eye_persistence.decision_trace_store import SQLiteDecisionTraceStore
 from trader_eye_persistence.sqlite_journal import SQLiteEventJournal
@@ -105,3 +107,49 @@ def test_runtime_rejects_tampered_decision_trace_store_before_capture(tmp_path):
         with pytest.raises(RuntimeError, match="DECISION_TRACE_STORE_INTEGRITY_FAILURE"):
             runtime.evaluate_trade_candidate(cast(TradeDecisionRequest, None))
         assert not broker.closed
+
+
+
+def test_analysis_orchestrator_requires_local_regime_calibration_before_broker_access(tmp_path):
+    broker = ReadOnlyFakeBroker()
+    now = datetime.now(timezone.utc)
+    bar = OHLCBar(
+        symbol="EURUSD",
+        timeframe=BarTimeframe.M5,
+        open_time_utc=now - timedelta(minutes=5),
+        open=Decimal("1.1000"),
+        high=Decimal("1.1010"),
+        low=Decimal("1.0990"),
+        close=Decimal("1.1005"),
+        tick_volume=100,
+        spread_points=10,
+        real_volume=0,
+        captured_at_utc=now,
+    )
+    request = cast(
+        TradeDecisionRequest,
+        SimpleNamespace(
+            bars=(bar,),
+            proposal=SimpleNamespace(symbol="EURUSD"),
+        ),
+    )
+    with SQLiteEventJournal(tmp_path / "journal.sqlite3") as journal:
+        trace_store = SQLiteDecisionTraceStore(tmp_path / "decision-traces.sqlite3")
+        runtime = ReadOnlyAgentRuntime(
+            broker,
+            journal,
+            ("EURUSD",),
+            decision_trace_store=trace_store,
+        )
+        with pytest.raises(RuntimeError, match="MARKET_REGIME_CALIBRATION_UNAVAILABLE"):
+            runtime.evaluate_analyzed_candidate(
+                request,
+                agent_evidence=(),
+                timeframe_evidence=(),
+                scheduled_events=(),
+                event_feed_source=None,
+                event_feed_source_qualified=False,
+                event_feed_fetched_at_utc=None,
+            )
+        assert not broker.closed
+        assert trace_store.count() == 0
