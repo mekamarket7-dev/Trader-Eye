@@ -232,7 +232,10 @@ def _result(
         )
         persisted = False
     else:
-        trace = _build_trace(request, outcome, unique_reasons, final_gates)
+        trace = _build_trace(
+            request, outcome, unique_reasons, final_gates,
+            market_quality, bars_quality, risk_and_cost,
+        )
         try:
             request.trace_recorder.record(request.account.login, trace)
             persisted = True
