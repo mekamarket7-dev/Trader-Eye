@@ -1,4 +1,5 @@
 """Windows Agent read-only supervised entry point."""
+
 from __future__ import annotations
 
 import base64
@@ -60,13 +61,12 @@ def main() -> int:
     risk_state_path = Path(
         os.getenv("TRADER_EYE_RISK_DAY_STATE_DB", "runtime/risk-day-state.sqlite3")
     )
-    history_store_path = Path(
-        os.getenv("TRADER_EYE_HISTORY_DB", "runtime/broker-history.sqlite3")
-    )
+    history_store_path = Path(os.getenv("TRADER_EYE_HISTORY_DB", "runtime/broker-history.sqlite3"))
     raw_history_start = os.getenv("TRADER_EYE_HISTORY_START_UTC", "").strip()
     history_start = (
         datetime.fromisoformat(raw_history_start.replace("Z", "+00:00"))
-        if raw_history_start else None
+        if raw_history_start
+        else None
     )
     history_confirmed = (
         os.getenv("TRADER_EYE_HISTORY_COVERAGE_CONFIRMED", "false").strip().lower() == "true"
@@ -76,7 +76,8 @@ def main() -> int:
     try:
         bar_timeframes = tuple(
             BarTimeframe(item.strip().upper())
-            for item in raw_bar_timeframes.split(",") if item.strip()
+            for item in raw_bar_timeframes.split(",")
+            if item.strip()
         )
         bar_history_days = int(os.getenv("TRADER_EYE_BAR_HISTORY_DAYS", "30"))
         if not 1 <= bar_history_days <= 365:
@@ -111,9 +112,7 @@ def main() -> int:
         except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
             print(f"Invalid per-series regime calibration: {exc}", file=sys.stderr)
             return 7
-    bar_store_path = Path(
-        os.getenv("TRADER_EYE_BAR_HISTORY_DB", "runtime/ohlc-bars.sqlite3")
-    )
+    bar_store_path = Path(os.getenv("TRADER_EYE_BAR_HISTORY_DB", "runtime/ohlc-bars.sqlite3"))
     raw_policy_key = os.getenv("TRADER_EYE_POLICY_VERIFY_KEY_B64", "").strip()
     policy_cache = None
     if raw_policy_key:
@@ -165,7 +164,10 @@ def main() -> int:
         ):
             decision_trace_store = SQLiteDecisionTraceStore(decision_trace_path)
             runtime = ReadOnlyAgentRuntime(
-                MetaTrader5ReadOnlyAdapter(), journal, symbols, execution_state_store,
+                MetaTrader5ReadOnlyAdapter(),
+                journal,
+                symbols,
+                execution_state_store,
                 risk_day_state_store=risk_day_state_store,
                 history_store=history_store,
                 policy_cache=policy_cache,
@@ -222,13 +224,11 @@ def main() -> int:
             def handle_error(exc: Exception) -> None:
                 if isinstance(exc, CloudSyncError):
                     print(
-                        f"Cloud sync not confirmed; local journal preserved: {exc}",
-                        file=sys.stderr,
+                        f"Cloud sync not confirmed; local journal preserved: {exc}", file=sys.stderr
                     )
                 else:
                     print(
-                        f"Agent cycle failed; retrying in SAFE_HOLD: "
-                        f"{type(exc).__name__}: {exc}",
+                        f"Agent cycle failed; retrying in SAFE_HOLD: {type(exc).__name__}: {exc}",
                         file=sys.stderr,
                     )
 
@@ -236,8 +236,11 @@ def main() -> int:
                 print("Cloud Core is not configured; snapshots remain in the local journal.")
                 sender = None
                 run_supervised(
-                    runtime, stop_event=stop_event, on_snapshot=handle_snapshot,
-                    on_error=handle_error, interval_seconds=interval_seconds,
+                    runtime,
+                    stop_event=stop_event,
+                    on_snapshot=handle_snapshot,
+                    on_error=handle_error,
+                    interval_seconds=interval_seconds,
                     max_backoff_seconds=max_backoff_seconds,
                 )
             else:
@@ -256,8 +259,11 @@ def main() -> int:
                         sequence_store=sequences,
                     )
                     run_supervised(
-                        runtime, stop_event=stop_event, on_snapshot=handle_snapshot,
-                        on_error=handle_error, interval_seconds=interval_seconds,
+                        runtime,
+                        stop_event=stop_event,
+                        on_snapshot=handle_snapshot,
+                        on_error=handle_error,
+                        interval_seconds=interval_seconds,
                         max_backoff_seconds=max_backoff_seconds,
                     )
         print("Trader Eye Windows Agent stopped cleanly.")
