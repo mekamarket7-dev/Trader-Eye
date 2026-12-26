@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 from trader_eye_risk.decision_pipeline import DecisionTrace
@@ -20,8 +21,9 @@ class SQLiteDecisionTraceStore:
         self._database_path = str(database_path)
         if self._database_path != ":memory:":
             Path(self._database_path).parent.mkdir(parents=True, exist_ok=True)
-        with self._connect() as connection:
-            self._ensure_schema(connection)
+        with closing(self._connect()) as connection:
+            with connection:
+                self._ensure_schema(connection)
 
     def _connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self._database_path, timeout=10)
@@ -97,10 +99,11 @@ class SQLiteDecisionTraceStore:
         if trace.trace_hash != expected_trace_hash or trace.decision_id != expected_trace_hash:
             raise ValueError("decision trace hash does not match its canonical payload")
 
-        with self._connect() as connection:
-            self._ensure_schema(connection)
-            connection.commit()
-            connection.execute("BEGIN IMMEDIATE")
+        with closing(self._connect()) as connection:
+            with connection:
+                self._ensure_schema(connection)
+                connection.commit()
+                connection.execute("BEGIN IMMEDIATE")
             existing = connection.execute(
                 """
                 SELECT account_login, payload_json, trace_hash
@@ -137,14 +140,15 @@ class SQLiteDecisionTraceStore:
 
     def verify_chain(self) -> bool:
         """Return False for altered payloads, deleted rows, or broken chain links."""
-        with self._connect() as connection:
-            self._ensure_schema(connection)
-            rows = connection.execute(
-                """
-                SELECT payload_json, trace_hash, previous_chain_hash, chain_hash
-                FROM decision_traces ORDER BY sequence
-                """
-            ).fetchall()
+        with closing(self._connect()) as connection:
+            with connection:
+                self._ensure_schema(connection)
+                rows = connection.execute(
+                    """
+                    SELECT payload_json, trace_hash, previous_chain_hash, chain_hash
+                    FROM decision_traces ORDER BY sequence
+                    """
+                ).fetchall()
         previous_hash = _GENESIS
         for payload_json, trace_hash, stored_previous, chain_hash in rows:
             if stored_previous != previous_hash:
@@ -158,7 +162,8 @@ class SQLiteDecisionTraceStore:
         return True
 
     def count(self) -> int:
-        with self._connect() as connection:
-            self._ensure_schema(connection)
-            row = connection.execute("SELECT COUNT(*) FROM decision_traces").fetchone()
+        with closing(self._connect()) as connection:
+            with connection:
+                self._ensure_schema(connection)
+                row = connection.execute("SELECT COUNT(*) FROM decision_traces").fetchone()
         return int(row[0]) if row is not None else 0
