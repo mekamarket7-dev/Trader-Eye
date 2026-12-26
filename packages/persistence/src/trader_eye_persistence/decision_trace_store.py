@@ -50,9 +50,7 @@ class SQLiteDecisionTraceStore:
             "bar_series_quality_json": trace.bar_series_quality_json,
             "risk_cost_evidence_json": trace.risk_cost_evidence_json,
         }
-        return json.dumps(
-            payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True
-        )
+        return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
 
     @staticmethod
     def _sha256(value: str) -> str:
@@ -119,15 +117,12 @@ class SQLiteDecisionTraceStore:
                 ).fetchone()
                 if existing is not None:
                     if existing != (account_login, payload_json, trace.trace_hash):
-                        raise ValueError(
-                            "decision ID already exists with conflicting evidence"
-                        )
+                        raise ValueError("decision ID already exists with conflicting evidence")
                     connection.commit()
                     return
 
                 latest = connection.execute(
-                    "SELECT chain_hash FROM decision_traces "
-                    "ORDER BY sequence DESC LIMIT 1"
+                    "SELECT chain_hash FROM decision_traces ORDER BY sequence DESC LIMIT 1"
                 ).fetchone()
                 previous_hash = latest[0] if latest is not None else _GENESIS
                 chain_hash = self._sha256(
