@@ -211,10 +211,7 @@ class ReadOnlyAgentRuntime:
             )
             if session_allowed is None:
                 raise RuntimeError("BROKER_SESSION_CALENDAR_UNAVAILABLE_OR_STALE")
-            trusted_cost_inputs = replace(
-                cost_profile.inputs,
-                session_allowed=session_allowed,
-            )
+            trusted_cost_inputs = replace(cost_profile.inputs, session_allowed=session_allowed)
             quote = self._broker.quote(symbol)
             symbol_spec = self._broker.symbol_spec(symbol)
             account_key = f"{account.server}|{account.login}"
