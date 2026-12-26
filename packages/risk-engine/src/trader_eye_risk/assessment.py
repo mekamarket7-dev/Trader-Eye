@@ -34,6 +34,11 @@ class TradeProposal:
             not self.target_price.is_finite() or self.target_price <= 0
         ):
             raise ValueError("target_price must be finite and positive when provided")
+        if self.target_price is not None and (
+            (self.side == "BUY" and self.target_price <= self.entry_price)
+            or (self.side == "SELL" and self.target_price >= self.entry_price)
+        ):
+            raise ValueError("target_price must be beyond entry in the proposal direction")
         if (
             self.observed_at_utc.tzinfo is None
             or self.observed_at_utc.utcoffset() != timezone.utc.utcoffset(self.observed_at_utc)
