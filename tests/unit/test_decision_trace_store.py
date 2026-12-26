@@ -76,7 +76,7 @@ def test_update_and_delete_are_blocked_by_append_only_triggers(tmp_path):
     with sqlite3.connect(path) as connection:
         with pytest.raises(sqlite3.IntegrityError, match="append-only"):
             connection.execute(
-                "UPDATE decision_traces SET outcome = 'REJECT' WHERE sequence = 1"
+                "UPDATE decision_traces SET payload_json = '{}' WHERE sequence = 1"
             )
         with pytest.raises(sqlite3.IntegrityError, match="append-only"):
             connection.execute("DELETE FROM decision_traces WHERE sequence = 1")
