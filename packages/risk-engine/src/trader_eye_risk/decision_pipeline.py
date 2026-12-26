@@ -44,6 +44,10 @@ class DecisionTrace:
     policy_id: str
     policy_version: int
     code_version: str
+    model_versions: tuple[tuple[str, str], ...]
+    market_data_quality_json: str | None
+    bar_series_quality_json: str | None
+    risk_cost_evidence_json: str | None
     trace_hash: str
 
 
@@ -70,6 +74,7 @@ class TradeDecisionRequest:
     margin_calculator: Callable[[str, str, Decimal, Decimal], Decimal] | None
     trace_recorder: DecisionTraceRecorder | None = None
     code_version: str = "decision-pipeline-v1"
+    model_versions: tuple[tuple[str, str], ...] = ()
     max_market_data_age_seconds: int = 5
     max_latest_bar_age_seconds: int = 300
     max_analysis_age_seconds: int = 60
@@ -128,6 +133,9 @@ def _build_trace(
     outcome: TradeDecisionOutcome,
     reasons: tuple[str, ...],
     gates: tuple[tuple[str, str], ...],
+    market_quality: MarketDataQualityReport | None = None,
+    bars_quality: BarSeriesQualityReport | None = None,
+    risk_and_cost: CostAwareRiskAssessment | None = None,
 ) -> DecisionTrace:
     fingerprint = _digest(
         {
@@ -144,6 +152,7 @@ def _build_trace(
             "multi_timeframe": request.multi_timeframe,
             "event_risk": request.event_risk,
             "now_utc": request.now_utc,
+            "model_versions": request.model_versions,
             "decision_config": {
                 "code_version": request.code_version,
                 "max_market_data_age_seconds": request.max_market_data_age_seconds,
@@ -152,6 +161,18 @@ def _build_trace(
                 "max_event_feed_age_seconds": request.max_event_feed_age_seconds,
             },
         }
+    )
+    market_quality_json = (
+        json.dumps(_canonical(market_quality), sort_keys=True, separators=(",", ":"))
+        if market_quality is not None else None
+    )
+    bars_quality_json = (
+        json.dumps(_canonical(bars_quality), sort_keys=True, separators=(",", ":"))
+        if bars_quality is not None else None
+    )
+    risk_cost_json = (
+        json.dumps(_canonical(risk_and_cost), sort_keys=True, separators=(",", ":"))
+        if risk_and_cost is not None else None
     )
     payload = {
         "input_fingerprint": fingerprint,
@@ -162,6 +183,10 @@ def _build_trace(
         "policy_id": request.policy.policy_id,
         "policy_version": request.policy.version,
         "code_version": request.code_version,
+        "model_versions": request.model_versions,
+        "market_data_quality_json": market_quality_json,
+        "bar_series_quality_json": bars_quality_json,
+        "risk_cost_evidence_json": risk_cost_json,
     }
     trace_hash = _digest(payload)
     return DecisionTrace(
@@ -174,6 +199,10 @@ def _build_trace(
         policy_id=request.policy.policy_id,
         policy_version=request.policy.version,
         code_version=request.code_version,
+        model_versions=request.model_versions,
+        market_data_quality_json=market_quality_json,
+        bar_series_quality_json=bars_quality_json,
+        risk_cost_evidence_json=risk_cost_json,
         trace_hash=trace_hash,
     )
 
@@ -197,7 +226,10 @@ def _result(
             (*unique_reasons, "DECISION_TRACE_RECORDER_UNAVAILABLE")
         ))
         final_gates += (("audit_trace", "RECORDER_UNAVAILABLE"),)
-        trace = _build_trace(request, outcome, unique_reasons, final_gates)
+        trace = _build_trace(
+            request, outcome, unique_reasons, final_gates,
+            market_quality, bars_quality, risk_and_cost,
+        )
         persisted = False
     else:
         trace = _build_trace(request, outcome, unique_reasons, final_gates)
@@ -211,7 +243,10 @@ def _result(
                 (*unique_reasons, "DECISION_TRACE_PERSISTENCE_FAILED")
             ))
             final_gates += (("audit_trace", "PERSISTENCE_FAILED"),)
-            trace = _build_trace(request, outcome, unique_reasons, final_gates)
+            trace = _build_trace(
+                request, outcome, unique_reasons, final_gates,
+                market_quality, bars_quality, risk_and_cost,
+            )
             try:
                 request.trace_recorder.record(request.account.login, trace)
                 persisted = True
