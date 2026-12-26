@@ -21,6 +21,7 @@ class TradeProposal:
     entry_price: Decimal
     stop_loss: Decimal
     observed_at_utc: datetime
+    target_price: Decimal | None = None
 
     def __post_init__(self) -> None:
         if not self.symbol.strip() or self.side not in {"BUY", "SELL"}:
@@ -29,6 +30,10 @@ class TradeProposal:
             value = getattr(self, name)
             if not value.is_finite() or value <= 0:
                 raise ValueError(f"{name} must be finite and positive")
+        if self.target_price is not None and (
+            not self.target_price.is_finite() or self.target_price <= 0
+        ):
+            raise ValueError("target_price must be finite and positive when provided")
         if (
             self.observed_at_utc.tzinfo is None
             or self.observed_at_utc.utcoffset() != timezone.utc.utcoffset(self.observed_at_utc)
