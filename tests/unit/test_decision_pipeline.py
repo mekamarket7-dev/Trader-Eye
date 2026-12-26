@@ -111,6 +111,7 @@ def request(**overrides):
         entry_price=Decimal("1.10000"),
         stop_loss=Decimal("1.09500"),
         observed_at_utc=NOW,
+        target_price=Decimal("1.11000"),
     )
     costs = TradeCostInputs(
         symbol="EURUSD",
