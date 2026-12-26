@@ -1,5 +1,7 @@
 import json
 from dataclasses import replace
+
+import pytest
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
@@ -343,3 +345,10 @@ def test_missing_target_price_cannot_pass_cost_reward_gate():
     result = evaluate_trade_decision(replace(selected, proposal=proposal))
     assert result.outcome is TradeDecisionOutcome.SAFE_HOLD
     assert result.reason_codes == ("TRADE_PROPOSAL_TARGET_PRICE_MISSING",)
+
+
+
+def test_trade_proposal_rejects_target_on_wrong_side_of_entry():
+    selected = request()
+    with pytest.raises(ValueError, match="target_price must be beyond entry"):
+        replace(selected.proposal, target_price=Decimal("1.09000"))
