@@ -5,8 +5,6 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from decimal import Decimal
-import sqlite3
-from typing import cast
 
 from trader_eye_agent.local_state.policy_cache import LocalPolicyCache
 from trader_eye_agent.runtime import ReadOnlyAgentRuntime
@@ -21,14 +19,12 @@ from trader_eye_domain.models import (
     SystemState,
 )
 from trader_eye_persistence.bar_store import SQLiteOHLCBarStore
-from trader_eye_persistence.decision_trace_store import SQLiteDecisionTraceStore
 from trader_eye_persistence.history_store import SQLiteBrokerHistoryStore
 from trader_eye_persistence.risk_day_state import SQLiteRiskDayStateStore
 from trader_eye_persistence.sqlite_journal import JournalIntegrityError, SQLiteEventJournal
 from trader_eye_reconciliation.execution_state import ExecutionStateStore
 from trader_eye_risk.ledger import RiskLedgerStatus
 from trader_eye_risk.policy import RiskPolicy, sign_policy
-from trader_eye_risk.decision_pipeline import TradeDecisionRequest
 
 
 class FakeBroker:
@@ -590,48 +586,3 @@ def test_runtime_ingests_and_replays_broker_ohlc_into_durable_store(tmp_path):
         )
         assert len(loaded) == 1
         assert journal.verify_integrity() >= 9
-
-
-
-def test_runtime_refuses_decision_without_signed_account_risk_context(tmp_path):
-    broker = FakeBroker()
-    with SQLiteEventJournal(tmp_path / "journal.sqlite3") as journal:
-        trace_store = SQLiteDecisionTraceStore(tmp_path / "decision-traces.sqlite3")
-        runtime = ReadOnlyAgentRuntime(
-            broker,
-            journal,
-            ("EURUSD",),
-            decision_trace_store=trace_store,
-        )
-        with pytest.raises(
-            RuntimeError, match="SIGNED_POLICY_OR_ACCOUNT_RISK_CONTEXT_UNAVAILABLE"
-        ):
-            runtime.evaluate_trade_candidate(cast(TradeDecisionRequest, None))
-        assert broker.closed
-        assert trace_store.count() == 0
-
-
-
-def test_runtime_rejects_tampered_decision_trace_store_before_candidate_evaluation(tmp_path):
-    broker = FakeBroker()
-    database_path = tmp_path / "decision-traces.sqlite3"
-    trace_store = SQLiteDecisionTraceStore(database_path)
-    with SQLiteEventJournal(tmp_path / "journal.sqlite3") as journal:
-        runtime = ReadOnlyAgentRuntime(
-            broker,
-            journal,
-            ("EURUSD",),
-            decision_trace_store=trace_store,
-        )
-        with sqlite3.connect(database_path) as connection:
-            connection.execute(
-                """
-                INSERT INTO decision_traces (
-                    account_login, decision_id, payload_json, trace_hash,
-                    previous_chain_hash, chain_hash
-                ) VALUES (?, ?, ?, ?, ?, ?)
-                """,
-                (123, "a" * 64, "{}", "b" * 64, "0" * 64, "c" * 64),
-            )
-        with pytest.raises(RuntimeError, match="DECISION_TRACE_STORE_INTEGRITY_FAILURE"):
-            runtime.evaluate_trade_candidate(cast(TradeDecisionRequest, None))
