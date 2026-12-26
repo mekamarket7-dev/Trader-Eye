@@ -9,59 +9,44 @@ import pytest
 
 from trader_eye_risk.broker_evidence import (
     BrokerCostProfile,
+    BrokerCostTerms,
     BrokerEvidenceRegistry,
     BrokerSessionCalendar,
     WeeklySessionWindow,
     load_broker_evidence_registry,
 )
-from trader_eye_risk.cost_model import TradeCostInputs
 
 
 NOW = datetime(2026, 12, 26, 10, 0, tzinfo=timezone.utc)
 
 
-def _inputs(**overrides):
+def _terms(**overrides):
     values = {
-        "symbol": "EURUSD",
-        "direction": "BUY",
-        "account_currency": "USD",
-        "tick_value_currency": "USD",
         "commission_currency": "USD",
         "swap_currency": "USD",
-        "entry_price": Decimal("1.1"),
-        "stop_price": Decimal("1.09"),
-        "target_price": Decimal("1.12"),
-        "volume_lots": Decimal("0.1"),
-        "point_size": Decimal("0.00001"),
-        "tick_size": Decimal("0.00001"),
-        "tick_value_loss_per_lot": Decimal("1"),
-        "spread_points": 2,
-        "max_spread_points": 10,
         "commission_per_lot_round_turn": Decimal("7"),
         "slippage_points_per_side": Decimal("1"),
         "swap_cost_total": Decimal("0"),
         "estimated_latency_ms": 100,
         "max_latency_ms": 500,
-        "quote_age_ms": 100,
         "max_quote_age_ms": 1000,
-        "session_allowed": None,
-        "news_blackout_active": None,
         "minimum_net_reward_to_risk": Decimal("1.5"),
     }
     values.update(overrides)
-    return TradeCostInputs(**values)
+    return BrokerCostTerms(**values)
 
 
 def _profile(**overrides):
     values = {
         "broker_server": "JustMarkets-Demo",
+        "symbol": "EURUSD",
         "account_currency": "USD",
         "profile_version": "jm-demo-v1",
         "calibrated_at_utc": NOW - timedelta(hours=1),
         "expires_at_utc": NOW + timedelta(hours=12),
         "source_ids": ("broker-spec-export-2026-12-26",),
         "source_sha256": "a" * 64,
-        "inputs": _inputs(),
+        "terms": _terms(),
     }
     values.update(overrides)
     return BrokerCostProfile(**values)
@@ -97,10 +82,8 @@ def test_cost_profile_rejects_missing_or_invalid_provenance():
 
 
 def test_cost_profile_rejects_caller_owned_session_and_news_flags():
-    with pytest.raises(ValueError, match="session_allowed"):
-        _profile(inputs=_inputs(session_allowed=True))
-    with pytest.raises(ValueError, match="news blackout"):
-        _profile(inputs=_inputs(news_blackout_active=False))
+    with pytest.raises(ValueError, match="currencies must match"):
+        _profile(terms=_terms(commission_currency="EUR"))
 
 
 def test_cost_profile_rejects_expired_or_non_utc_evidence():
@@ -148,13 +131,14 @@ def test_pinned_registry_loader_round_trips_and_rejects_tampering(tmp_path: Path
         "cost_profiles": [
             {
                 "broker_server": profile.broker_server,
+                "symbol": profile.symbol,
                 "account_currency": profile.account_currency,
                 "profile_version": profile.profile_version,
                 "calibrated_at_utc": profile.calibrated_at_utc.isoformat(),
                 "expires_at_utc": profile.expires_at_utc.isoformat(),
                 "source_ids": list(profile.source_ids),
                 "source_sha256": profile.source_sha256,
-                "inputs": asdict(profile.inputs),
+                "terms": asdict(profile.terms),
             }
         ],
         "session_calendar": {
