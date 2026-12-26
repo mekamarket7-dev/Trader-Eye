@@ -7,8 +7,7 @@ import json
 from dataclasses import asdict, dataclass, is_dataclass, replace
 from datetime import datetime, timezone
 from decimal import Decimal
-from enum import StrEnum
-from enum import Enum
+from enum import Enum, StrEnum
 from typing import Callable, Mapping, Sequence
 
 from trader_eye_domain.event_risk import EventRiskReport, EventRiskStatus
@@ -22,10 +21,10 @@ from .assessment import (
     TradeProposal,
     assess_trade_with_cost_gate,
 )
-from .bar_series_quality import evaluate_bar_series_quality
+from .bar_series_quality import BarSeriesQualityReport, evaluate_bar_series_quality
 from .cost_model import TradeCostInputs
 from .ledger import AccountRiskState
-from .market_data_quality import evaluate_market_data_quality
+from .market_data_quality import MarketDataQualityReport, evaluate_market_data_quality
 from .policy import RiskPolicy
 
 
@@ -80,8 +79,8 @@ class TradeDecisionResult:
     reason_codes: tuple[str, ...]
     trace: DecisionTrace
     risk_and_cost: CostAwareRiskAssessment | None
-    market_data_quality: object | None
-    bar_series_quality: object | None
+    market_data_quality: MarketDataQualityReport | None
+    bar_series_quality: BarSeriesQualityReport | None
 
 
 def _utc(value: datetime) -> bool:
@@ -127,8 +126,8 @@ def _result(
     gates: Sequence[tuple[str, str]],
     *,
     risk_and_cost: CostAwareRiskAssessment | None = None,
-    market_quality: object | None = None,
-    bars_quality: object | None = None,
+    market_quality: MarketDataQualityReport | None = None,
+    bars_quality: BarSeriesQualityReport | None = None,
 ) -> TradeDecisionResult:
     unique_reasons = tuple(dict.fromkeys(reason for reason in reasons if reason))
     if outcome is not TradeDecisionOutcome.ELIGIBLE_FOR_DEMO_REVIEW and not unique_reasons:
