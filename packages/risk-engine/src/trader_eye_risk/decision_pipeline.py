@@ -16,11 +16,7 @@ from trader_eye_domain.models import AccountSnapshot, QuoteSnapshot, SymbolSpec
 from trader_eye_domain.multi_timeframe import MultiTimeframeReport, MultiTimeframeStatus
 from trader_eye_domain.scenario import ScenarioStatus, ScenarioSynthesisReport
 
-from .assessment import (
-    CostAwareRiskAssessment,
-    TradeProposal,
-    assess_trade_with_cost_gate,
-)
+from .assessment import CostAwareRiskAssessment, TradeProposal, assess_trade_with_cost_gate
 from .bar_series_quality import BarSeriesQualityReport, evaluate_bar_series_quality
 from .cost_model import TradeCostInputs
 from .ledger import AccountRiskState
@@ -133,28 +129,30 @@ def _build_trace(
     reasons: tuple[str, ...],
     gates: tuple[tuple[str, str], ...],
 ) -> DecisionTrace:
-    fingerprint = _digest({
-        "policy": request.policy,
-        "account": request.account,
-        "quote": request.quote,
-        "symbol_spec": request.symbol_spec,
-        "account_risk_state": request.account_risk_state,
-        "proposal": request.proposal,
-        "cost_inputs": request.cost_inputs,
-        "bars": tuple(request.bars),
-        "expected_bar_open_times_utc": tuple(request.expected_bar_open_times_utc),
-        "scenario": request.scenario,
-        "multi_timeframe": request.multi_timeframe,
-        "event_risk": request.event_risk,
-        "now_utc": request.now_utc,
-        "decision_config": {
-            "code_version": request.code_version,
-            "max_market_data_age_seconds": request.max_market_data_age_seconds,
-            "max_latest_bar_age_seconds": request.max_latest_bar_age_seconds,
-            "max_analysis_age_seconds": request.max_analysis_age_seconds,
-            "max_event_feed_age_seconds": request.max_event_feed_age_seconds,
-        },
-    })
+    fingerprint = _digest(
+        {
+            "policy": request.policy,
+            "account": request.account,
+            "quote": request.quote,
+            "symbol_spec": request.symbol_spec,
+            "account_risk_state": request.account_risk_state,
+            "proposal": request.proposal,
+            "cost_inputs": request.cost_inputs,
+            "bars": tuple(request.bars),
+            "expected_bar_open_times_utc": tuple(request.expected_bar_open_times_utc),
+            "scenario": request.scenario,
+            "multi_timeframe": request.multi_timeframe,
+            "event_risk": request.event_risk,
+            "now_utc": request.now_utc,
+            "decision_config": {
+                "code_version": request.code_version,
+                "max_market_data_age_seconds": request.max_market_data_age_seconds,
+                "max_latest_bar_age_seconds": request.max_latest_bar_age_seconds,
+                "max_analysis_age_seconds": request.max_analysis_age_seconds,
+                "max_event_feed_age_seconds": request.max_event_feed_age_seconds,
+            },
+        }
+    )
     payload = {
         "input_fingerprint": fingerprint,
         "outcome": outcome.value,
@@ -188,7 +186,7 @@ def _result(
     *,
     risk_and_cost: CostAwareRiskAssessment | None = None,
     market_quality: MarketDataQualityReport | None = None,
-    bars_quality: BarSeriesQualityReport | None = None,
+    bars_quality: BarSeriesQualityReport | None = None
 ) -> TradeDecisionResult:
     unique_reasons = tuple(dict.fromkeys(reason for reason in reasons if reason))
     final_gates = tuple(gates)
@@ -242,8 +240,10 @@ def evaluate_trade_decision(request: TradeDecisionRequest) -> TradeDecisionResul
     gates: list[tuple[str, str]] = []
     if not _utc(request.now_utc):
         return _result(
-            request, TradeDecisionOutcome.SAFE_HOLD, ("DECISION_CLOCK_NOT_UTC",),
-            (("clock", "FAILED"),),
+            request,
+            TradeDecisionOutcome.SAFE_HOLD,
+            ("DECISION_CLOCK_NOT_UTC",),
+            (("clock", "FAILED"),)
         )
     if (
         not request.code_version.strip()
@@ -257,8 +257,10 @@ def evaluate_trade_decision(request: TradeDecisionRequest) -> TradeDecisionResul
         or request.max_event_feed_age_seconds <= 0
     ):
         return _result(
-            request, TradeDecisionOutcome.SAFE_HOLD, ("DECISION_POLICY_INPUT_INVALID",),
-            (("request", "FAILED"),),
+            request,
+            TradeDecisionOutcome.SAFE_HOLD,
+            ("DECISION_POLICY_INPUT_INVALID",),
+            (("request", "FAILED"),)
         )
     symbol = request.proposal.symbol
     if (
@@ -270,8 +272,10 @@ def evaluate_trade_decision(request: TradeDecisionRequest) -> TradeDecisionResul
         or request.cost_inputs.symbol != symbol
     ):
         return _result(
-            request, TradeDecisionOutcome.REJECT, ("DECISION_SYMBOL_IDENTITY_MISMATCH",),
-            (("identity", "REJECTED"),),
+            request,
+            TradeDecisionOutcome.REJECT,
+            ("DECISION_SYMBOL_IDENTITY_MISMATCH",),
+            (("identity", "REJECTED"),)
         )
 
     try:
@@ -287,21 +291,28 @@ def evaluate_trade_decision(request: TradeDecisionRequest) -> TradeDecisionResul
         )
     except (TypeError, ValueError, ArithmeticError):
         return _result(
-            request, TradeDecisionOutcome.SAFE_HOLD, ("MARKET_DATA_GATE_INPUT_INVALID",),
-            (("market_data", "FAILED"),),
+            request,
+            TradeDecisionOutcome.SAFE_HOLD,
+            ("MARKET_DATA_GATE_INPUT_INVALID",),
+            (("market_data", "FAILED"),)
         )
     gates.append(("market_data", market_quality.status.value))
     if not market_quality.is_usable:
         return _result(
-            request, TradeDecisionOutcome.SAFE_HOLD, market_quality.reason_codes, gates,
-            market_quality=market_quality,
+            request,
+            TradeDecisionOutcome.SAFE_HOLD,
+            market_quality.reason_codes,
+            gates,
+            market_quality=market_quality
         )
 
     if not request.expected_bar_open_times_utc:
         return _result(
-            request, TradeDecisionOutcome.SAFE_HOLD,
-            ("BROKER_SESSION_EXPECTED_BAR_CALENDAR_MISSING",), gates,
-            market_quality=market_quality,
+            request,
+            TradeDecisionOutcome.SAFE_HOLD,
+            ("BROKER_SESSION_EXPECTED_BAR_CALENDAR_MISSING",),
+            gates,
+            market_quality=market_quality
         )
 
     try:
@@ -314,19 +325,30 @@ def evaluate_trade_decision(request: TradeDecisionRequest) -> TradeDecisionResul
         )
     except (TypeError, ValueError, ArithmeticError):
         return _result(
-            request, TradeDecisionOutcome.SAFE_HOLD, ("BAR_SERIES_GATE_INPUT_INVALID",),
-            gates + [("bar_series", "FAILED")], market_quality=market_quality,
+            request,
+            TradeDecisionOutcome.SAFE_HOLD,
+            ("BAR_SERIES_GATE_INPUT_INVALID",),
+            gates + [("bar_series", "FAILED")],
+            market_quality=market_quality
         )
     gates.append(("bar_series", "READY" if bars_quality.is_usable else "REJECTED"))
     if not bars_quality.is_usable:
         return _result(
-            request, TradeDecisionOutcome.SAFE_HOLD, bars_quality.reason_codes, gates,
-            market_quality=market_quality, bars_quality=bars_quality,
+            request,
+            TradeDecisionOutcome.SAFE_HOLD,
+            bars_quality.reason_codes,
+            gates,
+            market_quality=market_quality,
+            bars_quality=bars_quality
         )
     if not request.bars or any(bar.symbol != symbol for bar in request.bars):
         return _result(
-            request, TradeDecisionOutcome.SAFE_HOLD, ("BAR_SYMBOL_MISMATCH",), gates,
-            market_quality=market_quality, bars_quality=bars_quality,
+            request,
+            TradeDecisionOutcome.SAFE_HOLD,
+            ("BAR_SYMBOL_MISMATCH",),
+            gates,
+            market_quality=market_quality,
+            bars_quality=bars_quality
         )
 
     for name, observed_at in (
@@ -336,24 +358,33 @@ def evaluate_trade_decision(request: TradeDecisionRequest) -> TradeDecisionResul
     ):
         if not _utc(observed_at):
             return _result(
-                request, TradeDecisionOutcome.SAFE_HOLD,
-                (f"{name.upper()}_TIMESTAMP_INVALID",), gates,
-                market_quality=market_quality, bars_quality=bars_quality,
+                request,
+                TradeDecisionOutcome.SAFE_HOLD,
+                (f"{name.upper()}_TIMESTAMP_INVALID",),
+                gates,
+                market_quality=market_quality,
+                bars_quality=bars_quality
             )
         age = (request.now_utc - observed_at).total_seconds()
         if age < -2 or age > request.max_analysis_age_seconds:
             return _result(
-                request, TradeDecisionOutcome.WAIT,
-                (f"{name.upper()}_STALE_OR_FUTURE",), gates,
-                market_quality=market_quality, bars_quality=bars_quality,
+                request,
+                TradeDecisionOutcome.WAIT,
+                (f"{name.upper()}_STALE_OR_FUTURE",),
+                gates,
+                market_quality=market_quality,
+                bars_quality=bars_quality
             )
 
     gates.append(("scenario", request.scenario.status.value))
     if request.scenario.status is not ScenarioStatus.CANDIDATE:
         return _result(
-            request, TradeDecisionOutcome.WAIT,
-            request.scenario.limitations or ("ANALYSIS_SCENARIO_NOT_READY",), gates,
-            market_quality=market_quality, bars_quality=bars_quality,
+            request,
+            TradeDecisionOutcome.WAIT,
+            request.scenario.limitations or ("ANALYSIS_SCENARIO_NOT_READY",),
+            gates,
+            market_quality=market_quality,
+            bars_quality=bars_quality
         )
     if (
         len(set(request.scenario.independent_groups)) < 2
@@ -361,21 +392,31 @@ def evaluate_trade_decision(request: TradeDecisionRequest) -> TradeDecisionResul
         or not request.scenario.evidence
     ):
         return _result(
-            request, TradeDecisionOutcome.WAIT,
-            ("SCENARIO_INDEPENDENT_EVIDENCE_INCOMPLETE",), gates,
-            market_quality=market_quality, bars_quality=bars_quality,
+            request,
+            TradeDecisionOutcome.WAIT,
+            ("SCENARIO_INDEPENDENT_EVIDENCE_INCOMPLETE",),
+            gates,
+            market_quality=market_quality,
+            bars_quality=bars_quality
         )
     if request.scenario.direction not in {"BULLISH", "BEARISH"}:
         return _result(
-            request, TradeDecisionOutcome.WAIT, ("SCENARIO_DIRECTION_NOT_ACTIONABLE",),
-            gates, market_quality=market_quality, bars_quality=bars_quality,
+            request,
+            TradeDecisionOutcome.WAIT,
+            ("SCENARIO_DIRECTION_NOT_ACTIONABLE",),
+            gates,
+            market_quality=market_quality,
+            bars_quality=bars_quality
         )
     expected_side = "BUY" if request.scenario.direction == "BULLISH" else "SELL"
     if request.proposal.side != expected_side:
         return _result(
-            request, TradeDecisionOutcome.REJECT,
-            ("AI_PROPOSAL_DIRECTION_CONFLICTS_WITH_ANALYSIS",), gates,
-            market_quality=market_quality, bars_quality=bars_quality,
+            request,
+            TradeDecisionOutcome.REJECT,
+            ("AI_PROPOSAL_DIRECTION_CONFLICTS_WITH_ANALYSIS",),
+            gates,
+            market_quality=market_quality,
+            bars_quality=bars_quality
         )
 
     gates.append(("multi_timeframe", request.multi_timeframe.status.value))
@@ -387,9 +428,12 @@ def evaluate_trade_decision(request: TradeDecisionRequest) -> TradeDecisionResul
         or request.multi_timeframe.conflicting_timeframes
     ):
         return _result(
-            request, TradeDecisionOutcome.WAIT,
-            ("MULTI_TIMEFRAME_NOT_ALIGNED_WITH_SCENARIO",), gates,
-            market_quality=market_quality, bars_quality=bars_quality,
+            request,
+            TradeDecisionOutcome.WAIT,
+            ("MULTI_TIMEFRAME_NOT_ALIGNED_WITH_SCENARIO",),
+            gates,
+            market_quality=market_quality,
+            bars_quality=bars_quality
         )
 
     gates.append(("event_risk", request.event_risk.status.value))
@@ -401,53 +445,78 @@ def evaluate_trade_decision(request: TradeDecisionRequest) -> TradeDecisionResul
         or request.event_risk.decision_role != "CLEAR"
     ) and request.event_risk.status is EventRiskStatus.CLEAR:
         return _result(
-            request, TradeDecisionOutcome.SAFE_HOLD,
-            ("EVENT_CLEAR_STATUS_LACKS_QUALIFIED_FRESH_FEED_EVIDENCE",), gates,
-            market_quality=market_quality, bars_quality=bars_quality,
+            request,
+            TradeDecisionOutcome.SAFE_HOLD,
+            ("EVENT_CLEAR_STATUS_LACKS_QUALIFIED_FRESH_FEED_EVIDENCE",),
+            gates,
+            market_quality=market_quality,
+            bars_quality=bars_quality
         )
     if request.event_risk.status is EventRiskStatus.UNKNOWN:
         return _result(
-            request, TradeDecisionOutcome.SAFE_HOLD,
-            request.event_risk.reason_codes or ("EVENT_RISK_UNKNOWN",), gates,
-            market_quality=market_quality, bars_quality=bars_quality,
+            request,
+            TradeDecisionOutcome.SAFE_HOLD,
+            request.event_risk.reason_codes or ("EVENT_RISK_UNKNOWN",),
+            gates,
+            market_quality=market_quality,
+            bars_quality=bars_quality
         )
     if request.event_risk.status is EventRiskStatus.BLACKOUT:
         return _result(
-            request, TradeDecisionOutcome.REJECT,
-            request.event_risk.reason_codes or ("EVENT_BLACKOUT_ACTIVE",), gates,
-            market_quality=market_quality, bars_quality=bars_quality,
+            request,
+            TradeDecisionOutcome.REJECT,
+            request.event_risk.reason_codes or ("EVENT_BLACKOUT_ACTIVE",),
+            gates,
+            market_quality=market_quality,
+            bars_quality=bars_quality
         )
     if request.event_risk.status is EventRiskStatus.CAUTION:
         return _result(
-            request, TradeDecisionOutcome.WAIT,
-            request.event_risk.reason_codes or ("EVENT_RISK_CAUTION",), gates,
-            market_quality=market_quality, bars_quality=bars_quality,
+            request,
+            TradeDecisionOutcome.WAIT,
+            request.event_risk.reason_codes or ("EVENT_RISK_CAUTION",),
+            gates,
+            market_quality=market_quality,
+            bars_quality=bars_quality
         )
     if request.event_risk.status is not EventRiskStatus.CLEAR:
         return _result(
-            request, TradeDecisionOutcome.SAFE_HOLD, ("EVENT_RISK_STATUS_INVALID",), gates,
-            market_quality=market_quality, bars_quality=bars_quality,
+            request,
+            TradeDecisionOutcome.SAFE_HOLD,
+            ("EVENT_RISK_STATUS_INVALID",),
+            gates,
+            market_quality=market_quality,
+            bars_quality=bars_quality
         )
 
     if request.proposal.target_price is None:
         return _result(
-            request, TradeDecisionOutcome.SAFE_HOLD,
-            ("TRADE_PROPOSAL_TARGET_PRICE_MISSING",), gates,
-            market_quality=market_quality, bars_quality=bars_quality,
+            request,
+            TradeDecisionOutcome.SAFE_HOLD,
+            ("TRADE_PROPOSAL_TARGET_PRICE_MISSING",),
+            gates,
+            market_quality=market_quality,
+            bars_quality=bars_quality
         )
     spread = (request.quote.ask - request.quote.bid) / request.symbol_spec.point
     if spread != spread.to_integral_value():
         return _result(
-            request, TradeDecisionOutcome.SAFE_HOLD,
-            ("SPREAD_NOT_EXACTLY_REPRESENTABLE_IN_BROKER_POINTS",), gates,
-            market_quality=market_quality, bars_quality=bars_quality,
+            request,
+            TradeDecisionOutcome.SAFE_HOLD,
+            ("SPREAD_NOT_EXACTLY_REPRESENTABLE_IN_BROKER_POINTS",),
+            gates,
+            market_quality=market_quality,
+            bars_quality=bars_quality
         )
     max_spread = request.policy.max_spread_points
     if max_spread != max_spread.to_integral_value():
         return _result(
-            request, TradeDecisionOutcome.SAFE_HOLD,
-            ("POLICY_SPREAD_LIMIT_NOT_INTEGER_POINTS",), gates,
-            market_quality=market_quality, bars_quality=bars_quality,
+            request,
+            TradeDecisionOutcome.SAFE_HOLD,
+            ("POLICY_SPREAD_LIMIT_NOT_INTEGER_POINTS",),
+            gates,
+            market_quality=market_quality,
+            bars_quality=bars_quality
         )
     quote_age_ms = int((request.now_utc - request.quote.captured_at_utc).total_seconds() * 1000)
     authoritative_cost_inputs = replace(
@@ -483,30 +552,45 @@ def evaluate_trade_decision(request: TradeDecisionRequest) -> TradeDecisionResul
         )
     except (TypeError, ValueError, ArithmeticError):
         return _result(
-            request, TradeDecisionOutcome.SAFE_HOLD, ("RISK_COST_GATE_INPUT_INVALID",),
+            request,
+            TradeDecisionOutcome.SAFE_HOLD,
+            ("RISK_COST_GATE_INPUT_INVALID",),
             gates + [("risk_cost", "FAILED")],
-            market_quality=market_quality, bars_quality=bars_quality,
+            market_quality=market_quality,
+            bars_quality=bars_quality
         )
 
     risk_decision = risk_and_cost.risk_assessment.decision
     gates.append(("risk_authority", risk_decision.verdict.value))
     if risk_decision.verdict.value == "SAFE_HOLD":
         return _result(
-            request, TradeDecisionOutcome.SAFE_HOLD, risk_decision.reason_codes, gates,
-            risk_and_cost=risk_and_cost, market_quality=market_quality,
-            bars_quality=bars_quality,
+            request,
+            TradeDecisionOutcome.SAFE_HOLD,
+            risk_decision.reason_codes,
+            gates,
+            risk_and_cost=risk_and_cost,
+            market_quality=market_quality,
+            bars_quality=bars_quality
         )
     if risk_decision.verdict.value == "REJECT":
         return _result(
-            request, TradeDecisionOutcome.REJECT, risk_decision.reason_codes, gates,
-            risk_and_cost=risk_and_cost, market_quality=market_quality,
-            bars_quality=bars_quality,
+            request,
+            TradeDecisionOutcome.REJECT,
+            risk_decision.reason_codes,
+            gates,
+            risk_and_cost=risk_and_cost,
+            market_quality=market_quality,
+            bars_quality=bars_quality
         )
     if risk_and_cost.cost_report is None:
         return _result(
-            request, TradeDecisionOutcome.SAFE_HOLD, ("COST_REPORT_MISSING",), gates,
-            risk_and_cost=risk_and_cost, market_quality=market_quality,
-            bars_quality=bars_quality,
+            request,
+            TradeDecisionOutcome.SAFE_HOLD,
+            ("COST_REPORT_MISSING",),
+            gates,
+            risk_and_cost=risk_and_cost,
+            market_quality=market_quality,
+            bars_quality=bars_quality
         )
     gates.append(("cost_gate", risk_and_cost.cost_report.status.value))
     if risk_and_cost.cost_report.status.value != "APPROVED":
@@ -522,13 +606,22 @@ def evaluate_trade_decision(request: TradeDecisionRequest) -> TradeDecisionResul
         )
         outcome = TradeDecisionOutcome.SAFE_HOLD if uncertain else TradeDecisionOutcome.REJECT
         return _result(
-            request, outcome, reasons, gates, risk_and_cost=risk_and_cost,
-            market_quality=market_quality, bars_quality=bars_quality,
+            request,
+            outcome,
+            reasons,
+            gates,
+            risk_and_cost=risk_and_cost,
+            market_quality=market_quality,
+            bars_quality=bars_quality
         )
 
     gates.append(("execution_authority", "READ_ONLY_NO_ORDER_PERMISSION"))
     return _result(
-        request, TradeDecisionOutcome.ELIGIBLE_FOR_DEMO_REVIEW, (), gates,
-        risk_and_cost=risk_and_cost, market_quality=market_quality,
-        bars_quality=bars_quality,
+        request,
+        TradeDecisionOutcome.ELIGIBLE_FOR_DEMO_REVIEW,
+        (),
+        gates,
+        risk_and_cost=risk_and_cost,
+        market_quality=market_quality,
+        bars_quality=bars_quality
     )
