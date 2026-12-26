@@ -81,7 +81,9 @@ def test_runtime_refuses_candidate_without_signed_account_risk_context(tmp_path)
     broker = ReadOnlyFakeBroker()
     with SQLiteEventJournal(tmp_path / "journal.sqlite3") as journal:
         trace_store = SQLiteDecisionTraceStore(tmp_path / "decision-traces.sqlite3")
-        runtime = ReadOnlyAgentRuntime(broker, journal, ("EURUSD",), decision_trace_store=trace_store)
+        runtime = ReadOnlyAgentRuntime(
+            broker, journal, ("EURUSD",), decision_trace_store=trace_store
+        )
         with pytest.raises(RuntimeError, match="SIGNED_POLICY_OR_ACCOUNT_RISK_CONTEXT_UNAVAILABLE"):
             runtime.evaluate_trade_candidate(cast(TradeDecisionRequest, None))
         assert broker.closed
@@ -128,18 +130,12 @@ def test_analysis_orchestrator_requires_local_regime_calibration_before_broker_a
     )
     request = cast(
         TradeDecisionRequest,
-        SimpleNamespace(
-            bars=(bar,),
-            proposal=SimpleNamespace(symbol="EURUSD"),
-        ),
+        SimpleNamespace(bars=(bar,), proposal=SimpleNamespace(symbol="EURUSD")),
     )
     with SQLiteEventJournal(tmp_path / "journal.sqlite3") as journal:
         trace_store = SQLiteDecisionTraceStore(tmp_path / "decision-traces.sqlite3")
         runtime = ReadOnlyAgentRuntime(
-            broker,
-            journal,
-            ("EURUSD",),
-            decision_trace_store=trace_store,
+            broker, journal, ("EURUSD",), decision_trace_store=trace_store
         )
         with pytest.raises(RuntimeError, match="MARKET_REGIME_CALIBRATION_UNAVAILABLE"):
             runtime.evaluate_analyzed_candidate(
