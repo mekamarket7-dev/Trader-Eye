@@ -175,6 +175,8 @@ class SQLiteDecisionTraceStore:
             stored_previous,
             chain_hash,
         ) in rows:
+            if type(account_login) is not int or account_login <= 0:
+                return False
             if stored_previous != previous_hash:
                 return False
             if self._sha256(payload_json) != trace_hash:

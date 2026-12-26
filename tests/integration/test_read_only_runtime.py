@@ -236,7 +236,6 @@ def test_runtime_adds_pending_order_symbols_to_quote_and_spec_capture(tmp_path) 
         assert "XAGUSD" in broker.quote_symbols
 
 
-
 def test_operator_attested_full_history_uses_configured_start_and_risk_day_store(tmp_path):
     broker = FakeBroker()
     broker.account_time = datetime.now(timezone.utc).replace(
@@ -414,7 +413,6 @@ def test_unverified_or_pre_window_execution_intent_blocks_full_history_coverage(
         )
 
 
-
 def test_runtime_verifies_journal_once_at_startup_not_on_every_capture(tmp_path, monkeypatch):
     broker = FakeBroker()
     with SQLiteEventJournal(tmp_path / "journal.sqlite3") as journal:
@@ -445,7 +443,6 @@ def test_runtime_refuses_to_start_when_local_journal_hash_chain_is_tampered(tmp_
             ReadOnlyAgentRuntime(broker, journal, ("EURUSD",))
 
 
-
 def test_stale_cached_full_history_forces_safe_hold_until_refresh(tmp_path):
     broker = FakeBroker()
     history_start = datetime.now(timezone.utc) - timedelta(days=2)
@@ -471,7 +468,6 @@ def test_stale_cached_full_history_forces_safe_hold_until_refresh(tmp_path):
         assert stale["history_coverage"] == "OPERATOR_ATTESTED_HISTORY_STALE"
         assert stale["history_errors"]["freshness"] == "broker_history_stale"
         assert stale["broker_reconciliation"]["status"] == "SAFE_HOLD"
-
 
 
 def test_runtime_persists_broker_history_and_order_tag_metadata_durably(tmp_path):
@@ -635,7 +631,6 @@ def test_runtime_rejects_policy_excessive_spread_before_risk_state_can_be_ready(
     assert "EURUSD:SPREAD_LIMIT_EXCEEDED" in (snapshot["market_data_quality"]["reason_codes"])
     assert snapshot["account_risk_state_status"] == RiskLedgerStatus.SAFE_HOLD.value
     assert "EURUSD:SPREAD_LIMIT_EXCEEDED" in (snapshot["account_risk_state"]["reason_codes"])
-
 
 
 def test_runtime_blocks_analysis_when_latest_closed_bar_is_stale(tmp_path):

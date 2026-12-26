@@ -192,6 +192,11 @@ class ReadOnlyAgentRuntime:
         policy = cast(RiskPolicy, self._policy_cache.load(now_utc=now_utc))
         if policy.policy_id != cached_policy.policy_id or policy.version != cached_policy.version:
             raise RuntimeError("SIGNED_POLICY_CHANGED_DURING_DECISION_CONTEXT")
+        if (
+            account_risk_state.policy_id != policy.policy_id
+            or account_risk_state.policy_version != policy.version
+        ):
+            raise RuntimeError("ACCOUNT_RISK_CONTEXT_POLICY_MISMATCH")
         self._broker.connect()
         try:
             if not self._broker.is_connected():

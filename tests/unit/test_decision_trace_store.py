@@ -100,7 +100,6 @@ def test_chain_verification_detects_payload_tampering(tmp_path):
     assert not store.verify_chain()
 
 
-
 def test_chain_verification_detects_account_identity_tampering(tmp_path):
     path = tmp_path / "decisions.sqlite3"
     store = SQLiteDecisionTraceStore(path)
@@ -113,7 +112,19 @@ def test_chain_verification_detects_account_identity_tampering(tmp_path):
     assert not store.verify_chain()
 
 
-
 def test_store_rejects_non_durable_in_memory_database():
     with pytest.raises(ValueError, match="file-backed"):
         SQLiteDecisionTraceStore(":memory:")
+
+
+def test_chain_verification_detects_decision_id_tampering(tmp_path):
+    path = tmp_path / "decisions.sqlite3"
+    store = SQLiteDecisionTraceStore(path)
+    store.record(123456, trace())
+    with sqlite3.connect(path) as connection:
+        connection.execute("DROP TRIGGER decision_traces_no_update")
+        connection.execute(
+            "UPDATE decision_traces SET decision_id = ? WHERE sequence = 1",
+            ("c" * 64,),
+        )
+    assert not store.verify_chain()

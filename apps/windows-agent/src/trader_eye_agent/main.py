@@ -162,6 +162,7 @@ def main() -> int:
             SQLiteBrokerHistoryStore(history_store_path) as history_store,
             SQLiteOHLCBarStore(bar_store_path) as bar_store,
         ):
+            # The local trace store is mandatory for any future eligibility decision.
             decision_trace_store = SQLiteDecisionTraceStore(decision_trace_path)
             runtime = ReadOnlyAgentRuntime(
                 MetaTrader5ReadOnlyAdapter(),

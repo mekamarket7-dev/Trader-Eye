@@ -30,6 +30,7 @@ class TradeProposal:
             value = getattr(self, name)
             if not value.is_finite() or value <= 0:
                 raise ValueError(f"{name} must be finite and positive")
+        # Keep take-profit in the bounded proposal, never in caller-controlled cost inputs.
         if self.target_price is not None and (
             not self.target_price.is_finite() or self.target_price <= 0
         ):

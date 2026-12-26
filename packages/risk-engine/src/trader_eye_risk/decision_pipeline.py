@@ -292,6 +292,17 @@ def evaluate_trade_decision(request: TradeDecisionRequest) -> TradeDecisionResul
             ("DECISION_CLOCK_NOT_UTC",),
             (("clock", "FAILED"),),
         )
+    if any(
+        len(item) != 2
+        or not all(isinstance(part, str) and part.strip() for part in item)
+        for item in request.model_versions
+    ) or len({item[0] for item in request.model_versions}) != len(request.model_versions):
+        return _result(
+            request,
+            TradeDecisionOutcome.SAFE_HOLD,
+            ("MODEL_VERSION_EVIDENCE_INVALID",),
+            (("model_versions", "FAILED"),),
+        )
     if (
         not request.code_version.strip()
         or type(request.max_market_data_age_seconds) is not int
