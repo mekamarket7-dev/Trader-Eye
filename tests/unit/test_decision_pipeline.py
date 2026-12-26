@@ -321,7 +321,6 @@ def test_changed_cost_evidence_changes_decision_fingerprint():
     assert first.trace.decision_id != second.trace.decision_id
 
 
-
 def test_missing_trace_recorder_prevents_eligibility():
     selected = request()
     result = evaluate_trade_decision(replace(selected, trace_recorder=None))
@@ -338,14 +337,12 @@ def test_trace_store_failure_prevents_eligibility():
     assert "DECISION_TRACE_PERSISTENCE_FAILED" in result.reason_codes
 
 
-
 def test_missing_target_price_cannot_pass_cost_reward_gate():
     selected = request()
     proposal = replace(selected.proposal, target_price=None)
     result = evaluate_trade_decision(replace(selected, proposal=proposal))
     assert result.outcome is TradeDecisionOutcome.SAFE_HOLD
     assert result.reason_codes == ("TRADE_PROPOSAL_TARGET_PRICE_MISSING",)
-
 
 
 def test_trade_proposal_rejects_target_on_wrong_side_of_entry():
