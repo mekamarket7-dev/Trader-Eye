@@ -147,6 +147,13 @@ def _build_trace(
         "multi_timeframe": request.multi_timeframe,
         "event_risk": request.event_risk,
         "now_utc": request.now_utc,
+        "decision_config": {
+            "code_version": request.code_version,
+            "max_market_data_age_seconds": request.max_market_data_age_seconds,
+            "max_latest_bar_age_seconds": request.max_latest_bar_age_seconds,
+            "max_analysis_age_seconds": request.max_analysis_age_seconds,
+            "max_event_feed_age_seconds": request.max_event_feed_age_seconds,
+        },
     })
     payload = {
         "input_fingerprint": fingerprint,
@@ -349,7 +356,7 @@ def evaluate_trade_decision(request: TradeDecisionRequest) -> TradeDecisionResul
             market_quality=market_quality, bars_quality=bars_quality,
         )
     if (
-        len(request.scenario.independent_groups) < 2
+        len(set(request.scenario.independent_groups)) < 2
         or not request.scenario.supporting_agents
         or not request.scenario.evidence
     ):
@@ -375,7 +382,7 @@ def evaluate_trade_decision(request: TradeDecisionRequest) -> TradeDecisionResul
     if (
         request.multi_timeframe.status is not MultiTimeframeStatus.ALIGNED
         or request.multi_timeframe.direction != request.scenario.direction
-        or len(request.multi_timeframe.ready_timeframes) < 2
+        or len(set(request.multi_timeframe.ready_timeframes)) < 2
         or request.multi_timeframe.neutral_timeframes
         or request.multi_timeframe.conflicting_timeframes
     ):
