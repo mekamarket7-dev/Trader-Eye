@@ -98,3 +98,16 @@ def test_chain_verification_detects_payload_tampering(tmp_path):
             "UPDATE decision_traces SET payload_json = '{}' WHERE sequence = 1"
         )
     assert not store.verify_chain()
+
+
+
+def test_chain_verification_detects_account_identity_tampering(tmp_path):
+    path = tmp_path / "decisions.sqlite3"
+    store = SQLiteDecisionTraceStore(path)
+    store.record(123456, trace())
+    with sqlite3.connect(path) as connection:
+        connection.execute("DROP TRIGGER decision_traces_no_update")
+        connection.execute(
+            "UPDATE decision_traces SET account_login = 999999 WHERE sequence = 1"
+        )
+    assert not store.verify_chain()
