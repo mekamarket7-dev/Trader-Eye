@@ -1,5 +1,9 @@
+from dataclasses import asdict
 from datetime import datetime, timedelta, timezone
+import hashlib
+import json
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 
@@ -8,6 +12,7 @@ from trader_eye_risk.broker_evidence import (
     BrokerEvidenceRegistry,
     BrokerSessionCalendar,
     WeeklySessionWindow,
+    load_broker_evidence_registry,
 )
 from trader_eye_risk.cost_model import TradeCostInputs
 
@@ -133,3 +138,71 @@ def test_registry_rejects_cross_broker_evidence_and_duplicate_symbols():
         BrokerEvidenceRegistry("Other", (_profile(),), _calendar())
     with pytest.raises(ValueError, match="unique"):
         BrokerEvidenceRegistry("JustMarkets-Demo", (_profile(), _profile()), _calendar())
+
+
+
+def test_pinned_registry_loader_round_trips_and_rejects_tampering(tmp_path: Path):
+    profile = _profile()
+    calendar = _calendar()
+    payload = {
+        "broker_server": "JustMarkets-Demo",
+        "cost_profiles": [{
+            "broker_server": profile.broker_server,
+            "account_currency": profile.account_currency,
+            "profile_version": profile.profile_version,
+            "calibrated_at_utc": profile.calibrated_at_utc.isoformat(),
+            "expires_at_utc": profile.expires_at_utc.isoformat(),
+            "source_ids": list(profile.source_ids),
+            "source_sha256": profile.source_sha256,
+            "inputs": asdict(profile.inputs),
+        }],
+        "session_calendar": {
+            "broker_server": calendar.broker_server,
+            "calendar_version": calendar.calendar_version,
+            "valid_from_utc": calendar.valid_from_utc.isoformat(),
+            "expires_at_utc": calendar.expires_at_utc.isoformat(),
+            "source_ids": list(calendar.source_ids),
+            "source_sha256": calendar.source_sha256,
+            "weekly_windows": [asdict(item) for item in calendar.weekly_windows],
+            "holidays_utc": [item.isoformat() for item in calendar.holidays_utc],
+        },
+    }
+    raw = json.dumps(payload, default=str, sort_keys=True).encode("utf-8")
+    registry_path = tmp_path / "broker-evidence.json"
+    registry_path.write_bytes(raw)
+    expected_hash = hashlib.sha256(raw).hexdigest()
+
+    registry = load_broker_evidence_registry(registry_path, expected_hash)
+
+    assert registry.broker_server == "JustMarkets-Demo"
+    assert registry.cost_profile("EURUSD", "USD", NOW) is not None
+    assert registry.session_calendar.session_allowed(NOW) is True
+
+    with pytest.raises(ValueError, match="FILE_HASH_MISMATCH"):
+        load_broker_evidence_registry(registry_path, "0" * 64)
+    registry_path.write_bytes(raw + b" ")
+    with pytest.raises(ValueError, match="FILE_HASH_MISMATCH"):
+        load_broker_evidence_registry(registry_path, expected_hash)
+
+
+def test_pinned_registry_loader_rejects_naive_timestamps_and_unknown_fields(tmp_path: Path):
+    payload = {
+        "broker_server": "JustMarkets-Demo",
+        "cost_profiles": [],
+        "session_calendar": {
+            "broker_server": "JustMarkets-Demo",
+            "calendar_version": "calendar-v1",
+            "valid_from_utc": "2026-12-25T00:00:00",
+            "expires_at_utc": "2026-12-27T00:00:00Z",
+            "source_ids": ["calendar-export"],
+            "source_sha256": "b" * 64,
+            "weekly_windows": [],
+            "holidays_utc": [],
+        },
+    }
+    raw = json.dumps(payload).encode("utf-8")
+    path = tmp_path / "invalid-registry.json"
+    path.write_bytes(raw)
+    digest = hashlib.sha256(raw).hexdigest()
+    with pytest.raises(ValueError, match="UTC"):
+        load_broker_evidence_registry(path, digest)
