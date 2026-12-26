@@ -164,3 +164,14 @@
 - All three required workflows completed with conclusion `success` on the same code SHA. Stage A acceptance criteria are met for the verified code baseline.
 - This evidence does not establish branch-protection configuration; repository settings access previously returned HTTP 403. It also does not establish production Supabase runtime onboarding, Windows/MT5 qualification, broker-data WFO/OOS, Demo execution, or profitability.
 - Trading remains READ_ONLY. No production migration, Cloud Core deployment, paid resource, or order execution was initiated.
+
+
+## Unified decision pipeline — implementation baseline 2026-12-26
+
+- Code SHA: `9775b2e9a9908d038dc4b431f48b24974a635efc`.
+- CI #408: Quality gates success؛ Ruff formatting/lint، Mypy، `350 passed`، distributions، وCloud Core image build نجحت.
+- Empty PostgreSQL migration rebuild: success؛ كل migrations أعيد تطبيقها، schema/RLS/least-privilege verification وعزل principals نجحت.
+- Package Check #408: success. Security #408: success (secret scan + dependency audit).
+- Added fail-closed `decision_pipeline.py`, broker-owned Windows runtime evaluation entry point, trusted injected cost-profile boundary, and append-only SQLite decision trace with account/decision-bound tamper-evident chain.
+- Stage B remains IN_PROGRESS: no calibrated JustMarkets cost profiles or session calendar are configured; main does not load cost profiles, so runtime candidate evaluation is intentionally blocked. Full analysis/MTF/news orchestration and actual Windows/MT5 qualification are still open.
+- No production migration, Cloud Core deployment, paid resource, Demo order, or Live order was activated. READ_ONLY remains mandatory.

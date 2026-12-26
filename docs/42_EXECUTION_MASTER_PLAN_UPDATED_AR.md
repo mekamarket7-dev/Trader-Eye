@@ -37,32 +37,30 @@
 حدود الإثبات: لا يثبت هذا إعداد Branch protection (لم تتوفر صلاحية قراءة إعداداته)، ولا تشغيل Cloud Core أو Supabase runtime إنتاجي، ولا تأهيل Windows/MT5 أو بيانات وسيط أو WFO/OOS. تظل بيئة التداول `READ_ONLY`.
 
 ### المرحلة B — مسار قرار التداول الموحد
-**الحالة: IN_PROGRESS — primitives موجودة، end-to-end orchestration غير مثبت**
+**الحالة: IN_PROGRESS — طبقة القرار مرتبطة بـWindows Agent؛ التأهيل التشغيلي ومصادر الأدلة غير مكتملة**
 
-المسار المطلوب:
-1. استقبال snapshot موثوق ومقيد بالحساب والوسيط.
-2. التحقق من freshness وidentity وsymbol specification وBid/Ask وtick source.
-3. التحقق من OHLC closed bars، ترتيبها، تكرارها، الفجوات المتوقعة وفق تقويم جلسات الوسيط، والفريمات المطلوبة.
-4. إنشاء Analysis Evidence موحد: regime، MTF، المدارس الفنية، الحدث/الأخبار، مصادر البيانات، أوقات الالتقاط، إصدار النموذج، الأدلة المضادة، invalidation.
-5. تحويل مخرجات التحليل إلى Trade Proposal محدود؛ لا يقبل النظام من AI بيانات Equity أو margin أو risk budgets أو حجمًا معتمدًا.
-6. تقييم Risk Authority من AccountRiskState وسياسة موقعة وحديثة.
-7. حساب التكلفة على حجم العقد الذي وافقت عليه المخاطر، مع tick value loss-side والعمولة والانزلاق والسواب والسبريد والعملة ووقت الاقتباس والجلسة والأخبار.
-8. إصدار قرار حتمي واحد: `WAIT` أو `SAFE_HOLD` أو `REJECT` أو `ELIGIBLE_FOR_DEMO_REVIEW`. هذا القرار الأخير ليس إذنًا بالتنفيذ.
-9. حفظ trace غير قابل للالتباس: input fingerprints، gate reports، reason codes، policy/model/code versions، timestamps، decision ID.
-10. منع أي Agent أو LLM أو fallback من تجاوز gate أو استبدال قيم مصدر الحقيقة. فشل أي بوابة يمنع الدخول.
+**ما تم تنفيذه في الكود:**
+1. وحدة `decision_pipeline.py` تربط Market Data Quality وOHLC Series Quality ثم Scenario Evidence وMTF وEvent Risk ثم Risk Authority وCost Gate، وتصدر قرارًا واحدًا من `WAIT` أو `SAFE_HOLD` أو `REJECT` أو `ELIGIBLE_FOR_DEMO_REVIEW`.
+2. `ReadOnlyAgentRuntime.evaluate_trade_candidate` يحدث snapshot الحساب والـquote ومواصفات الرمز من broker، يعيد تحميل السياسة الموقعة، يستخدم AccountRiskState حديثًا، ويتحقق من أن الشموع مطابقة للتاريخ المحفوظ محليًا قبل استدعاء pipeline.
+3. Runtime يحقن broker hypothetical-margin calculator وSQLite decision-trace store. لا يأخذ الحساب أو quote أو symbol specification أو risk state أو الحجم المعتمد من مخرجات AI.
+4. `TradeProposal` يحمل target price صريحًا مع تحقق اتجاهي؛ والـpipeline يعيد اشتقاق spread وtick metadata وquote age والعملة من snapshot/spec، ويستخدم حجم Risk Authority المعتمد في حساب التكلفة.
+5. Runtime يقبل cost profile من registry موثوق عبر `cost_profiles` فقط، ويتجاهل `request.cost_inputs` القادمة مع candidate. **لا يوجد حاليًا أي cost profile معاير محمّل في `main.py`؛ لذلك يتوقف المسار عمدًا عند `BROKER_CALIBRATED_COST_PROFILE_UNAVAILABLE` ولا يصدر أهلية مراجعة Demo.**
+6. SQLite trace append-only يستخدم WAL/FULL، idempotent decision ID، منع UPDATE/DELETE، وسلسلة تحقق مرتبطة بالحساب وdecision ID. فشل التسجيل أو سلامة السجل يمنع الأهلية.
+7. الـtrace يحفظ input fingerprint، تقارير جودة السوق والشموع، risk/cost evidence الكامل، reason codes، policy/code/model versions، وdecision ID.
 
-اختبارات مطلوبة:
-- فشل quote أو OHLC أو جلسة أو أخبار أو MTF يمنع القرار.
-- رفض stale/future/duplicate/out-of-order/mismatched symbol.
-- AI يحاول فرض BUY/SELL أو حجم أو تغيير stop/risk؛ لا تتغير سلطة المخاطر.
-- حجم cost inputs يختلف عن حجم المخاطر؛ يستبدل بالحجم الموافق عليه.
-- currency mismatch أو cost missing أو invalid Decimal => SAFE_HOLD.
-- spread/latency/news/session/low net R:R => REJECT/WAIT وفق نوع السبب.
-- replay لنفس decision inputs ينتج قرارًا حتميًا وقرارًا مدققًا.
-- no-lookahead: لا تستخدم شمعة أو خبرًا أو معلومة لم تكن متاحة عند decision timestamp.
-- timeout/crash/duplicate event لا ينتج قرارًا قابلًا للتنفيذ أو intent مكررًا.
+**التحقق الآلي على الكود:**
+- CI #408 على code SHA `9775b2e9a9908d038dc4b431f48b24974a635efc`: 350 اختبارًا ناجحًا، Ruff formatting/lint وMypy ناجحة، بناء distributions وصورة Cloud Core ناجح.
+- Empty PostgreSQL rebuild نجح، مع schema/RLS/least-privilege والتحقق من عزل database principals.
+- Security secret scan وdependency audit وPackage Check نجحت على SHA نفسه.
 
-معيار الإغلاق: integration + property/adversarial tests، وربط فعلي في التطبيق لا مجرد helper منفصل، وتوثيق trace كامل من quote حتى القرار. يبقى READ_ONLY.
+**ما يمنع إغلاق المرحلة B:**
+- لا يوجد cost-profile registry معاير من بيانات JustMarkets، ولا broker session calendar مؤهل. commission/swap/slippage/latency/session inputs لا تُفترض صحيحة.
+- لا يزال ربط مولد السيناريو ومدارس التحليل وMTF وnews/event providers بمسار runtime الكامل غير مثبت؛ الـruntime method يستقبل تقارير الأدلة من المنسق ولا ينشئها بنفسه.
+- لا يوجد happy-path qualification على Windows/MT5 الفعلي، ولا crash/reconnect/replay/timeout drills.
+- لا توجد بيانات وسيط حقيقية أو WFO/OOS؛ هذه بوابات لاحقة مستقلة.
+- لا يوجد order-send/modify/close. أقصى نتيجة هي مراجعة Demo فقط، ولا تتحول تلقائيًا إلى تنفيذ.
+
+**معيار الإغلاق:** توصيل مصادر الأدلة والتكاليف المعايرة، تشغيل رحلة candidate كاملة من broker quote حتى trace في Windows/MT5، واختبارات adversarial/replay/recovery ناجحة. تبقى البيئة READ_ONLY.
 
 ### المرحلة C — تأهيل Market Data والتكاليف لدى الوسيط
 **الحالة: NOT STARTED تشغيليًا؛ التنفيذ البرمجي جزئي**
