@@ -646,15 +646,32 @@ def evaluate_trade_decision(request: TradeDecisionRequest) -> TradeDecisionResul
     if risk_and_cost.cost_report.status.value != "APPROVED":
         reasons = risk_and_cost.cost_report.reason_codes or ("COST_GATE_REJECTED",)
         uncertain = any(
-            code.startswith((
-                "MISSING_COST_OR_EXECUTION_INPUT:", "INVALID_DECIMAL_INPUT:",
-                "NON_FINITE_INPUT:", "INVALID_IDENTITY_INPUT:",
-                "INVALID_EXECUTION_METRIC:",
-            ))
+            code.startswith(
+                (
+                    "MISSING_COST_OR_EXECUTION_INPUT:",
+                    "INVALID_DECIMAL_INPUT:",
+                    "NON_FINITE_INPUT:",
+                    "INVALID_IDENTITY_INPUT:",
+                    "INVALID_EXECUTION_METRIC:",
+                    "NON_POSITIVE_INPUT:",
+                    "NEGATIVE_COST_INPUT:",
+                    "SPREAD_POINTS_MUST_BE",
+                    "TICK_VALUE_CURRENCY_MISMATCH",
+                    "COMMISSION_CURRENCY_MISMATCH",
+                    "SWAP_CURRENCY_MISMATCH",
+                )
+            )
+            or code in {"QUOTE_STALE", "SESSION_STATUS_UNKNOWN", "NEWS_RISK_UNKNOWN"}
             or code.endswith(("_UNKNOWN", "_UNAVAILABLE"))
             for code in reasons
         )
-        outcome = TradeDecisionOutcome.SAFE_HOLD if uncertain else TradeDecisionOutcome.REJECT
+        if "OUTSIDE_ALLOWED_TRADING_SESSION" in reasons:
+            outcome = TradeDecisionOutcome.WAIT
+        else:
+            outcome = (
+                TradeDecisionOutcome.SAFE_HOLD
+                if uncertain else TradeDecisionOutcome.REJECT
+            )
         return _result(
             request,
             outcome,
