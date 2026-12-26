@@ -1,6 +1,6 @@
 # Trader Eye — الخطة التنفيذية المتبقية والمحدثة
 
-**تاريخ المراجعة:** 26 ديسمبر 2026 — تحديث إغلاق المرحلة A  
+**تاريخ المراجعة:** 26 ديسمبر 2026 — تحديث تنفيذ Provider Gateway والتحقق CI #434  
 **المستودع:** `mekamarket7-dev/Trader-Eye`  
 **فرع التطوير:** `main` فقط  
 **وضع التداول:** READ_ONLY؛ لا إرسال أوامر، ولا DEMO execution قبل بوابة مستقلة، ولا LIVE دون موافقة منفصلة.  
@@ -46,21 +46,21 @@
 4. `TradeProposal` يحمل target price صريحًا مع تحقق اتجاهي؛ والـpipeline يعيد اشتقاق spread وtick metadata وquote age والعملة من snapshot/spec، ويستخدم حجم Risk Authority المعتمد في حساب التكلفة.
 5. Runtime يقبل cost profile من registry موثوق عبر `cost_profiles` فقط، ويتجاهل `request.cost_inputs` القادمة مع candidate. **لا يوجد حاليًا أي cost profile معاير محمّل في `main.py`؛ لذلك يتوقف المسار عمدًا عند `BROKER_CALIBRATED_COST_PROFILE_UNAVAILABLE` ولا يصدر أهلية مراجعة Demo.**
 6. SQLite trace append-only يستخدم WAL/FULL، idempotent decision ID، منع UPDATE/DELETE، وسلسلة تحقق مرتبطة بالحساب وdecision ID. فشل التسجيل أو سلامة السجل يمنع الأهلية.
-7. الـtrace يحفظ input fingerprint، تقارير جودة السوق والشموع، risk/cost evidence الكامل، reason codes، policy/code/model versions، وdecision ID.
+7. الـtrace يحفظ input fingerprint، تقارير جودة السوق والشموع، risk/cost evidence الكامل، reason codes، policy/code/model versions، وdecision ID.\n8. `apps/windows-agent/src/trader_eye_agent/providers.py` يقدم ProviderGateway موحدًا لعقود AI evidence وscheduled events: تأهيل محلي، provider/source identity binding، UTC/freshness checks، duplicate rejection، bounded retries/backoff، elapsed-timeout rejection، وحالات READY/UNQUALIFIED/STALE/INVALID/UNAVAILABLE.\n9. `ReadOnlyAgentRuntime.evaluate_with_providers` يجمع نتائج المزودين المؤهلين ويربطها بمسار scenario/MTF/event/decision الموحد؛ أسباب فشل المزود تُحفظ ضمن limitations في scenario trace، ومصدر الأحداث غير المتاح ينتج UNKNOWN ولا يسمح بتأهيل القرار. لا يوجد order API أو صلاحية تنفيذ.
 
 **التحقق الآلي على الكود:**
-- CI #408 على code SHA `9775b2e9a9908d038dc4b431f48b24974a635efc`: 350 اختبارًا ناجحًا، Ruff formatting/lint وMypy ناجحة، بناء distributions وصورة Cloud Core ناجح.
-- Empty PostgreSQL rebuild نجح، مع schema/RLS/least-privilege والتحقق من عزل database principals.
-- Security secret scan وdependency audit وPackage Check نجحت على SHA نفسه.
+- CI #434 على code SHA `3c9aae29ec5fc6c05b83a937d015387e89c61577`: 371 اختبارًا ناجحًا، Ruff formatting/lint وMypy ناجحة، بناء distributions وصورة Cloud Core ناجح.
+- Empty PostgreSQL rebuild نجح على التشغيل نفسه، مع schema/RLS/least-privilege والتحقق من عزل database principals.
+- Security secret scan وdependency audit وPackage Check #434 نجحت على SHA نفسه.
 
 **ما يمنع إغلاق المرحلة B:**
 - لا يوجد cost-profile registry معاير من بيانات JustMarkets، ولا broker session calendar مؤهل. commission/swap/slippage/latency/session inputs لا تُفترض صحيحة.
-- لا يزال ربط مولد السيناريو ومدارس التحليل وMTF وnews/event providers بمسار runtime الكامل غير مثبت؛ الـruntime method يستقبل تقارير الأدلة من المنسق ولا ينشئها بنفسه.
+- أصبحت عقود المزودين وربطها بمسار `ReadOnlyAgentRuntime` منفذة ومختبرة؛ لكن لم يتم بعد بناء adapters حقيقية لمزودي AI/المدارس التحليلية أو مصادر الأخبار، ولم يتم تأهيل أي feed أو نموذج فعلي. كما أن بيانات MTF لا تزال تُمرر من منسق خارجي ولا يوجد provider routing تشغيلي متكامل لها.
 - لا يوجد happy-path qualification على Windows/MT5 الفعلي، ولا crash/reconnect/replay/timeout drills.
 - لا توجد بيانات وسيط حقيقية أو WFO/OOS؛ هذه بوابات لاحقة مستقلة.
 - لا يوجد order-send/modify/close. أقصى نتيجة هي مراجعة Demo فقط، ولا تتحول تلقائيًا إلى تنفيذ.
 
-**معيار الإغلاق:** توصيل مصادر الأدلة والتكاليف المعايرة، تشغيل رحلة candidate كاملة من broker quote حتى trace في Windows/MT5، واختبارات adversarial/replay/recovery ناجحة. تبقى البيئة READ_ONLY.
+**معيار الإغلاق:** تشغيل adapters حقيقية مؤهلة للأدلة والأخبار وMTF، تحميل cost profiles وsession calendar معايرين، تشغيل رحلة candidate كاملة من broker quote حتى trace في Windows/MT5، واختبارات adversarial/replay/recovery ناجحة. تبقى البيئة READ_ONLY.
 
 ### المرحلة C — تأهيل Market Data والتكاليف لدى الوسيط
 **الحالة: NOT STARTED تشغيليًا؛ التنفيذ البرمجي جزئي**
