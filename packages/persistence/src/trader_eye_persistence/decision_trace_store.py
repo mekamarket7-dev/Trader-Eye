@@ -19,6 +19,8 @@ class SQLiteDecisionTraceStore:
 
     def __init__(self, database_path: str | Path) -> None:
         self._database_path = str(database_path)
+        if self._database_path == ":memory:":
+            raise ValueError("decision trace storage requires a durable file-backed database")
         if self._database_path != ":memory:":
             Path(self._database_path).parent.mkdir(parents=True, exist_ok=True)
         with closing(self._connect()) as connection:
@@ -30,6 +32,7 @@ class SQLiteDecisionTraceStore:
         connection.execute("PRAGMA journal_mode=WAL")
         connection.execute("PRAGMA synchronous=FULL")
         connection.execute("PRAGMA foreign_keys=ON")
+        connection.execute("PRAGMA busy_timeout=10000")
         return connection
 
     @staticmethod
