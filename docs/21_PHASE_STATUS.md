@@ -153,3 +153,14 @@
 - Created separate Railway project `trader-eye-cloud-core` and empty `cloud-core` service, with Dockerfile and readiness configuration. GitHub source is staged on `main`; no deployment, compute instance, or secret variables have been activated. Staged patch ID: `47c7a40b-3d2a-4fba-8a73-009cf6ccccc7` (confirm the exact current patch in Railway before activation).
 - Not yet run: real Supabase Agent LOGIN provisioning, Railway sealed-variable configuration, first Cloud Core deployment, authenticated production snapshot/bar ingestion, Windows Credential Manager setup, and Demo MT5 smoke tests. User is preparing the Demo account independently.
 - MT5 remains READ_ONLY; no live or Demo order-send capability was enabled.
+
+
+## Current verified baseline — 2026-12-26 (Stage A closure)
+
+- GitHub `main` code baseline: `c23c5ea82c7382a3a80de0da27cc1f258a3d5800`.
+- CI workflow run #344 (`51997416440`) completed successfully on this SHA. Both jobs passed: Quality gates (changed-file formatting, Ruff lint, Mypy, unit/integration tests, distributions, Cloud Core container build) and Empty PostgreSQL migration rebuild (all migrations, schema/RLS/least-privilege verification, and two-principal account isolation).
+- Package Check workflow run #344 (`51997416452`) completed successfully: wheel/source archive build and distribution-content verification.
+- Security workflow run #344 (`51997416979`) completed successfully: repository-history secret scan and installed dependency audit.
+- All three required workflows completed with conclusion `success` on the same code SHA. Stage A acceptance criteria are met for the verified code baseline.
+- This evidence does not establish branch-protection configuration; repository settings access previously returned HTTP 403. It also does not establish production Supabase runtime onboarding, Windows/MT5 qualification, broker-data WFO/OOS, Demo execution, or profitability.
+- Trading remains READ_ONLY. No production migration, Cloud Core deployment, paid resource, or order execution was initiated.
