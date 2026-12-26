@@ -269,7 +269,9 @@ def test_full_history_attestation_is_revoked_when_broker_history_call_fails(tmp_
     history_start = datetime.now(timezone.utc) - timedelta(days=2)
     with SQLiteEventJournal(tmp_path / "journal.sqlite3") as journal:
         runtime = ReadOnlyAgentRuntime(
-            broker, journal, ("EURUSD",),
+            broker,
+            journal,
+            ("EURUSD",),
             history_start_utc=history_start,
             history_coverage_confirmed=True,
         )
@@ -296,9 +298,7 @@ def test_open_position_older_than_operator_attested_history_start_blocks_complet
     )
     with SQLiteEventJournal(tmp_path / "journal.sqlite3") as journal:
         runtime = ReadOnlyAgentRuntime(
-            broker, journal, ("EURUSD",),
-            history_start_utc=start,
-            history_coverage_confirmed=True,
+            broker, journal, ("EURUSD",), history_start_utc=start, history_coverage_confirmed=True
         )
         snapshot = runtime.capture_once()
         assert snapshot["history_complete"] is False
@@ -365,7 +365,9 @@ def test_runtime_binds_account_ledger_to_signed_policy_and_holds_without_day_anc
         SQLiteRiskDayStateStore(tmp_path / "risk-day.sqlite3") as risk_store,
     ):
         runtime = ReadOnlyAgentRuntime(
-            broker, journal, ("EURUSD",),
+            broker,
+            journal,
+            ("EURUSD",),
             risk_day_state_store=risk_store,
             policy_cache=policy_cache,
             history_start_utc=history_start,
@@ -522,7 +524,9 @@ def test_runtime_persists_broker_history_and_order_tag_metadata_durably(tmp_path
         SQLiteBrokerHistoryStore(tmp_path / "broker-history.sqlite3") as history_store,
     ):
         runtime = ReadOnlyAgentRuntime(
-            broker, journal, ("EURUSD",),
+            broker,
+            journal,
+            ("EURUSD",),
             history_store=history_store,
             history_start_utc=history_start,
             history_coverage_confirmed=True,
@@ -555,7 +559,8 @@ def test_runtime_fails_closed_on_immutable_history_store_conflict(tmp_path):
         fee=Decimal("0"),
         time_utc=now - timedelta(minutes=1),
         time_msc=int((now - timedelta(minutes=1)).timestamp() * 1000),
-        magic=12345, reason=0,
+        magic=12345,
+        reason=0,
     )
     broker.historical_deals = (original_deal,)
     history_start = now - timedelta(days=2)
@@ -583,19 +588,28 @@ def test_runtime_fails_closed_on_immutable_history_store_conflict(tmp_path):
 def test_runtime_rejects_policy_excessive_spread_before_risk_state_can_be_ready(tmp_path):
     now = datetime.now(timezone.utc)
     policy = RiskPolicy(
-        policy_id="spread-gate", version=1, account_login=123, broker_server="Demo",
-        issued_at_utc=now - timedelta(minutes=1), expires_at_utc=now + timedelta(hours=1),
-        allowed_symbols=("EURUSD",), risk_per_trade_fraction=Decimal("0.01"),
-        max_daily_loss_fraction=Decimal("0.03"), max_drawdown_fraction=Decimal("0.10"),
-        max_spread_points=Decimal("30"), max_margin_utilization_fraction=Decimal("0.50"),
+        policy_id="spread-gate",
+        version=1,
+        account_login=123,
+        broker_server="Demo",
+        issued_at_utc=now - timedelta(minutes=1),
+        expires_at_utc=now + timedelta(hours=1),
+        allowed_symbols=("EURUSD",),
+        risk_per_trade_fraction=Decimal("0.01"),
+        max_daily_loss_fraction=Decimal("0.03"),
+        max_drawdown_fraction=Decimal("0.10"),
+        max_spread_points=Decimal("30"),
+        max_margin_utilization_fraction=Decimal("0.50"),
         max_total_open_risk_fraction=Decimal("0.02"),
         max_symbol_open_risk_fraction=Decimal("0.015"),
         max_open_positions=3,
         kill_switch=False,
     )
     private_key = bytes(range(32))
-    public_key = Ed25519PrivateKey.from_private_bytes(private_key).public_key().public_bytes(
-        Encoding.Raw, PublicFormat.Raw
+    public_key = (
+        Ed25519PrivateKey.from_private_bytes(private_key)
+        .public_key()
+        .public_bytes(Encoding.Raw, PublicFormat.Raw)
     )
     policy_cache = LocalPolicyCache(tmp_path / "risk-policy.json", public_key)
     policy_cache.install(sign_policy(policy, private_key), now_utc=now)
@@ -679,8 +693,12 @@ def test_runtime_ingests_and_replays_broker_ohlc_into_durable_store(tmp_path):
         SQLiteOHLCBarStore(tmp_path / "bars.sqlite3") as bar_store,
     ):
         runtime = ReadOnlyAgentRuntime(
-            broker, journal, ("EURUSD",), bar_store=bar_store,
-            bar_timeframes=(BarTimeframe.M5,), bar_history_start_utc=start,
+            broker,
+            journal,
+            ("EURUSD",),
+            bar_store=bar_store,
+            bar_timeframes=(BarTimeframe.M5,),
+            bar_history_start_utc=start,
         )
         snapshot = runtime.capture_once()
         assert snapshot["bar_history_status"] == "READY"
