@@ -221,6 +221,7 @@ def test_complete_pipeline_returns_review_only_decision_and_uses_authoritative_c
     assert result.risk_and_cost.risk_assessment.approved_volume == Decimal("0.20")
     assert result.risk_and_cost.cost_report is not None
     assert result.risk_and_cost.cost_report.gross_stop_risk == Decimal("100.000")
+    assert result.risk_and_cost.cost_report.gross_reward == Decimal("200.000")
     assert result.risk_and_cost.cost_report.total_cost == Decimal("4.200")
     assert result.trace.gate_results[-1] == ("execution_authority", "READ_ONLY_NO_ORDER_PERMISSION")
 
@@ -327,3 +328,12 @@ def test_trace_store_failure_prevents_eligibility():
     assert result.outcome is TradeDecisionOutcome.SAFE_HOLD
     assert not result.trace_persisted
     assert "DECISION_TRACE_PERSISTENCE_FAILED" in result.reason_codes
+
+
+
+def test_missing_target_price_cannot_pass_cost_reward_gate():
+    selected = request()
+    proposal = replace(selected.proposal, target_price=None)
+    result = evaluate_trade_decision(replace(selected, proposal=proposal))
+    assert result.outcome is TradeDecisionOutcome.SAFE_HOLD
+    assert result.reason_codes == ("TRADE_PROPOSAL_TARGET_PRICE_MISSING",)
