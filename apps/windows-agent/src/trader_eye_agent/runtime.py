@@ -32,14 +32,8 @@ from trader_eye_risk.ledger import (
 )
 from trader_eye_persistence.bar_store import SQLiteOHLCBarStore
 from trader_eye_persistence.decision_trace_store import SQLiteDecisionTraceStore
-from trader_eye_persistence.history_store import (
-    BrokerHistoryConflict,
-    SQLiteBrokerHistoryStore,
-)
-from trader_eye_persistence.risk_day_state import (
-    RiskDayStateUnavailable,
-    SQLiteRiskDayStateStore,
-)
+from trader_eye_persistence.history_store import BrokerHistoryConflict, SQLiteBrokerHistoryStore
+from trader_eye_persistence.risk_day_state import RiskDayStateUnavailable, SQLiteRiskDayStateStore
 from trader_eye_persistence.sqlite_journal import SQLiteEventJournal
 from trader_eye_position_management import observe_positions
 from trader_eye_reconciliation import reconcile_broker_state, reconcile_positions
@@ -77,7 +71,8 @@ def _position_from_payload(payload: dict[str, Any]) -> PositionSnapshot:
         time_utc=datetime.fromisoformat(str(payload["time_utc"])),
         position_identifier=(
             int(payload["position_identifier"])
-            if payload.get("position_identifier") is not None else None
+            if payload.get("position_identifier") is not None
+            else None
         ),
     )
 
@@ -144,25 +139,22 @@ class ReadOnlyAgentRuntime:
             raise ValueError("bar_history_start_utc must be normalized to UTC")
         self._bar_store = bar_store
         self._bar_timeframes = normalized_timeframes
-        self._bar_history_start_utc = (
-            bar_history_start_utc or datetime.now(timezone.utc) - timedelta(days=30)
-        )
+        self._bar_history_start_utc = bar_history_start_utc or datetime.now(
+            timezone.utc
+        ) - timedelta(days=30)
         self._regime_thresholds = dict(regime_thresholds or {})
         self._decision_trace_store = decision_trace_store
         self._cost_profiles = {
-            symbol.strip().upper(): profile
-            for symbol, profile in (cost_profiles or {}).items()
+            symbol.strip().upper(): profile for symbol, profile in (cost_profiles or {}).items()
         }
         if decision_trace_store is not None and not decision_trace_store.verify_chain():
             raise ValueError("DECISION_TRACE_STORE_INTEGRITY_FAILURE")
-        self._last_decision_context: tuple[
-            RiskPolicy, AccountRiskState, str, int, datetime
-        ] | None = None
+        self._last_decision_context: (
+            tuple[RiskPolicy, AccountRiskState, str, int, datetime] | None
+        ) = None
         self.state = SystemState.STARTING
 
-    def evaluate_trade_candidate(
-        self, request: TradeDecisionRequest
-    ) -> TradeDecisionResult:
+    def evaluate_trade_candidate(self, request: TradeDecisionRequest) -> TradeDecisionResult:
         """Evaluate one analysis proposal against fresh broker-owned runtime state.
 
         This method is read-only. It refreshes the agent snapshot, reloads the
@@ -191,10 +183,7 @@ class ReadOnlyAgentRuntime:
         if self._bar_store is None or not request.bars:
             raise RuntimeError("BROKER_OHLC_STORE_OR_CANDIDATE_BARS_UNAVAILABLE")
         timeframe = request.bars[0].timeframe
-        if any(
-            bar.symbol != symbol or bar.timeframe is not timeframe
-            for bar in request.bars
-        ):
+        if any(bar.symbol != symbol or bar.timeframe is not timeframe for bar in request.bars):
             raise ValueError("candidate bars must share the proposal symbol and timeframe")
         if self._policy_cache is None:
             raise RuntimeError("SIGNED_POLICY_CACHE_NOT_CONFIGURED")
@@ -217,11 +206,7 @@ class ReadOnlyAgentRuntime:
             symbol_spec = self._broker.symbol_spec(symbol)
             account_key = f"{account.server}|{account.login}"
             stored_bars = self._bar_store.load(
-                account_key,
-                symbol,
-                timeframe,
-                request.bars[0].open_time_utc,
-                now_utc,
+                account_key, symbol, timeframe, request.bars[0].open_time_utc, now_utc
             )
             if tuple(stored_bars) != tuple(request.bars):
                 raise RuntimeError("CANDIDATE_BARS_DO_NOT_MATCH_DURABLE_BROKER_HISTORY")
@@ -240,8 +225,7 @@ class ReadOnlyAgentRuntime:
             )
             result = evaluate_trade_decision(trusted_request)
             self._journal.append(
-                "TRADE_DECISION_TRACE",
-                cast(dict[str, Any], _json_value(asdict(result.trace))),
+                "TRADE_DECISION_TRACE", cast(dict[str, Any], _json_value(asdict(result.trace)))
             )
             return result
         finally:
@@ -259,16 +243,22 @@ class ReadOnlyAgentRuntime:
             positions_observed_at = datetime.now(timezone.utc)
             orders = self._broker.orders()
             # Include every open-position and pending-order symbol, not only the watchlist.
-            symbols_to_capture = tuple(dict.fromkeys(
-                (*self._symbols, *(position.symbol for position in positions),
-                 *(order.symbol for order in orders))
-            ))
+            symbols_to_capture = tuple(
+                dict.fromkeys(
+                    (
+                        *self._symbols,
+                        *(position.symbol for position in positions),
+                        *(order.symbol for order in orders),
+                    )
+                )
+            )
             specs = {symbol: self._broker.symbol_spec(symbol) for symbol in symbols_to_capture}
             quotes = {symbol: self._broker.quote(symbol) for symbol in symbols_to_capture}
 
             intents = (
                 self._execution_state_store.list_all()
-                if self._execution_state_store is not None else ()
+                if self._execution_state_store is not None
+                else ()
             )
             history_now = datetime.now(timezone.utc)
             history_start = self._history_start_utc or history_now.replace(
@@ -321,19 +311,19 @@ class ReadOnlyAgentRuntime:
             history_freshness_now = datetime.now(timezone.utc)
             history_cache_age_seconds = (
                 (history_freshness_now - self._history_cache_at).total_seconds()
-                if self._history_cache_at is not None else None
+                if self._history_cache_at is not None
+                else None
             )
             # Full-history coverage and freshness are separate guarantees. A
             # previously complete history snapshot becomes unsafe for risk use
             # once it is older than one minute, even if the operator attested it.
             history_fresh = (
-                history_cache_age_seconds is not None
-                and 0 <= history_cache_age_seconds <= 60
+                history_cache_age_seconds is not None and 0 <= history_cache_age_seconds <= 60
             )
 
             unique_deal_tickets = len({deal.ticket for deal in deals}) == len(deals)
-            unique_order_tickets = (
-                len({order.ticket for order in historical_orders}) == len(historical_orders)
+            unique_order_tickets = len({order.ticket for order in historical_orders}) == len(
+                historical_orders
             )
             records_in_window = (
                 all(position.time_utc >= history_start for position in positions)
@@ -376,7 +366,8 @@ class ReadOnlyAgentRuntime:
             if self._risk_day_state_store is not None:
                 if not history_complete:
                     risk_day_state_error = (
-                        "broker_history_stale" if history_coverage_complete
+                        "broker_history_stale"
+                        if history_coverage_complete
                         else "complete_lifetime_history_not_verified"
                     )
                 else:
@@ -384,9 +375,8 @@ class ReadOnlyAgentRuntime:
                     non_trading_cost_types = {"4", "7", "8", "9", "10", "11", "12"}
                     trading_types = {"0", "1"}
                     unclassified_nonzero = any(
-                        deal.deal_type not in (
-                            cash_flow_types | non_trading_cost_types | trading_types
-                        )
+                        deal.deal_type
+                        not in (cash_flow_types | non_trading_cost_types | trading_types)
                         and (deal.profit + deal.commission + deal.swap + deal.fee) != 0
                         for deal in deals
                     )
@@ -396,7 +386,8 @@ class ReadOnlyAgentRuntime:
                         cumulative_cash_flow = sum(
                             (
                                 deal.profit + deal.commission + deal.swap + deal.fee
-                                for deal in deals if deal.deal_type in cash_flow_types
+                                for deal in deals
+                                if deal.deal_type in cash_flow_types
                             ),
                             Decimal("0"),
                         )
@@ -446,14 +437,13 @@ class ReadOnlyAgentRuntime:
                             positions_count=len(positions),
                             now_utc=captured_at,
                         )
-                        account_risk_state_error = ";".join(
-                            market_data_quality_report.reason_codes
-                        )
+                        account_risk_state_error = ";".join(market_data_quality_report.reason_codes)
                     elif risk_day_state is None:
                         hold_reason = (
                             "BROKER_HISTORY_STALE"
                             if history_coverage_complete and not history_fresh
-                            else "BROKER_HISTORY_INCOMPLETE" if not history_coverage_complete
+                            else "BROKER_HISTORY_INCOMPLETE"
+                            if not history_coverage_complete
                             else "RISK_DAY_STATE_UNAVAILABLE"
                         )
                         account_risk_state = safe_hold_account_risk_state(
@@ -476,7 +466,8 @@ class ReadOnlyAgentRuntime:
                                 amount=deal.profit + deal.commission + deal.swap + deal.fee,
                                 currency=account.currency,
                                 category=(
-                                    DealCategory.CASH_FLOW if deal.deal_type in cash_flow_types
+                                    DealCategory.CASH_FLOW
+                                    if deal.deal_type in cash_flow_types
                                     else DealCategory.NON_TRADING_COST
                                     if deal.deal_type in non_trading_cost_types
                                     else DealCategory.TRADING
@@ -514,7 +505,11 @@ class ReadOnlyAgentRuntime:
 
             if policy is not None and account_risk_state is not None:
                 self._last_decision_context = (
-                    policy, account_risk_state, account.server, account.login, captured_at
+                    policy,
+                    account_risk_state,
+                    account.server,
+                    account.login,
+                    captured_at,
                 )
             else:
                 self._last_decision_context = None
@@ -552,8 +547,7 @@ class ReadOnlyAgentRuntime:
                                 account_key, symbol, timeframe
                             )
                             fetch_start = (
-                                latest
-                                if latest is not None else self._bar_history_start_utc
+                                latest if latest is not None else self._bar_history_start_utc
                             )
                             if fetch_start < history_now:
                                 bars = self._broker.history_bars(
@@ -563,28 +557,25 @@ class ReadOnlyAgentRuntime:
                             else:
                                 sync = {"received": 0, "inserted": 0, "unchanged": 0}
                             stored = self._bar_store.load(
-                                account_key, symbol, timeframe,
-                                self._bar_history_start_utc, history_now,
+                                account_key,
+                                symbol,
+                                timeframe,
+                                self._bar_history_start_utc,
+                                history_now,
                             )
                             replay = replay_bars(stored)
                             gaps = tuple(frame.gap_before for frame in replay if frame.gap_before)
                             bar_quality = evaluate_bar_series_quality(
                                 symbol=symbol,
                                 bars=stored,
-                                expected_open_times_utc=tuple(
-                                    bar.open_time_utc for bar in stored
-                                ),
+                                expected_open_times_utc=tuple(bar.open_time_utc for bar in stored),
                                 now_utc=history_now,
-                                max_latest_bar_age_seconds=max(
-                                    timeframe.seconds * 2, 60
-                                ),
+                                max_latest_bar_age_seconds=max(timeframe.seconds * 2, 60),
                             )
                             analysis: dict[str, Any] = {}
                             if not bar_quality.is_usable:
                                 quality_reasons = bar_quality.reason_codes
-                                for component in (
-                                    "price_action", "technical_indicators", "regime"
-                                ):
+                                for component in ("price_action", "technical_indicators", "regime"):
                                     analysis[component] = {
                                         "status": "DATA_QUALITY_REJECTED",
                                         "reason_codes": quality_reasons,
@@ -620,7 +611,9 @@ class ReadOnlyAgentRuntime:
                                     try:
                                         analysis["regime"] = {
                                             "status": "READY",
-                                            "report": asdict(classify_market_regime(stored, thresholds)),
+                                            "report": asdict(
+                                                classify_market_regime(stored, thresholds)
+                                            ),
                                         }
                                     except ValueError as exc:
                                         analysis["regime"] = {
@@ -629,7 +622,8 @@ class ReadOnlyAgentRuntime:
                                         }
                             analysis_status = (
                                 "INCOMPLETE"
-                                if not bar_quality.is_usable or any(
+                                if not bar_quality.is_usable
+                                or any(
                                     item["status"] == "INSUFFICIENT_HISTORY"
                                     for item in analysis.values()
                                 )
@@ -638,9 +632,9 @@ class ReadOnlyAgentRuntime:
                                 else "READY"
                             )
                             bar_history[key] = {
-                                "status": "READY" if bar_quality.is_usable else (
-                                    "NO_DATA" if not stored else "QUALITY_REJECTED"
-                                ),
+                                "status": "READY"
+                                if bar_quality.is_usable
+                                else ("NO_DATA" if not stored else "QUALITY_REJECTED"),
                                 "quality": asdict(bar_quality),
                                 "bar_count": len(stored),
                                 "gap_count": len(gaps),
@@ -663,14 +657,15 @@ class ReadOnlyAgentRuntime:
                             bar_history_errors[key] = type(exc).__name__
                             bar_history[key] = {"status": "INCOMPLETE", "bar_count": 0}
             bar_history_status = (
-                "DISABLED" if not self._bar_timeframes else
-                "INCOMPLETE" if bar_history_errors else
-                "READY" if bar_history and all(
-                    item.get("bar_count", 0) > 0 for item in bar_history.values()
-                )
-                else "INCOMPLETE" if any(
-                    item.get("bar_count", 0) > 0 for item in bar_history.values()
-                )
+                "DISABLED"
+                if not self._bar_timeframes
+                else "INCOMPLETE"
+                if bar_history_errors
+                else "READY"
+                if bar_history
+                and all(item.get("bar_count", 0) > 0 for item in bar_history.values())
+                else "INCOMPLETE"
+                if any(item.get("bar_count", 0) > 0 for item in bar_history.values())
                 else "NO_DATA"
             )
 
@@ -690,11 +685,14 @@ class ReadOnlyAgentRuntime:
                 "history_fresh": history_fresh,
                 "history_cache_age_seconds": history_cache_age_seconds,
                 "history_coverage": (
-                    "OPERATOR_ATTESTED_FULL_HISTORY" if history_complete
+                    "OPERATOR_ATTESTED_FULL_HISTORY"
+                    if history_complete
                     else "OPERATOR_ATTESTED_HISTORY_STALE"
                     if history_coverage_complete and not history_fresh
-                    else "ATTESTATION_REJECTED" if self._history_coverage_confirmed
-                    else "CONFIGURED_RANGE_NOT_ATTESTED" if self._history_start_utc
+                    else "ATTESTATION_REJECTED"
+                    if self._history_coverage_confirmed
+                    else "CONFIGURED_RANGE_NOT_ATTESTED"
+                    if self._history_start_utc
                     else "REQUESTED_UTC_DAY_ONLY_UNVERIFIED"
                 ),
                 "history_errors": history_errors,
@@ -705,13 +703,17 @@ class ReadOnlyAgentRuntime:
                 "bar_history": bar_history,
                 "bar_history_errors": bar_history_errors,
                 "bar_history_status": bar_history_status,
-                "market_analysis": {key: value.get("analysis", {}) for key, value in bar_history.items()},
+                "market_analysis": {
+                    key: value.get("analysis", {}) for key, value in bar_history.items()
+                },
                 "market_data_quality_status": market_data_quality_report.status.value,
                 "account_risk_state": (
                     asdict(account_risk_state) if account_risk_state is not None else None
                 ),
                 "account_risk_state_status": (
-                    account_risk_state.status.value if account_risk_state is not None else "SAFE_HOLD"
+                    account_risk_state.status.value
+                    if account_risk_state is not None
+                    else "SAFE_HOLD"
                 ),
                 "account_risk_state_error": account_risk_state_error,
                 "positions_complete": True,
@@ -741,9 +743,9 @@ class ReadOnlyAgentRuntime:
                     "MARKET_ANALYSIS",
                     {
                         "status": bar_history_status,
-                        "analysis": _json_value({
-                            key: value.get("analysis", {}) for key, value in bar_history.items()
-                        }),
+                        "analysis": _json_value(
+                            {key: value.get("analysis", {}) for key, value in bar_history.items()}
+                        ),
                     },
                 )
                 self._journal.append(
@@ -763,11 +765,13 @@ class ReadOnlyAgentRuntime:
                 {
                     "state": (
                         _json_value(asdict(account_risk_state))
-                        if account_risk_state is not None else None
+                        if account_risk_state is not None
+                        else None
                     ),
                     "status": (
                         account_risk_state.status.value
-                        if account_risk_state is not None else "SAFE_HOLD"
+                        if account_risk_state is not None
+                        else "SAFE_HOLD"
                     ),
                     "error": account_risk_state_error,
                 },
@@ -790,7 +794,8 @@ class ReadOnlyAgentRuntime:
                         "error": risk_day_state_error,
                         "high_watermark_valid": (
                             bool(risk_day_state["high_watermark_valid"])
-                            if risk_day_state else False
+                            if risk_day_state
+                            else False
                         ),
                     },
                 )
@@ -804,8 +809,7 @@ class ReadOnlyAgentRuntime:
             self.state = SystemState.SAFE_HOLD
             try:
                 self._journal.append(
-                    "AGENT_SAFE_HOLD",
-                    {"reason": type(exc).__name__, "message": str(exc)[:500]},
+                    "AGENT_SAFE_HOLD", {"reason": type(exc).__name__, "message": str(exc)[:500]}
                 )
             except Exception:
                 pass
