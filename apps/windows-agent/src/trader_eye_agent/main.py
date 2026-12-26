@@ -24,6 +24,7 @@ from trader_eye_agent.cloud_client import (
 from trader_eye_agent.local_state.policy_cache import LocalPolicyCache
 from trader_eye_agent.mt5.adapter import MetaTrader5ReadOnlyAdapter
 from trader_eye_agent.runtime import ReadOnlyAgentRuntime
+from trader_eye_risk.broker_evidence import load_broker_evidence_registry
 from trader_eye_domain.market_data import BarTimeframe
 from trader_eye_domain.regime import RegimeThresholds
 from trader_eye_agent.supervisor import run_supervised
@@ -164,6 +165,18 @@ def main() -> int:
         ):
             # The local trace store is mandatory for any future eligibility decision.
             decision_trace_store = SQLiteDecisionTraceStore(decision_trace_path)
+            evidence_file = os.getenv("TRADER_EYE_BROKER_EVIDENCE_FILE", "").strip()
+            evidence_sha256 = os.getenv("TRADER_EYE_BROKER_EVIDENCE_SHA256", "").strip()
+            broker_evidence_registry = None
+            if bool(evidence_file) != bool(evidence_sha256):
+                raise ValueError(
+                    "TRADER_EYE_BROKER_EVIDENCE_FILE and "
+                    "TRADER_EYE_BROKER_EVIDENCE_SHA256 must be configured together"
+                )
+            if evidence_file and evidence_sha256:
+                broker_evidence_registry = load_broker_evidence_registry(
+                    Path(evidence_file), evidence_sha256
+                )
             runtime = ReadOnlyAgentRuntime(
                 MetaTrader5ReadOnlyAdapter(),
                 journal,
@@ -180,6 +193,7 @@ def main() -> int:
                 bar_history_start_utc=bar_history_start,
                 regime_thresholds=regime_thresholds,
                 decision_trace_store=decision_trace_store,
+                broker_evidence_registry=broker_evidence_registry,
             )
             sender: CloudSnapshotSender | None = None
 
