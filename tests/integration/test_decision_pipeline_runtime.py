@@ -95,7 +95,9 @@ def test_runtime_rejects_tampered_decision_trace_store_before_capture(tmp_path):
     database_path = tmp_path / "decision-traces.sqlite3"
     trace_store = SQLiteDecisionTraceStore(database_path)
     with SQLiteEventJournal(tmp_path / "journal.sqlite3") as journal:
-        runtime = ReadOnlyAgentRuntime(broker, journal, ("EURUSD",), decision_trace_store=trace_store)
+        runtime = ReadOnlyAgentRuntime(
+            broker, journal, ("EURUSD",), decision_trace_store=trace_store
+        )
         with sqlite3.connect(database_path) as connection:
             connection.execute(
                 """
@@ -109,7 +111,6 @@ def test_runtime_rejects_tampered_decision_trace_store_before_capture(tmp_path):
         with pytest.raises(RuntimeError, match="DECISION_TRACE_STORE_INTEGRITY_FAILURE"):
             runtime.evaluate_trade_candidate(cast(TradeDecisionRequest, None))
         assert not broker.closed
-
 
 
 def test_analysis_orchestrator_requires_local_regime_calibration_before_broker_access(tmp_path):
