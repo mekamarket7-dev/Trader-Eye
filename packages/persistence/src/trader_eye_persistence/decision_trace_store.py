@@ -124,7 +124,9 @@ class SQLiteDecisionTraceStore:
                     "ORDER BY sequence DESC LIMIT 1"
                 ).fetchone()
                 previous_hash = latest[0] if latest is not None else _GENESIS
-                chain_hash = self._sha256(f"{previous_hash}\n{trace.trace_hash}")
+                chain_hash = self._sha256(
+                    f"{previous_hash}\n{account_login}\n{trace.trace_hash}"
+                )
                 connection.execute(
                     """
                     INSERT INTO decision_traces (
@@ -152,17 +154,20 @@ class SQLiteDecisionTraceStore:
                 self._ensure_schema(connection)
                 rows = connection.execute(
                     """
-                    SELECT payload_json, trace_hash, previous_chain_hash, chain_hash
+                    SELECT account_login, payload_json, trace_hash,
+                           previous_chain_hash, chain_hash
                     FROM decision_traces ORDER BY sequence
                     """
                 ).fetchall()
         previous_hash = _GENESIS
-        for payload_json, trace_hash, stored_previous, chain_hash in rows:
+        for account_login, payload_json, trace_hash, stored_previous, chain_hash in rows:
             if stored_previous != previous_hash:
                 return False
             if self._sha256(payload_json) != trace_hash:
                 return False
-            expected_chain_hash = self._sha256(f"{previous_hash}\n{trace_hash}")
+            expected_chain_hash = self._sha256(
+                f"{previous_hash}\n{account_login}\n{trace_hash}"
+            )
             if chain_hash != expected_chain_hash:
                 return False
             previous_hash = chain_hash
