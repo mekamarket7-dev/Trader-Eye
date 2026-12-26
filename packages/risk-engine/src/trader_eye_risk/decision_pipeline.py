@@ -77,6 +77,7 @@ class TradeDecisionRequest:
     max_market_data_age_seconds: int = 5
     max_latest_bar_age_seconds: int = 300
     max_analysis_age_seconds: int = 60
+    max_event_feed_age_seconds: int = 900
 
 
 @dataclass(frozen=True, slots=True)
@@ -245,6 +246,8 @@ def evaluate_trade_decision(request: TradeDecisionRequest) -> TradeDecisionResul
         or request.max_latest_bar_age_seconds <= 0
         or type(request.max_analysis_age_seconds) is not int
         or request.max_analysis_age_seconds <= 0
+        or type(request.max_event_feed_age_seconds) is not int
+        or request.max_event_feed_age_seconds <= 0
     ):
         return _result(
             request, TradeDecisionOutcome.SAFE_HOLD, ("DECISION_POLICY_INPUT_INVALID",),
@@ -284,6 +287,13 @@ def evaluate_trade_decision(request: TradeDecisionRequest) -> TradeDecisionResul
     if not market_quality.is_usable:
         return _result(
             request, TradeDecisionOutcome.SAFE_HOLD, market_quality.reason_codes, gates,
+            market_quality=market_quality,
+        )
+
+    if not request.expected_bar_open_times_utc:
+        return _result(
+            request, TradeDecisionOutcome.SAFE_HOLD,
+            ("BROKER_SESSION_EXPECTED_BAR_CALENDAR_MISSING",), gates,
             market_quality=market_quality,
         )
 
@@ -338,6 +348,16 @@ def evaluate_trade_decision(request: TradeDecisionRequest) -> TradeDecisionResul
             request.scenario.limitations or ("ANALYSIS_SCENARIO_NOT_READY",), gates,
             market_quality=market_quality, bars_quality=bars_quality,
         )
+    if (
+        len(request.scenario.independent_groups) < 2
+        or not request.scenario.supporting_agents
+        or not request.scenario.evidence
+    ):
+        return _result(
+            request, TradeDecisionOutcome.WAIT,
+            ("SCENARIO_INDEPENDENT_EVIDENCE_INCOMPLETE",), gates,
+            market_quality=market_quality, bars_quality=bars_quality,
+        )
     if request.scenario.direction not in {"BULLISH", "BEARISH"}:
         return _result(
             request, TradeDecisionOutcome.WAIT, ("SCENARIO_DIRECTION_NOT_ACTIONABLE",),
@@ -355,6 +375,9 @@ def evaluate_trade_decision(request: TradeDecisionRequest) -> TradeDecisionResul
     if (
         request.multi_timeframe.status is not MultiTimeframeStatus.ALIGNED
         or request.multi_timeframe.direction != request.scenario.direction
+        or len(request.multi_timeframe.ready_timeframes) < 2
+        or request.multi_timeframe.neutral_timeframes
+        or request.multi_timeframe.conflicting_timeframes
     ):
         return _result(
             request, TradeDecisionOutcome.WAIT,
@@ -363,6 +386,18 @@ def evaluate_trade_decision(request: TradeDecisionRequest) -> TradeDecisionResul
         )
 
     gates.append(("event_risk", request.event_risk.status.value))
+    if (
+        not request.event_risk.feed_source
+        or type(request.event_risk.feed_age_seconds) is not int
+        or request.event_risk.feed_age_seconds < 0
+        or request.event_risk.feed_age_seconds > request.max_event_feed_age_seconds
+        or request.event_risk.decision_role != "CLEAR"
+    ) and request.event_risk.status is EventRiskStatus.CLEAR:
+        return _result(
+            request, TradeDecisionOutcome.SAFE_HOLD,
+            ("EVENT_CLEAR_STATUS_LACKS_QUALIFIED_FRESH_FEED_EVIDENCE",), gates,
+            market_quality=market_quality, bars_quality=bars_quality,
+        )
     if request.event_risk.status is EventRiskStatus.UNKNOWN:
         return _result(
             request, TradeDecisionOutcome.SAFE_HOLD,
@@ -387,6 +422,12 @@ def evaluate_trade_decision(request: TradeDecisionRequest) -> TradeDecisionResul
             market_quality=market_quality, bars_quality=bars_quality,
         )
 
+    if request.proposal.target_price is None:
+        return _result(
+            request, TradeDecisionOutcome.SAFE_HOLD,
+            ("TRADE_PROPOSAL_TARGET_PRICE_MISSING",), gates,
+            market_quality=market_quality, bars_quality=bars_quality,
+        )
     spread = (request.quote.ask - request.quote.bid) / request.symbol_spec.point
     if spread != spread.to_integral_value():
         return _result(
@@ -410,6 +451,7 @@ def evaluate_trade_decision(request: TradeDecisionRequest) -> TradeDecisionResul
         tick_value_currency=request.account.currency,
         entry_price=request.proposal.entry_price,
         stop_price=request.proposal.stop_loss,
+        target_price=request.proposal.target_price,
         point_size=request.symbol_spec.point,
         tick_size=request.symbol_spec.tick_size,
         tick_value_loss_per_lot=request.symbol_spec.tick_value,
