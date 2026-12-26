@@ -99,8 +99,10 @@ def test_cost_profile_rejects_caller_owned_session_and_news_flags():
 
 
 def test_cost_profile_rejects_expired_or_non_utc_evidence():
+    expired = _profile(expires_at_utc=NOW - timedelta(minutes=1))
+    assert not expired.is_fresh(NOW)
     with pytest.raises(ValueError, match="expiry"):
-        _profile(expires_at_utc=NOW - timedelta(minutes=1))
+        _profile(expires_at_utc=NOW - timedelta(hours=2))
     with pytest.raises(ValueError, match="UTC"):
         _profile(calibrated_at_utc=datetime(2026, 12, 26, 9, 0))
 
