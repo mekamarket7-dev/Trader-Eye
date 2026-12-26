@@ -175,3 +175,15 @@
 - Added fail-closed `decision_pipeline.py`, broker-owned Windows runtime evaluation entry point, trusted injected cost-profile boundary, and append-only SQLite decision trace with account/decision-bound tamper-evident chain.
 - Stage B remains IN_PROGRESS: no calibrated JustMarkets cost profiles or session calendar are configured; main does not load cost profiles, so runtime candidate evaluation is intentionally blocked. Full analysis/MTF/news orchestration and actual Windows/MT5 qualification are still open.
 - No production migration, Cloud Core deployment, paid resource, Demo order, or Live order was activated. READ_ONLY remains mandatory.
+
+
+## Stage B implementation refresh — 2026-12-26
+
+- Current code SHA: `5a6ee9d872fbc1e93afaf820b90c563c2d086a97`.
+- CI #423 (`52012273354`): success. Ruff changed-file formatting, Ruff lint, Mypy, `360 passed`, distributions, and Cloud Core container build all passed.
+- Empty PostgreSQL migration rebuild passed. Package Check #423 and Security #423 also passed on the same SHA.
+- Added a pinned local broker-evidence registry loader and Windows Agent environment wiring. The loader validates the full JSON file SHA-256, per-profile source IDs/hash, UTC validity windows, broker server, symbol, account currency, and calibrated cost terms.
+- Refactored broker profiles to contain only cost terms; live entry/stop/target, volume, quote, spread, point/tick/tick-value data are assembled from the current candidate and broker snapshot. No fake JustMarkets profile values are committed.
+- Added `ReadOnlyAgentRuntime.evaluate_analyzed_candidate`: local calibrated regime calculation, independent-school scenario synthesis, MTF alignment, qualified event-feed gate, model-version derivation, then the unified decision pipeline.
+- Stage B remains IN_PROGRESS. Real broker calibration/session evidence is not loaded; AI/news provider adapters and actual Windows/MT5 qualification remain open. WFO/OOS cannot be claimed without real broker historical data.
+- READ_ONLY remains enforced. No production migration, Cloud Core deployment, paid resource, Demo order, or Live order was activated.
