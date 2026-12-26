@@ -27,6 +27,7 @@ from trader_eye_domain.market_data import BarTimeframe
 from trader_eye_domain.regime import RegimeThresholds
 from trader_eye_agent.supervisor import run_supervised
 from trader_eye_persistence.bar_store import SQLiteOHLCBarStore
+from trader_eye_persistence.decision_trace_store import SQLiteDecisionTraceStore
 from trader_eye_persistence.history_store import SQLiteBrokerHistoryStore
 from trader_eye_persistence.risk_day_state import SQLiteRiskDayStateStore
 from trader_eye_persistence.sqlite_journal import SQLiteEventJournal
@@ -52,6 +53,9 @@ def main() -> int:
     journal_path = Path(os.getenv("TRADER_EYE_JOURNAL", "runtime/agent-journal.sqlite3"))
     execution_state_path = Path(
         os.getenv("TRADER_EYE_EXECUTION_STATE_DB", "runtime/execution-state.sqlite3")
+    )
+    decision_trace_path = Path(
+        os.getenv("TRADER_EYE_DECISION_TRACE_DB", "runtime/decision-traces.sqlite3")
     )
     risk_state_path = Path(
         os.getenv("TRADER_EYE_RISK_DAY_STATE_DB", "runtime/risk-day-state.sqlite3")
@@ -159,6 +163,7 @@ def main() -> int:
             SQLiteBrokerHistoryStore(history_store_path) as history_store,
             SQLiteOHLCBarStore(bar_store_path) as bar_store,
         ):
+            decision_trace_store = SQLiteDecisionTraceStore(decision_trace_path)
             runtime = ReadOnlyAgentRuntime(
                 MetaTrader5ReadOnlyAdapter(), journal, symbols, execution_state_store,
                 risk_day_state_store=risk_day_state_store,
@@ -171,6 +176,7 @@ def main() -> int:
                 bar_timeframes=bar_timeframes,
                 bar_history_start_utc=bar_history_start,
                 regime_thresholds=regime_thresholds,
+                decision_trace_store=decision_trace_store,
             )
             sender: CloudSnapshotSender | None = None
 
