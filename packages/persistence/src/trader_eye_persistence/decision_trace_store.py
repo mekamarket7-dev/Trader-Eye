@@ -43,6 +43,10 @@ class SQLiteDecisionTraceStore:
             "policy_id": trace.policy_id,
             "policy_version": trace.policy_version,
             "code_version": trace.code_version,
+            "model_versions": trace.model_versions,
+            "market_data_quality_json": trace.market_data_quality_json,
+            "bar_series_quality_json": trace.bar_series_quality_json,
+            "risk_cost_evidence_json": trace.risk_cost_evidence_json,
         }
         return json.dumps(
             payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True
