@@ -1,3 +1,4 @@
+import json
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
@@ -217,6 +218,11 @@ def test_complete_pipeline_returns_review_only_decision_and_uses_authoritative_c
     result = evaluate_trade_decision(request())
     assert result.outcome is TradeDecisionOutcome.ELIGIBLE_FOR_DEMO_REVIEW
     assert result.trace_persisted
+    assert result.trace.market_data_quality_json is not None
+    assert result.trace.bar_series_quality_json is not None
+    assert result.trace.risk_cost_evidence_json is not None
+    risk_cost_evidence = json.loads(result.trace.risk_cost_evidence_json)
+    assert risk_cost_evidence["cost_report"]["gross_reward"] == "200.000"
     assert result.risk_and_cost is not None
     assert result.risk_and_cost.risk_assessment.approved_volume == Decimal("0.20")
     assert result.risk_and_cost.cost_report is not None
