@@ -21,8 +21,7 @@ class SQLiteDecisionTraceStore:
         self._database_path = str(database_path)
         if self._database_path == ":memory:":
             raise ValueError("decision trace storage requires a durable file-backed database")
-        if self._database_path != ":memory:":
-            Path(self._database_path).parent.mkdir(parents=True, exist_ok=True)
+        Path(self._database_path).parent.mkdir(parents=True, exist_ok=True)
         with closing(self._connect()) as connection:
             with connection:
                 self._ensure_schema(connection)
@@ -154,6 +153,7 @@ class SQLiteDecisionTraceStore:
             except Exception:
                 connection.rollback()
                 raise
+
     def verify_chain(self) -> bool:
         """Return False for altered payloads, deleted rows, or broken chain links."""
         with closing(self._connect()) as connection:
