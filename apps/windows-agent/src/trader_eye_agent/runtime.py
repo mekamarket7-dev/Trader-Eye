@@ -321,13 +321,10 @@ class ReadOnlyAgentRuntime:
         )
         if provider_failure_reasons:
             scenario = replace(
-                scenario,
-                limitations=scenario.limitations + provider_failure_reasons,
+                scenario, limitations=scenario.limitations + provider_failure_reasons
             )
         multi_timeframe = evaluate_multi_timeframe(
-            timeframe_evidence,
-            now_utc=now_utc,
-            required_timeframes=required_timeframes,
+            timeframe_evidence, now_utc=now_utc, required_timeframes=required_timeframes
         )
         event_risk = evaluate_event_risk(
             symbol=symbol,
@@ -340,7 +337,9 @@ class ReadOnlyAgentRuntime:
             pre_event_seconds=pre_event_blackout_seconds,
             post_event_seconds=post_event_blackout_seconds,
         )
-        model_versions = tuple(sorted({(item.agent_id, item.model_version) for item in agent_evidence}))
+        model_versions = tuple(
+            sorted({(item.agent_id, item.model_version) for item in agent_evidence})
+        )
         integrated_request = replace(
             request,
             scenario=scenario,
@@ -380,16 +379,13 @@ class ReadOnlyAgentRuntime:
         now_utc = datetime.now(timezone.utc)
         evidence_results = tuple(
             provider_gateway.collect_evidence(
-                provider,
-                symbol=symbol,
-                timeframe=timeframe,
-                bars=request.bars,
-                now_utc=now_utc,
+                provider, symbol=symbol, timeframe=timeframe, bars=request.bars, now_utc=now_utc
             )
             for provider in evidence_providers
         )
         agent_evidence = tuple(
-            item for result in evidence_results
+            item
+            for result in evidence_results
             if result.status is ProviderStatus.READY
             for item in result.items
         )
@@ -400,9 +396,7 @@ class ReadOnlyAgentRuntime:
             for reason in result.reason_codes
         )
         event_result = provider_gateway.collect_events(
-            event_provider,
-            symbols=(symbol,),
-            now_utc=now_utc,
+            event_provider, symbols=(symbol,), now_utc=now_utc
         )
         if event_result.status is not ProviderStatus.READY:
             provider_failures += tuple(
@@ -415,9 +409,7 @@ class ReadOnlyAgentRuntime:
             timeframe_evidence=timeframe_evidence,
             scheduled_events=event_result.items,
             event_feed_source=(
-                event_result.provider_id
-                if event_result.status is ProviderStatus.READY
-                else None
+                event_result.provider_id if event_result.status is ProviderStatus.READY else None
             ),
             event_feed_source_qualified=event_result.status is ProviderStatus.READY,
             event_feed_fetched_at_utc=event_result.fetched_at_utc,
