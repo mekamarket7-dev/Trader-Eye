@@ -1,7 +1,7 @@
 # Trader Eye — Unified Decision Pipeline
 
 **Status:** Stage B implementation increment; overall Stage B remains IN_PROGRESS.  
-**Code baseline:** `5a6ee9d872fbc1e93afaf820b90c563c2d086a97`  
+**Code baseline:** `93347c64c0ef9476bef72e3792f6a4c71fb74442`  
 **Execution mode:** READ_ONLY. No order-send, modify, or close capability exists.
 
 ## Decision path
@@ -76,10 +76,10 @@ SQLite persistence uses WAL and FULL synchronous mode, idempotent decision IDs, 
 
 On code SHA `5a6ee9d872fbc1e93afaf820b90c563c2d086a97`:
 
-- CI #423: 360 tests passed; Ruff formatting/lint and Mypy passed; distributions and Cloud Core container build passed.
+- CI #427: 361 tests passed; Ruff formatting/lint and Mypy passed; distributions and Cloud Core container build passed.
 - Empty PostgreSQL migration rebuild passed.
-- Package Check #423 passed.
-- Security #423 passed (secret scan and dependency audit).
+- Package Check #427 passed.
+- Security #427 passed (secret scan and dependency audit).
 
 ## Remaining Stage B blockers
 
