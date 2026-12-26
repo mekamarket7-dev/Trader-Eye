@@ -241,8 +241,13 @@ def _result(
         persisted = False
     else:
         trace = _build_trace(
-            request, outcome, unique_reasons, final_gates,
-            market_quality, bars_quality, risk_and_cost,
+            request,
+            outcome,
+            unique_reasons,
+            final_gates,
+            market_quality,
+            bars_quality,
+            risk_and_cost,
         )
         try:
             request.trace_recorder.record(request.account.login, trace)
@@ -255,8 +260,13 @@ def _result(
             )
             final_gates += (("audit_trace", "PERSISTENCE_FAILED"),)
             trace = _build_trace(
-                request, outcome, unique_reasons, final_gates,
-                market_quality, bars_quality, risk_and_cost,
+                request,
+                outcome,
+                unique_reasons,
+                final_gates,
+                market_quality,
+                bars_quality,
+                risk_and_cost,
             )
             try:
                 request.trace_recorder.record(request.account.login, trace)
@@ -266,8 +276,13 @@ def _result(
     if outcome is not TradeDecisionOutcome.ELIGIBLE_FOR_DEMO_REVIEW and not unique_reasons:
         unique_reasons = ("DECISION_BLOCKED_WITHOUT_REASON",)
         trace = _build_trace(
-            request, outcome, unique_reasons, final_gates,
-            market_quality, bars_quality, risk_and_cost,
+            request,
+            outcome,
+            unique_reasons,
+            final_gates,
+            market_quality,
+            bars_quality,
+            risk_and_cost,
         )
         if request.trace_recorder is not None:
             try:
