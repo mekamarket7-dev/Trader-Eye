@@ -146,16 +146,18 @@ def test_pinned_registry_loader_round_trips_and_rejects_tampering(tmp_path: Path
     calendar = _calendar()
     payload = {
         "broker_server": "JustMarkets-Demo",
-        "cost_profiles": [{
-            "broker_server": profile.broker_server,
-            "account_currency": profile.account_currency,
-            "profile_version": profile.profile_version,
-            "calibrated_at_utc": profile.calibrated_at_utc.isoformat(),
-            "expires_at_utc": profile.expires_at_utc.isoformat(),
-            "source_ids": list(profile.source_ids),
-            "source_sha256": profile.source_sha256,
-            "inputs": asdict(profile.inputs),
-        }],
+        "cost_profiles": [
+            {
+                "broker_server": profile.broker_server,
+                "account_currency": profile.account_currency,
+                "profile_version": profile.profile_version,
+                "calibrated_at_utc": profile.calibrated_at_utc.isoformat(),
+                "expires_at_utc": profile.expires_at_utc.isoformat(),
+                "source_ids": list(profile.source_ids),
+                "source_sha256": profile.source_sha256,
+                "inputs": asdict(profile.inputs),
+            }
+        ],
         "session_calendar": {
             "broker_server": calendar.broker_server,
             "calendar_version": calendar.calendar_version,
