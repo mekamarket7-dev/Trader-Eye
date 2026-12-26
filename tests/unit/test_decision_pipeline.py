@@ -349,3 +349,20 @@ def test_trade_proposal_rejects_target_on_wrong_side_of_entry():
     selected = request()
     with pytest.raises(ValueError, match="target_price must be beyond entry"):
         replace(selected.proposal, target_price=Decimal("1.09000"))
+
+
+
+def test_closed_broker_session_returns_wait_not_trade_eligibility():
+    selected = request()
+    costs = replace(selected.cost_inputs, session_allowed=False)
+    result = evaluate_trade_decision(replace(selected, cost_inputs=costs))
+    assert result.outcome is TradeDecisionOutcome.WAIT
+    assert result.reason_codes == ("OUTSIDE_ALLOWED_TRADING_SESSION",)
+
+
+def test_cost_currency_mismatch_is_safe_hold_without_fx_conversion():
+    selected = request()
+    costs = replace(selected.cost_inputs, commission_currency="EUR")
+    result = evaluate_trade_decision(replace(selected, cost_inputs=costs))
+    assert result.outcome is TradeDecisionOutcome.SAFE_HOLD
+    assert result.reason_codes == ("COMMISSION_CURRENCY_MISMATCH",)
