@@ -199,9 +199,7 @@ def evaluate_trade_costs(inputs: TradeCostInputs) -> TradeCostReport:
     if reasons:
         return _rejected(inputs, tuple(dict.fromkeys(reasons)))
 
-    value_per_point = (
-        inputs.tick_value_loss_per_lot * inputs.point_size / inputs.tick_size
-    )
+    value_per_point = inputs.tick_value_loss_per_lot * inputs.point_size / inputs.tick_size
     spread_cost = value_per_point * Decimal(inputs.spread_points or 0) * inputs.volume_lots
     slippage_cost = (
         value_per_point
