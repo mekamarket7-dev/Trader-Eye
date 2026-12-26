@@ -148,7 +148,9 @@ class BrokerEvidenceRegistry:
         if any(item.broker_server != self.broker_server for item in self.cost_profiles):
             raise ValueError("cost profile broker server mismatch")
 
-    def cost_profile(self, symbol: str, account_currency: str, now_utc: datetime) -> BrokerCostProfile | None:
+    def cost_profile(
+        self, symbol: str, account_currency: str, now_utc: datetime
+    ) -> BrokerCostProfile | None:
         for profile in self.cost_profiles:
             if profile.inputs.symbol == symbol:
                 if (
