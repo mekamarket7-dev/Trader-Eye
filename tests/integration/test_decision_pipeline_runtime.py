@@ -13,6 +13,8 @@ from trader_eye_risk.decision_pipeline import TradeDecisionRequest
 
 
 class ReadOnlyFakeBroker:
+    """Minimal broker double for verifying runtime decision safety boundaries."""
+
     def __init__(self):
         self.closed = False
 

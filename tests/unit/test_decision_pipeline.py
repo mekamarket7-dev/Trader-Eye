@@ -351,7 +351,6 @@ def test_trade_proposal_rejects_target_on_wrong_side_of_entry():
         replace(selected.proposal, target_price=Decimal("1.09000"))
 
 
-
 def test_closed_broker_session_returns_wait_not_trade_eligibility():
     selected = request()
     costs = replace(selected.cost_inputs, session_allowed=False)
