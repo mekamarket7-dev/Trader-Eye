@@ -22,6 +22,10 @@ def trace(reason: str = "NO_SETUP") -> DecisionTrace:
         "policy_id": "policy-test",
         "policy_version": 1,
         "code_version": "test-v1",
+        "model_versions": (),
+        "market_data_quality_json": None,
+        "bar_series_quality_json": None,
+        "risk_cost_evidence_json": None,
     }
     canonical = {
         "input_fingerprint": payload["input_fingerprint"],
@@ -45,6 +49,10 @@ def trace(reason: str = "NO_SETUP") -> DecisionTrace:
         policy_id="policy-test",
         policy_version=1,
         code_version="test-v1",
+        model_versions=(),
+        market_data_quality_json=None,
+        bar_series_quality_json=None,
+        risk_cost_evidence_json=None,
         trace_hash=digest,
     )
 
