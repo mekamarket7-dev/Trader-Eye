@@ -1,4 +1,5 @@
 """Fail-closed scalping cost and execution-quality gate; never submits orders."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
