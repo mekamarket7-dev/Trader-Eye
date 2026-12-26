@@ -1,6 +1,4 @@
-from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from decimal import Decimal
 
 import pytest
 
@@ -11,25 +9,32 @@ from trader_eye_agent.providers import (
     ProviderStatus,
     ProviderTransientError,
 )
+from trader_eye_domain.event_risk import ScheduledMarketEvent
+from trader_eye_domain.market_data import BarTimeframe
+from trader_eye_domain.scenario import AgentEvidence, AgentOutcome, EvidenceQuality
 
 
 NOW = datetime(2026, 12, 26, 12, 0, tzinfo=timezone.utc)
 
 
-@dataclass
-class Evidence:
-    agent_id: str
-    outcome: object
-    source_ids: tuple[str, ...]
-    as_of_utc: datetime
-
-
-@dataclass
-class Event:
-    event_id: str
-    source: str
-    affected_symbols: tuple[str, ...]
-    scheduled_at_utc: datetime
+def evidence(agent_id="agent-1", source_id="source-1"):
+    return AgentEvidence(
+        agent_id=agent_id,
+        school="PRICE_ACTION",
+        outcome=AgentOutcome.READY,
+        direction="NEUTRAL",
+        independence_group=agent_id,
+        regime="TRENDING",
+        regime_fit=True,
+        source_quality=EvidenceQuality.HIGH,
+        as_of_utc=NOW,
+        valid_for_seconds=60,
+        model_version="fixture-v1",
+        evidence=("closed-bar structure",),
+        counter_evidence=(),
+        invalidation_price=None,
+        source_ids=(source_id,),
+    )
 
 
 class FakeEvidenceProvider:
@@ -84,11 +89,15 @@ def gateway(*, qualified=True, max_age=60, attempts=2, sleep=None, monotonic=Non
     )
 
 
+def collect(provider, configured_gateway=None):
+    return (configured_gateway or gateway()).collect_evidence(
+        provider, symbol="EURUSD", timeframe=BarTimeframe.M5, bars=(), now_utc=NOW
+    )
+
+
 def test_unqualified_provider_is_not_called():
     provider = FakeEvidenceProvider([])
-    result = gateway(qualified=False).collect_evidence(
-        provider, symbol="EURUSD", timeframe=None, bars=(), now_utc=NOW
-    )
+    result = collect(provider, gateway(qualified=False))
     assert result.status is ProviderStatus.UNQUALIFIED
     assert result.reason_codes == ("PROVIDER_NOT_QUALIFIED",)
     assert result.attempts == 0
@@ -97,15 +106,9 @@ def test_unqualified_provider_is_not_called():
 
 def test_transient_failure_retries_with_bounded_exponential_backoff():
     sleeps = []
-    envelope = ProviderEnvelope(
-        "free-local-model", "source-1", NOW,
-        (Evidence("agent-1", type("Outcome", (), {"value": "READY"})(),
-                  ("source-1",), NOW),),
-    )
+    envelope = ProviderEnvelope("free-local-model", "source-1", NOW, (evidence(),))
     provider = FakeEvidenceProvider([ProviderTransientError("temporary"), envelope])
-    result = gateway(sleep=sleeps.append).collect_evidence(
-        provider, symbol="EURUSD", timeframe=None, bars=(), now_utc=NOW
-    )
+    result = collect(provider, gateway(sleep=sleeps.append))
     assert result.status is ProviderStatus.READY
     assert result.attempts == 2
     assert provider.calls == 2
@@ -117,50 +120,35 @@ def test_stale_response_is_rejected_without_retry():
         "free-local-model", "source-1", NOW - timedelta(seconds=61), ()
     )
     provider = FakeEvidenceProvider([envelope])
-    result = gateway(max_age=60).collect_evidence(
-        provider, symbol="EURUSD", timeframe=None, bars=(), now_utc=NOW
-    )
+    result = collect(provider, gateway(max_age=60))
     assert result.status is ProviderStatus.STALE
     assert result.items == ()
     assert provider.calls == 1
 
 
 def test_future_fetch_timestamp_and_provider_identity_are_rejected():
-    future = ProviderEnvelope(
-        "free-local-model", "source-1", NOW + timedelta(seconds=1), ()
+    cases = (
+        (ProviderEnvelope("free-local-model", "source-1", NOW + timedelta(seconds=1), ()),
+         "PROVIDER_TIMESTAMP_IN_FUTURE"),
+        (ProviderEnvelope("other-provider", "source-1", NOW, ()),
+         "PROVIDER_IDENTITY_MISMATCH"),
     )
-    mismatch = ProviderEnvelope("other-provider", "source-1", NOW, ())
-    for envelope, expected in (
-        (future, "PROVIDER_TIMESTAMP_IN_FUTURE"),
-        (mismatch, "PROVIDER_IDENTITY_MISMATCH"),
-    ):
-        provider = FakeEvidenceProvider([envelope])
-        result = gateway().collect_evidence(
-            provider, symbol="EURUSD", timeframe=None, bars=(), now_utc=NOW
-        )
+    for envelope, expected in cases:
+        result = collect(FakeEvidenceProvider([envelope]))
         assert result.status is ProviderStatus.INVALID
         assert result.reason_codes == (expected,)
 
 
 def test_duplicate_agent_and_unbound_source_evidence_are_rejected():
-    item = Evidence(
-        "agent-1", type("Outcome", (), {"value": "READY"})(),
-        ("different-source",), NOW,
-    )
-    provider = FakeEvidenceProvider([
-        ProviderEnvelope("free-local-model", "source-1", NOW, (item, item))
-    ])
-    result = gateway().collect_evidence(
-        provider, symbol="EURUSD", timeframe=None, bars=(), now_utc=NOW
-    )
+    duplicate = evidence()
+    result = collect(FakeEvidenceProvider([
+        ProviderEnvelope("free-local-model", "source-1", NOW, (duplicate, duplicate))
+    ]))
     assert result.reason_codes == ("DUPLICATE_AGENT_EVIDENCE",)
 
-    provider = FakeEvidenceProvider([
-        ProviderEnvelope("free-local-model", "source-1", NOW, (item,))
-    ])
-    result = gateway().collect_evidence(
-        provider, symbol="EURUSD", timeframe=None, bars=(), now_utc=NOW
-    )
+    result = collect(FakeEvidenceProvider([
+        ProviderEnvelope("free-local-model", "source-1", NOW, (evidence(source_id="other"),))
+    ]))
     assert result.reason_codes == ("EVIDENCE_SOURCE_ID_NOT_BOUND_TO_PROVIDER",)
 
 
@@ -168,9 +156,7 @@ def test_retry_exhaustion_returns_unavailable_and_empty_evidence():
     provider = FakeEvidenceProvider([
         TimeoutError("timeout"), ProviderTransientError("still down")
     ])
-    result = gateway(attempts=2).collect_evidence(
-        provider, symbol="EURUSD", timeframe=None, bars=(), now_utc=NOW
-    )
+    result = collect(provider, gateway(attempts=2))
     assert result.status is ProviderStatus.UNAVAILABLE
     assert result.reason_codes == ("PROVIDER_RETRIES_EXHAUSTED",)
     assert result.items == ()
@@ -180,43 +166,43 @@ def test_retry_exhaustion_returns_unavailable_and_empty_evidence():
 def test_late_provider_response_is_rejected_as_timeout():
     ticks = iter((0.0, 1.5))
     envelope = ProviderEnvelope("free-local-model", "source-1", NOW, ())
-    provider = FakeEvidenceProvider([envelope])
-    result = gateway(monotonic=lambda: next(ticks)).collect_evidence(
-        provider, symbol="EURUSD", timeframe=None, bars=(), now_utc=NOW
+    result = collect(
+        FakeEvidenceProvider([envelope]),
+        gateway(monotonic=lambda: next(ticks)),
     )
     assert result.status is ProviderStatus.UNAVAILABLE
     assert result.reason_codes == ("PROVIDER_TIMEOUT",)
 
 
 def test_event_provider_rejects_duplicate_ids_and_unrequested_symbols():
-    duplicate = Event("event-1", "free-calendar", ("EURUSD",), NOW)
+    duplicate = ScheduledMarketEvent(
+        "event-1", "free-calendar", ("EURUSD",), "HIGH", NOW
+    )
     provider = FakeEventProvider(
         ProviderEnvelope("free-calendar", "calendar-feed", NOW, (duplicate, duplicate))
     )
-    result = gateway().collect_events(
-        provider, symbols=("EURUSD",), now_utc=NOW
-    )
+    result = gateway().collect_events(provider, symbols=("EURUSD",), now_utc=NOW)
     assert result.status is ProviderStatus.INVALID
     assert result.reason_codes == ("DUPLICATE_EVENT_ID",)
 
-    unrelated = Event("event-2", "free-calendar", ("USDJPY",), NOW)
+    unrelated = ScheduledMarketEvent(
+        "event-2", "free-calendar", ("USDJPY",), "HIGH", NOW
+    )
     provider = FakeEventProvider(
         ProviderEnvelope("free-calendar", "calendar-feed", NOW, (unrelated,))
     )
-    result = gateway().collect_events(
-        provider, symbols=("EURUSD",), now_utc=NOW
-    )
+    result = gateway().collect_events(provider, symbols=("EURUSD",), now_utc=NOW)
     assert result.reason_codes == ("EVENT_CONTAINS_UNREQUESTED_SYMBOL",)
 
 
 def test_event_provider_source_must_match_qualified_provider():
-    event = Event("event-1", "untrusted-source", ("EURUSD",), NOW)
+    event = ScheduledMarketEvent(
+        "event-1", "untrusted-source", ("EURUSD",), "HIGH", NOW
+    )
     provider = FakeEventProvider(
         ProviderEnvelope("free-calendar", "calendar-feed", NOW, (event,))
     )
-    result = gateway().collect_events(
-        provider, symbols=("EURUSD",), now_utc=NOW
-    )
+    result = gateway().collect_events(provider, symbols=("EURUSD",), now_utc=NOW)
     assert result.reason_codes == ("EVENT_SOURCE_PROVIDER_MISMATCH",)
 
 
@@ -224,6 +210,6 @@ def test_naive_now_is_rejected():
     provider = FakeEvidenceProvider([])
     with pytest.raises(ValueError, match="normalized to UTC"):
         gateway().collect_evidence(
-            provider, symbol="EURUSD", timeframe=None, bars=(),
+            provider, symbol="EURUSD", timeframe=BarTimeframe.M5, bars=(),
             now_utc=datetime(2026, 12, 26, 12, 0),
         )
