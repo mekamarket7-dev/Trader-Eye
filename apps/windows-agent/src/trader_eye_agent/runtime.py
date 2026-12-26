@@ -534,7 +534,6 @@ class ReadOnlyAgentRuntime:
                 positions_complete=True,
             )
 
-
             bar_history: dict[str, Any] = {}
             bar_history_errors: dict[str, str] = {}
             if self._bar_store is not None and self._bar_timeframes:
