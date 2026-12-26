@@ -140,7 +140,6 @@ def test_registry_rejects_cross_broker_evidence_and_duplicate_symbols():
         BrokerEvidenceRegistry("JustMarkets-Demo", (_profile(), _profile()), _calendar())
 
 
-
 def test_pinned_registry_loader_round_trips_and_rejects_tampering(tmp_path: Path):
     profile = _profile()
     calendar = _calendar()
