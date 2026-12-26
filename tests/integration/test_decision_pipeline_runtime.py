@@ -68,11 +68,7 @@ class ReadOnlyFakeBroker:
     def quote(self, symbol):
         now = datetime.now(timezone.utc)
         return QuoteSnapshot(
-            symbol,
-            Decimal("1.10000"),
-            Decimal("1.10020"),
-            int(now.timestamp() * 1000),
-            now,
+            symbol, Decimal("1.10000"), Decimal("1.10020"), int(now.timestamp() * 1000), now
         )
 
     def close(self):
@@ -83,15 +79,8 @@ def test_runtime_refuses_candidate_without_signed_account_risk_context(tmp_path)
     broker = ReadOnlyFakeBroker()
     with SQLiteEventJournal(tmp_path / "journal.sqlite3") as journal:
         trace_store = SQLiteDecisionTraceStore(tmp_path / "decision-traces.sqlite3")
-        runtime = ReadOnlyAgentRuntime(
-            broker,
-            journal,
-            ("EURUSD",),
-            decision_trace_store=trace_store,
-        )
-        with pytest.raises(
-            RuntimeError, match="SIGNED_POLICY_OR_ACCOUNT_RISK_CONTEXT_UNAVAILABLE"
-        ):
+        runtime = ReadOnlyAgentRuntime(broker, journal, ("EURUSD",), decision_trace_store=trace_store)
+        with pytest.raises(RuntimeError, match="SIGNED_POLICY_OR_ACCOUNT_RISK_CONTEXT_UNAVAILABLE"):
             runtime.evaluate_trade_candidate(cast(TradeDecisionRequest, None))
         assert broker.closed
         assert trace_store.count() == 0
@@ -102,12 +91,7 @@ def test_runtime_rejects_tampered_decision_trace_store_before_capture(tmp_path):
     database_path = tmp_path / "decision-traces.sqlite3"
     trace_store = SQLiteDecisionTraceStore(database_path)
     with SQLiteEventJournal(tmp_path / "journal.sqlite3") as journal:
-        runtime = ReadOnlyAgentRuntime(
-            broker,
-            journal,
-            ("EURUSD",),
-            decision_trace_store=trace_store,
-        )
+        runtime = ReadOnlyAgentRuntime(broker, journal, ("EURUSD",), decision_trace_store=trace_store)
         with sqlite3.connect(database_path) as connection:
             connection.execute(
                 """
@@ -118,8 +102,6 @@ def test_runtime_rejects_tampered_decision_trace_store_before_capture(tmp_path):
                 """,
                 (123, "a" * 64, "{}", "b" * 64, "0" * 64, "c" * 64),
             )
-        with pytest.raises(
-            RuntimeError, match="DECISION_TRACE_STORE_INTEGRITY_FAILURE"
-        ):
+        with pytest.raises(RuntimeError, match="DECISION_TRACE_STORE_INTEGRITY_FAILURE"):
             runtime.evaluate_trade_candidate(cast(TradeDecisionRequest, None))
         assert not broker.closed
