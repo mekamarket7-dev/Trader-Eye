@@ -165,6 +165,9 @@ class ReadOnlyAgentRuntime:
         """
         if self._decision_trace_store is None:
             raise RuntimeError("DECISION_TRACE_STORE_NOT_CONFIGURED")
+        if not self._decision_trace_store.verify_chain():
+            self.state = SystemState.SAFE_HOLD
+            raise RuntimeError("DECISION_TRACE_STORE_INTEGRITY_FAILURE")
         self.capture_once()
         context = self._last_decision_context
         if context is None:
