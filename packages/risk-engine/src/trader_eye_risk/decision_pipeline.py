@@ -257,7 +257,10 @@ def _result(
                 persisted = False
     if outcome is not TradeDecisionOutcome.ELIGIBLE_FOR_DEMO_REVIEW and not unique_reasons:
         unique_reasons = ("DECISION_BLOCKED_WITHOUT_REASON",)
-        trace = _build_trace(request, outcome, unique_reasons, final_gates)
+        trace = _build_trace(
+            request, outcome, unique_reasons, final_gates,
+            market_quality, bars_quality, risk_and_cost,
+        )
         if request.trace_recorder is not None:
             try:
                 request.trace_recorder.record(request.account.login, trace)
