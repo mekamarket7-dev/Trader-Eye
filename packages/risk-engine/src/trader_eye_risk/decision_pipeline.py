@@ -609,10 +609,50 @@ def evaluate_trade_decision(request: TradeDecisionRequest) -> TradeDecisionResul
 
     risk_decision = risk_and_cost.risk_assessment.decision
     gates.append(("risk_authority", risk_decision.verdict.value))
-    if risk_and_cost.cost_report is None:
+    cost_report = risk_and_cost.cost_report
+    if cost_report is None:
         gates.append(("cost_gate", "NOT_RUN"))
     else:
-        gates.append(("cost_gate", risk_and_cost.cost_report.status.value))
+        gates.append(("cost_gate", cost_report.status.value))
+        if cost_report.status.value != "APPROVED":
+            reasons = cost_report.reason_codes or ("COST_GATE_REJECTED",)
+            uncertain = any(
+                code.startswith(
+                    (
+                        "MISSING_COST_OR_EXECUTION_INPUT:",
+                        "INVALID_DECIMAL_INPUT:",
+                        "NON_FINITE_INPUT:",
+                        "INVALID_IDENTITY_INPUT:",
+                        "INVALID_EXECUTION_METRIC:",
+                        "NON_POSITIVE_INPUT:",
+                        "NEGATIVE_COST_INPUT:",
+                        "SPREAD_POINTS_MUST_BE",
+                        "TICK_VALUE_CURRENCY_MISMATCH",
+                        "COMMISSION_CURRENCY_MISMATCH",
+                        "SWAP_CURRENCY_MISMATCH",
+                    )
+                )
+                or code in {"QUOTE_STALE", "SESSION_STATUS_UNKNOWN", "NEWS_RISK_UNKNOWN"}
+                or code.endswith(("_UNKNOWN", "_UNAVAILABLE"))
+                for code in reasons
+            )
+            if "OUTSIDE_ALLOWED_TRADING_SESSION" in reasons:
+                outcome = TradeDecisionOutcome.WAIT
+            else:
+                outcome = (
+                    TradeDecisionOutcome.SAFE_HOLD
+                    if uncertain else TradeDecisionOutcome.REJECT
+                )
+            return _result(
+                request,
+                outcome,
+                reasons,
+                gates,
+                risk_and_cost=risk_and_cost,
+                market_quality=market_quality,
+                bars_quality=bars_quality,
+            )
+
     if risk_decision.verdict.value == "SAFE_HOLD":
         return _result(
             request,
@@ -633,49 +673,11 @@ def evaluate_trade_decision(request: TradeDecisionRequest) -> TradeDecisionResul
             market_quality=market_quality,
             bars_quality=bars_quality,
         )
-    if risk_and_cost.cost_report is None:
+    if cost_report is None:
         return _result(
             request,
             TradeDecisionOutcome.SAFE_HOLD,
             ("COST_REPORT_MISSING",),
-            gates,
-            risk_and_cost=risk_and_cost,
-            market_quality=market_quality,
-            bars_quality=bars_quality,
-        )
-    if risk_and_cost.cost_report.status.value != "APPROVED":
-        reasons = risk_and_cost.cost_report.reason_codes or ("COST_GATE_REJECTED",)
-        uncertain = any(
-            code.startswith(
-                (
-                    "MISSING_COST_OR_EXECUTION_INPUT:",
-                    "INVALID_DECIMAL_INPUT:",
-                    "NON_FINITE_INPUT:",
-                    "INVALID_IDENTITY_INPUT:",
-                    "INVALID_EXECUTION_METRIC:",
-                    "NON_POSITIVE_INPUT:",
-                    "NEGATIVE_COST_INPUT:",
-                    "SPREAD_POINTS_MUST_BE",
-                    "TICK_VALUE_CURRENCY_MISMATCH",
-                    "COMMISSION_CURRENCY_MISMATCH",
-                    "SWAP_CURRENCY_MISMATCH",
-                )
-            )
-            or code in {"QUOTE_STALE", "SESSION_STATUS_UNKNOWN", "NEWS_RISK_UNKNOWN"}
-            or code.endswith(("_UNKNOWN", "_UNAVAILABLE"))
-            for code in reasons
-        )
-        if "OUTSIDE_ALLOWED_TRADING_SESSION" in reasons:
-            outcome = TradeDecisionOutcome.WAIT
-        else:
-            outcome = (
-                TradeDecisionOutcome.SAFE_HOLD
-                if uncertain else TradeDecisionOutcome.REJECT
-            )
-        return _result(
-            request,
-            outcome,
-            reasons,
             gates,
             risk_and_cost=risk_and_cost,
             market_quality=market_quality,
