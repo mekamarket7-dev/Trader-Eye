@@ -8,7 +8,7 @@ from dataclasses import asdict, dataclass, is_dataclass, replace
 from datetime import datetime, timezone
 from decimal import Decimal
 from enum import Enum, StrEnum
-from typing import Callable, Mapping, Sequence
+from typing import Callable, Mapping, Protocol, Sequence
 
 from trader_eye_domain.event_risk import EventRiskReport, EventRiskStatus
 from trader_eye_domain.market_data import OHLCBar
@@ -52,6 +52,12 @@ class DecisionTrace:
 
 
 @dataclass(frozen=True, slots=True)
+class DecisionTraceRecorder(Protocol):
+    def record(self, account_login: int, trace: DecisionTrace) -> None:
+        """Persist a trace immutably before a decision is returned."""
+
+
+@dataclass(frozen=True, slots=True)
 class TradeDecisionRequest:
     policy: RiskPolicy
     account: AccountSnapshot
@@ -67,6 +73,7 @@ class TradeDecisionRequest:
     event_risk: EventRiskReport
     now_utc: datetime
     margin_calculator: Callable[[str, str, Decimal, Decimal], Decimal] | None
+    trace_recorder: DecisionTraceRecorder | None = None
     code_version: str = "decision-pipeline-v1"
     max_market_data_age_seconds: int = 5
     max_latest_bar_age_seconds: int = 300
@@ -81,6 +88,7 @@ class TradeDecisionResult:
     risk_and_cost: CostAwareRiskAssessment | None
     market_data_quality: MarketDataQualityReport | None
     bar_series_quality: BarSeriesQualityReport | None
+    trace_persisted: bool
 
 
 def _utc(value: datetime) -> bool:
@@ -119,19 +127,12 @@ def _digest(value: object) -> str:
     return hashlib.sha256(encoded).hexdigest()
 
 
-def _result(
+def _build_trace(
     request: TradeDecisionRequest,
     outcome: TradeDecisionOutcome,
-    reasons: Sequence[str],
-    gates: Sequence[tuple[str, str]],
-    *,
-    risk_and_cost: CostAwareRiskAssessment | None = None,
-    market_quality: MarketDataQualityReport | None = None,
-    bars_quality: BarSeriesQualityReport | None = None,
-) -> TradeDecisionResult:
-    unique_reasons = tuple(dict.fromkeys(reason for reason in reasons if reason))
-    if outcome is not TradeDecisionOutcome.ELIGIBLE_FOR_DEMO_REVIEW and not unique_reasons:
-        unique_reasons = ("DECISION_BLOCKED_WITHOUT_REASON",)
+    reasons: tuple[str, ...],
+    gates: tuple[tuple[str, str], ...],
+) -> DecisionTrace:
     fingerprint = _digest({
         "policy": request.policy,
         "account": request.account,
@@ -147,33 +148,82 @@ def _result(
         "event_risk": request.event_risk,
         "now_utc": request.now_utc,
     })
-    trace_payload = {
+    payload = {
         "input_fingerprint": fingerprint,
         "outcome": outcome.value,
-        "reason_codes": unique_reasons,
-        "gate_results": tuple(gates),
+        "reason_codes": reasons,
+        "gate_results": gates,
         "decided_at_utc": request.now_utc,
         "policy_id": request.policy.policy_id,
         "policy_version": request.policy.version,
         "code_version": request.code_version,
     }
-    trace_hash = _digest(trace_payload)
-    trace = DecisionTrace(
+    trace_hash = _digest(payload)
+    return DecisionTrace(
         decision_id=trace_hash,
         input_fingerprint=fingerprint,
         outcome=outcome,
-        reason_codes=unique_reasons,
-        gate_results=tuple(gates),
+        reason_codes=reasons,
+        gate_results=gates,
         decided_at_utc=request.now_utc,
         policy_id=request.policy.policy_id,
         policy_version=request.policy.version,
         code_version=request.code_version,
         trace_hash=trace_hash,
     )
-    return TradeDecisionResult(
-        outcome, unique_reasons, trace, risk_and_cost, market_quality, bars_quality
-    )
 
+
+def _result(
+    request: TradeDecisionRequest,
+    outcome: TradeDecisionOutcome,
+    reasons: Sequence[str],
+    gates: Sequence[tuple[str, str]],
+    *,
+    risk_and_cost: CostAwareRiskAssessment | None = None,
+    market_quality: MarketDataQualityReport | None = None,
+    bars_quality: BarSeriesQualityReport | None = None,
+) -> TradeDecisionResult:
+    unique_reasons = tuple(dict.fromkeys(reason for reason in reasons if reason))
+    final_gates = tuple(gates)
+    if request.trace_recorder is None:
+        if outcome is TradeDecisionOutcome.ELIGIBLE_FOR_DEMO_REVIEW:
+            outcome = TradeDecisionOutcome.SAFE_HOLD
+        unique_reasons = tuple(dict.fromkeys(
+            (*unique_reasons, "DECISION_TRACE_RECORDER_UNAVAILABLE")
+        ))
+        final_gates += (("audit_trace", "RECORDER_UNAVAILABLE"),)
+        trace = _build_trace(request, outcome, unique_reasons, final_gates)
+        persisted = False
+    else:
+        trace = _build_trace(request, outcome, unique_reasons, final_gates)
+        try:
+            request.trace_recorder.record(request.account.login, trace)
+            persisted = True
+        except Exception:
+            if outcome is TradeDecisionOutcome.ELIGIBLE_FOR_DEMO_REVIEW:
+                outcome = TradeDecisionOutcome.SAFE_HOLD
+            unique_reasons = tuple(dict.fromkeys(
+                (*unique_reasons, "DECISION_TRACE_PERSISTENCE_FAILED")
+            ))
+            final_gates += (("audit_trace", "PERSISTENCE_FAILED"),)
+            trace = _build_trace(request, outcome, unique_reasons, final_gates)
+            try:
+                request.trace_recorder.record(request.account.login, trace)
+                persisted = True
+            except Exception:
+                persisted = False
+    if outcome is not TradeDecisionOutcome.ELIGIBLE_FOR_DEMO_REVIEW and not unique_reasons:
+        unique_reasons = ("DECISION_BLOCKED_WITHOUT_REASON",)
+        trace = _build_trace(request, outcome, unique_reasons, final_gates)
+        if request.trace_recorder is not None:
+            try:
+                request.trace_recorder.record(request.account.login, trace)
+                persisted = True
+            except Exception:
+                persisted = False
+    return TradeDecisionResult(
+        outcome, unique_reasons, trace, risk_and_cost, market_quality, bars_quality, persisted
+    )
 
 def evaluate_trade_decision(request: TradeDecisionRequest) -> TradeDecisionResult:
     """Evaluate every required gate in order; no branch submits or authorizes an order.
