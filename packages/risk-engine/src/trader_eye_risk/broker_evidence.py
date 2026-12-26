@@ -5,9 +5,13 @@ values; calibration remains an operator/data qualification responsibility.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
+from decimal import Decimal
+from pathlib import Path
 from typing import Sequence
 
 from .cost_model import TradeCostInputs
@@ -160,3 +164,90 @@ class BrokerEvidenceRegistry:
                     return None
                 return profile
         return None
+
+
+
+def load_broker_evidence_registry(
+    path: Path, expected_sha256: str
+) -> BrokerEvidenceRegistry:
+    """Load an operator-reviewed registry only when its full-file hash is pinned."""
+    if not _SHA256.fullmatch(expected_sha256):
+        raise ValueError("BROKER_EVIDENCE_SHA256_INVALID")
+    raw = path.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != expected_sha256:
+        raise ValueError("BROKER_EVIDENCE_FILE_HASH_MISMATCH")
+    payload = json.loads(raw)
+    if not isinstance(payload, dict):
+        raise ValueError("BROKER_EVIDENCE_DOCUMENT_INVALID")
+    required_root = {"broker_server", "cost_profiles", "session_calendar"}
+    if set(payload) != required_root:
+        raise ValueError("BROKER_EVIDENCE_ROOT_FIELDS_INVALID")
+
+    decimal_fields = {
+        "entry_price", "stop_price", "target_price", "volume_lots",
+        "point_size", "tick_size", "tick_value_loss_per_lot",
+        "commission_per_lot_round_turn", "slippage_points_per_side",
+        "swap_cost_total", "minimum_net_reward_to_risk",
+    }
+    profiles: list[BrokerCostProfile] = []
+    for item in payload["cost_profiles"]:
+        if not isinstance(item, dict) or set(item) != {
+            "broker_server", "account_currency", "profile_version",
+            "calibrated_at_utc", "expires_at_utc", "source_ids",
+            "source_sha256", "inputs",
+        }:
+            raise ValueError("BROKER_COST_PROFILE_FIELDS_INVALID")
+        inputs_payload = dict(item["inputs"])
+        for field in decimal_fields:
+            if field in inputs_payload and inputs_payload[field] is not None:
+                inputs_payload[field] = Decimal(str(inputs_payload[field]))
+        profiles.append(BrokerCostProfile(
+            broker_server=str(item["broker_server"]),
+            account_currency=str(item["account_currency"]),
+            profile_version=str(item["profile_version"]),
+            calibrated_at_utc=_parse_utc(item["calibrated_at_utc"]),
+            expires_at_utc=_parse_utc(item["expires_at_utc"]),
+            source_ids=tuple(item["source_ids"]),
+            source_sha256=str(item["source_sha256"]),
+            inputs=TradeCostInputs(**inputs_payload),
+        ))
+
+    calendar_data = payload["session_calendar"]
+    if not isinstance(calendar_data, dict) or set(calendar_data) != {
+        "broker_server", "calendar_version", "valid_from_utc",
+        "expires_at_utc", "source_ids", "source_sha256",
+        "weekly_windows", "holidays_utc",
+    }:
+        raise ValueError("BROKER_SESSION_CALENDAR_FIELDS_INVALID")
+    calendar = BrokerSessionCalendar(
+        broker_server=str(calendar_data["broker_server"]),
+        calendar_version=str(calendar_data["calendar_version"]),
+        valid_from_utc=_parse_utc(calendar_data["valid_from_utc"]),
+        expires_at_utc=_parse_utc(calendar_data["expires_at_utc"]),
+        source_ids=tuple(calendar_data["source_ids"]),
+        source_sha256=str(calendar_data["source_sha256"]),
+        weekly_windows=tuple(
+            WeeklySessionWindow(
+                weekday=int(window["weekday"]),
+                start_minute_utc=int(window["start_minute_utc"]),
+                end_minute_utc=int(window["end_minute_utc"]),
+            )
+            for window in calendar_data["weekly_windows"]
+        ),
+        holidays_utc=tuple(
+            date.fromisoformat(str(day)) for day in calendar_data["holidays_utc"]
+        ),
+    )
+    return BrokerEvidenceRegistry(
+        broker_server=str(payload["broker_server"]),
+        cost_profiles=tuple(profiles),
+        session_calendar=calendar,
+    )
+
+
+def _parse_utc(value: object) -> datetime:
+    if not isinstance(value, str):
+        raise ValueError("BROKER_EVIDENCE_TIMESTAMP_INVALID")
+    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    _utc(parsed, "broker evidence timestamp")
+    return parsed
