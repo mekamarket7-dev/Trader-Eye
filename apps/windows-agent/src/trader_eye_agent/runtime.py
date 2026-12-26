@@ -1,6 +1,6 @@
 """Read-only snapshot runtime with local observation and reconciliation."""
 
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any, Mapping, cast
@@ -14,16 +14,20 @@ from trader_eye_domain.price_action import analyze_price_action
 from trader_eye_domain.regime import RegimeThresholds, classify_market_regime
 from trader_eye_domain.technical import calculate_technical_indicators
 from trader_eye_risk.policy import RiskPolicy
+from trader_eye_risk.assessment import TradeProposal
+from trader_eye_risk.decision_pipeline import TradeDecisionRequest, TradeDecisionResult, evaluate_trade_decision
 from trader_eye_risk.market_data_quality import evaluate_market_data_quality
 from trader_eye_risk.bar_series_quality import evaluate_bar_series_quality
 from trader_eye_risk.ledger import (
     DealCategory,
     RiskLedgerDeal,
+    AccountRiskState,
     RiskLedgerStatus,
     calculate_account_risk_state,
     safe_hold_account_risk_state,
 )
 from trader_eye_persistence.bar_store import SQLiteOHLCBarStore
+from trader_eye_persistence.decision_trace_store import SQLiteDecisionTraceStore
 from trader_eye_persistence.history_store import (
     BrokerHistoryConflict,
     SQLiteBrokerHistoryStore,
@@ -92,6 +96,7 @@ class ReadOnlyAgentRuntime:
         bar_timeframes: tuple[BarTimeframe, ...] = (),
         bar_history_start_utc: datetime | None = None,
         regime_thresholds: Mapping[str, RegimeThresholds] | None = None,
+        decision_trace_store: SQLiteDecisionTraceStore | None = None,
     ) -> None:
         normalized = tuple(dict.fromkeys(symbol.strip() for symbol in symbols if symbol.strip()))
         if not normalized:
@@ -138,7 +143,86 @@ class ReadOnlyAgentRuntime:
             bar_history_start_utc or datetime.now(timezone.utc) - timedelta(days=30)
         )
         self._regime_thresholds = dict(regime_thresholds or {})
+        self._decision_trace_store = decision_trace_store
+        self._last_decision_context: tuple[
+            RiskPolicy, AccountRiskState, str, int, datetime
+        ] | None = None
         self.state = SystemState.STARTING
+
+    def evaluate_trade_candidate(
+        self, request: TradeDecisionRequest
+    ) -> TradeDecisionResult:
+        """Evaluate one analysis proposal against fresh broker-owned runtime state.
+
+        This method is read-only. It refreshes the agent snapshot, reloads the
+        signed policy, verifies the candidate OHLC against the local broker store,
+        then delegates to the fail-closed decision pipeline. No order API exists.
+        """
+        if self._decision_trace_store is None:
+            raise RuntimeError("DECISION_TRACE_STORE_NOT_CONFIGURED")
+        self.capture_once()
+        context = self._last_decision_context
+        if context is None:
+            raise RuntimeError("SIGNED_POLICY_OR_ACCOUNT_RISK_CONTEXT_UNAVAILABLE")
+        cached_policy, account_risk_state, server, login, captured_at = context
+        now_utc = datetime.now(timezone.utc)
+        if (now_utc - captured_at).total_seconds() > 15:
+            raise RuntimeError("ACCOUNT_RISK_CONTEXT_STALE")
+        symbol = request.proposal.symbol
+        if symbol not in self._symbols:
+            raise ValueError("candidate symbol is outside the configured agent universe")
+        if self._bar_store is None or not request.bars:
+            raise RuntimeError("BROKER_OHLC_STORE_OR_CANDIDATE_BARS_UNAVAILABLE")
+        timeframe = request.bars[0].timeframe
+        if any(
+            bar.symbol != symbol or bar.timeframe is not timeframe
+            for bar in request.bars
+        ):
+            raise ValueError("candidate bars must share the proposal symbol and timeframe")
+        if self._policy_cache is None:
+            raise RuntimeError("SIGNED_POLICY_CACHE_NOT_CONFIGURED")
+        policy = cast(RiskPolicy, self._policy_cache.load(now_utc=now_utc))
+        if policy.policy_id != cached_policy.policy_id or policy.version != cached_policy.version:
+            raise RuntimeError("SIGNED_POLICY_CHANGED_DURING_DECISION_CONTEXT")
+        self._broker.connect()
+        try:
+            if not self._broker.is_connected():
+                raise RuntimeError("broker did not report a healthy connection")
+            account = self._broker.account_snapshot()
+            if account.login != login or account.server != server:
+                raise RuntimeError("BROKER_ACCOUNT_IDENTITY_CHANGED")
+            quote = self._broker.quote(symbol)
+            symbol_spec = self._broker.symbol_spec(symbol)
+            account_key = f"{account.server}|{account.login}"
+            stored_bars = self._bar_store.load(
+                account_key,
+                symbol,
+                timeframe,
+                request.bars[0].open_time_utc,
+                now_utc,
+            )
+            if tuple(stored_bars) != tuple(request.bars):
+                raise RuntimeError("CANDIDATE_BARS_DO_NOT_MATCH_DURABLE_BROKER_HISTORY")
+            trusted_request = replace(
+                request,
+                policy=policy,
+                account=account,
+                quote=quote,
+                symbol_spec=symbol_spec,
+                account_risk_state=account_risk_state,
+                bars=stored_bars,
+                now_utc=now_utc,
+                margin_calculator=self._broker.calculate_margin,
+                trace_recorder=self._decision_trace_store,
+            )
+            result = evaluate_trade_decision(trusted_request)
+            self._journal.append(
+                "TRADE_DECISION_TRACE",
+                cast(dict[str, Any], _json_value(asdict(result.trace))),
+            )
+            return result
+        finally:
+            self._broker.close()
 
     def capture_once(self) -> dict[str, Any]:
         self.state = SystemState.CONNECTING
@@ -314,6 +398,7 @@ class ReadOnlyAgentRuntime:
                 now_utc=captured_at,
             )
             account_risk_state = None
+            policy: RiskPolicy | None = None
             account_risk_state_error: str | None = None
             if self._policy_cache is None:
                 account_risk_state_error = "POLICY_CACHE_NOT_CONFIGURED"
@@ -403,6 +488,13 @@ class ReadOnlyAgentRuntime:
                         and account_risk_state_error is None
                     ):
                         account_risk_state_error = ";".join(account_risk_state.reason_codes)
+
+            if policy is not None and account_risk_state is not None:
+                self._last_decision_context = (
+                    policy, account_risk_state, account.server, account.login, captured_at
+                )
+            else:
+                self._last_decision_context = None
 
             previous_event = self._journal.latest_event("BROKER_READ_ONLY_SNAPSHOT")
             previous_positions = None
