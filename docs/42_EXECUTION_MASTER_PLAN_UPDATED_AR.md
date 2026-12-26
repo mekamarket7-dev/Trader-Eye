@@ -1,6 +1,6 @@
 # Trader Eye — الخطة التنفيذية المتبقية والمحدثة
 
-**تاريخ المراجعة:** 26 ديسمبر 2026  
+**تاريخ المراجعة:** 26 ديسمبر 2026 — تحديث إغلاق المرحلة A  
 **المستودع:** `mekamarket7-dev/Trader-Eye`  
 **فرع التطوير:** `main` فقط  
 **وضع التداول:** READ_ONLY؛ لا إرسال أوامر، ولا DEMO execution قبل بوابة مستقلة، ولا LIVE دون موافقة منفصلة.  
@@ -22,15 +22,19 @@
 ## 2. ترتيب الإغلاق التنفيذي
 
 ### المرحلة A — إغلاق CI وإثبات خط أساس الكود
-**الحالة: IN_PROGRESS**
+**الحالة: CLOSED — اجتازت معايير الإغلاق على SHA الكود `c23c5ea82c7382a3a80de0da27cc1f258a3d5800`**
 
-المهام:
-1. إغلاق CI رقم 342 على الالتزام `08fd4fa...` والتحقق من Ruff وMypy وpytest وبناء التوزيعات وصورة Cloud Core.
-2. إغلاق Security وPackage Check على الالتزام نفسه.
-3. إذا فشل أي gate، إصلاح السبب المحدد على `main` ثم انتظار تشغيل جديد كامل.
-4. تحديث `docs/21_PHASE_STATUS.md` بأحدث SHA ونتائج فعلية فقط.
+الأدلة:
+1. CI #344، run `51997416440`: `success`؛ Quality gates وEmpty PostgreSQL migration rebuild كلاهما `success`.
+2. Quality gates: changed-file formatting، Ruff lint، Mypy، unit/integration tests، distribution build، وCloud Core container build كلها مكتملة بنجاح.
+3. Empty PostgreSQL migration rebuild: تطبيق جميع migrations، schema/RLS/least-privilege verification، واختبار عزل principalين مكتمل بنجاح.
+4. Package Check #344، run `51997416452`: `success`؛ بناء wheel/source archive والتحقق من محتويات التوزيعات.
+5. Security #344، run `51997416979`: `success`؛ repository-history secret scan وdependency audit.
+6. تم تحديث `docs/21_PHASE_STATUS.md` لإضافة سجل الإغلاق والأدلة.
 
-معيار الإغلاق: CI + Security + Package Check كلها success على SHA واحد؛ إعادة بناء PostgreSQL الفارغة وعزل principals ناجحان في نفس دورة الإثبات.
+معيار الإغلاق متحقق: CI + Security + Package Check كلها `success` على SHA كود واحد، وإعادة بناء PostgreSQL الفارغة وعزل principals ناجحان ضمن تشغيل CI نفسه.
+
+حدود الإثبات: لا يثبت هذا إعداد Branch protection (لم تتوفر صلاحية قراءة إعداداته)، ولا تشغيل Cloud Core أو Supabase runtime إنتاجي، ولا تأهيل Windows/MT5 أو بيانات وسيط أو WFO/OOS. تظل بيئة التداول `READ_ONLY`.
 
 ### المرحلة B — مسار قرار التداول الموحد
 **الحالة: IN_PROGRESS — primitives موجودة، end-to-end orchestration غير مثبت**
@@ -174,7 +178,7 @@
 
 ## 3. ترتيب التنفيذ الفوري
 
-1. إغلاق CI/Security/Package Check رقم 342 على SHA واحد.
+1. **مكتمل:** إغلاق CI/Security/Package Check على SHA موحد مع empty PostgreSQL rebuild وعزل principals.
 2. إكمال مسار القرار الموحد وربط data quality + analysis + risk + cost + audit trace.
 3. بناء اختبارات adversarial/no-lookahead/replay للقرار.
 4. إكمال session calendar وbroker symbol/cost evidence contracts.
