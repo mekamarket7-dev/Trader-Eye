@@ -38,7 +38,9 @@ class StaleEventProvider:
     provider_id = "calendar"
 
     def fetch(self, *, symbols, timeout_seconds):
-        return ProviderEnvelope(self.provider_id, "calendar-response-1", NOW - timedelta(hours=1), ())
+        return ProviderEnvelope(
+            self.provider_id, "calendar-response-1", NOW - timedelta(hours=1), ()
+        )
 
 
 def test_runtime_provider_path_preserves_ai_evidence_and_blocks_stale_events(monkeypatch):
