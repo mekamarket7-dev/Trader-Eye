@@ -1,11 +1,7 @@
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
-from trader_eye_agent.providers import (
-    ProviderEnvelope,
-    ProviderGateway,
-    ProviderQualification,
-)
+from trader_eye_agent.providers import ProviderEnvelope, ProviderGateway, ProviderQualification
 from trader_eye_agent.runtime import ReadOnlyAgentRuntime
 from trader_eye_domain.market_data import BarTimeframe
 from trader_eye_domain.scenario import AgentEvidence, AgentOutcome, EvidenceQuality
@@ -35,29 +31,19 @@ class ReadyEvidenceProvider:
             invalidation_price=None,
             source_ids=("local-ai-response-1",),
         )
-        return ProviderEnvelope(
-            self.provider_id, "local-ai-response-1", NOW, (evidence,)
-        )
+        return ProviderEnvelope(self.provider_id, "local-ai-response-1", NOW, (evidence,))
 
 
 class StaleEventProvider:
     provider_id = "calendar"
 
     def fetch(self, *, symbols, timeout_seconds):
-        return ProviderEnvelope(
-            self.provider_id,
-            "calendar-response-1",
-            NOW - timedelta(hours=1),
-            (),
-        )
+        return ProviderEnvelope(self.provider_id, "calendar-response-1", NOW - timedelta(hours=1), ())
 
 
 def test_runtime_provider_path_preserves_ai_evidence_and_blocks_stale_events(monkeypatch):
     gateway = ProviderGateway(
-        (
-            ProviderQualification("local-ai", True, 60),
-            ProviderQualification("calendar", True, 60),
-        ),
+        (ProviderQualification("local-ai", True, 60), ProviderQualification("calendar", True, 60)),
         sleep=lambda _: None,
     )
     runtime = object.__new__(ReadOnlyAgentRuntime)
