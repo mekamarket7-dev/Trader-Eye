@@ -11,7 +11,7 @@ from trader_eye_domain.market_data import BarTimeframe
 from trader_eye_domain.scenario import AgentEvidence, AgentOutcome, EvidenceQuality
 
 
-NOW = datetime(2026, 12, 26, 12, 0, tzinfo=timezone.utc)
+NOW = datetime.now(timezone.utc)
 
 
 class ReadyEvidenceProvider:
