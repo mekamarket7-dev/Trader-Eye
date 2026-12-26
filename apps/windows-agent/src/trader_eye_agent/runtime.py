@@ -18,6 +18,7 @@ from trader_eye_domain.regime import RegimeThresholds, classify_market_regime
 from trader_eye_domain.technical import calculate_technical_indicators
 from trader_eye_risk.policy import RiskPolicy
 from trader_eye_risk.broker_evidence import BrokerEvidenceRegistry
+from trader_eye_risk.cost_model import TradeCostInputs
 from trader_eye_risk.decision_pipeline import (
     TradeDecisionRequest,
     TradeDecisionResult,
@@ -214,9 +215,36 @@ class ReadOnlyAgentRuntime:
             )
             if session_allowed is None:
                 raise RuntimeError("BROKER_SESSION_CALENDAR_UNAVAILABLE_OR_STALE")
-            trusted_cost_inputs = replace(cost_profile.inputs, session_allowed=session_allowed)
             quote = self._broker.quote(symbol)
             symbol_spec = self._broker.symbol_spec(symbol)
+            terms = cost_profile.terms
+            trusted_cost_inputs = TradeCostInputs(
+                symbol=symbol,
+                direction=request.proposal.side,
+                account_currency=account.currency,
+                tick_value_currency=account.currency,
+                commission_currency=terms.commission_currency,
+                swap_currency=terms.swap_currency,
+                entry_price=request.proposal.entry_price,
+                stop_price=request.proposal.stop_loss,
+                target_price=request.proposal.target_price or request.proposal.entry_price,
+                volume_lots=symbol_spec.volume_min,
+                point_size=symbol_spec.point,
+                tick_size=symbol_spec.tick_size,
+                tick_value_loss_per_lot=symbol_spec.tick_value,
+                spread_points=0,
+                max_spread_points=int(policy.max_spread_points),
+                commission_per_lot_round_turn=terms.commission_per_lot_round_turn,
+                slippage_points_per_side=terms.slippage_points_per_side,
+                swap_cost_total=terms.swap_cost_total,
+                estimated_latency_ms=terms.estimated_latency_ms,
+                max_latency_ms=terms.max_latency_ms,
+                quote_age_ms=0,
+                max_quote_age_ms=terms.max_quote_age_ms,
+                session_allowed=session_allowed,
+                news_blackout_active=False,
+                minimum_net_reward_to_risk=terms.minimum_net_reward_to_risk,
+            )
             account_key = f"{account.server}|{account.login}"
             stored_bars = self._bar_store.load(
                 account_key, symbol, timeframe, request.bars[0].open_time_utc, now_utc
