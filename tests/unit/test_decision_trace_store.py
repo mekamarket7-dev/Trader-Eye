@@ -111,3 +111,9 @@ def test_chain_verification_detects_account_identity_tampering(tmp_path):
             "UPDATE decision_traces SET account_login = 999999 WHERE sequence = 1"
         )
     assert not store.verify_chain()
+
+
+
+def test_store_rejects_non_durable_in_memory_database():
+    with pytest.raises(ValueError, match="file-backed"):
+        SQLiteDecisionTraceStore(":memory:")
