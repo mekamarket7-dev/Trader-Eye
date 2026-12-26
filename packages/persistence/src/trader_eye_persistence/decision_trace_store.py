@@ -100,44 +100,51 @@ class SQLiteDecisionTraceStore:
             raise ValueError("decision trace hash does not match its canonical payload")
 
         with closing(self._connect()) as connection:
-            with connection:
-                self._ensure_schema(connection)
-                connection.commit()
+            self._ensure_schema(connection)
+            connection.commit()
+            try:
                 connection.execute("BEGIN IMMEDIATE")
-            existing = connection.execute(
-                """
-                SELECT account_login, payload_json, trace_hash
-                FROM decision_traces WHERE decision_id = ?
-                """,
-                (trace.decision_id,),
-            ).fetchone()
-            if existing is not None:
-                if existing != (account_login, payload_json, trace.trace_hash):
-                    raise ValueError("decision ID already exists with conflicting evidence")
-                return
+                existing = connection.execute(
+                    """
+                    SELECT account_login, payload_json, trace_hash
+                    FROM decision_traces WHERE decision_id = ?
+                    """,
+                    (trace.decision_id,),
+                ).fetchone()
+                if existing is not None:
+                    if existing != (account_login, payload_json, trace.trace_hash):
+                        raise ValueError(
+                            "decision ID already exists with conflicting evidence"
+                        )
+                    connection.commit()
+                    return
 
-            latest = connection.execute(
-                "SELECT chain_hash FROM decision_traces ORDER BY sequence DESC LIMIT 1"
-            ).fetchone()
-            previous_hash = latest[0] if latest is not None else _GENESIS
-            chain_hash = self._sha256(f"{previous_hash}\n{trace.trace_hash}")
-            connection.execute(
-                """
-                INSERT INTO decision_traces (
-                    account_login, decision_id, payload_json, trace_hash,
-                    previous_chain_hash, chain_hash
-                ) VALUES (?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    account_login,
-                    trace.decision_id,
-                    payload_json,
-                    trace.trace_hash,
-                    previous_hash,
-                    chain_hash,
-                ),
-            )
-
+                latest = connection.execute(
+                    "SELECT chain_hash FROM decision_traces "
+                    "ORDER BY sequence DESC LIMIT 1"
+                ).fetchone()
+                previous_hash = latest[0] if latest is not None else _GENESIS
+                chain_hash = self._sha256(f"{previous_hash}\n{trace.trace_hash}")
+                connection.execute(
+                    """
+                    INSERT INTO decision_traces (
+                        account_login, decision_id, payload_json, trace_hash,
+                        previous_chain_hash, chain_hash
+                    ) VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        account_login,
+                        trace.decision_id,
+                        payload_json,
+                        trace.trace_hash,
+                        previous_hash,
+                        chain_hash,
+                    ),
+                )
+                connection.commit()
+            except Exception:
+                connection.rollback()
+                raise
     def verify_chain(self) -> bool:
         """Return False for altered payloads, deleted rows, or broken chain links."""
         with closing(self._connect()) as connection:
