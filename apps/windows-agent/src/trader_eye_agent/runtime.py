@@ -1,6 +1,7 @@
 """Read-only snapshot runtime with local observation and reconciliation."""
 
 from dataclasses import asdict, replace
+import json
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any, Mapping, Sequence, cast
@@ -18,7 +19,7 @@ from trader_eye_domain.models import PositionSnapshot, SystemState
 from trader_eye_domain.market_data import BarTimeframe, OHLCBar
 from trader_eye_domain.scenario import AgentEvidence, synthesize_scenario
 from trader_eye_domain.multi_timeframe import TimeframeEvidence, evaluate_multi_timeframe
-from trader_eye_agent.school_analysis import build_timeframe_evidence
+from trader_eye_agent.school_analysis import build_timeframe_evidence, school_regime_fit
 from trader_eye_domain.event_risk import ScheduledMarketEvent, evaluate_event_risk
 from trader_eye_domain.replay import replay_bars
 from trader_eye_domain.price_action import analyze_price_action
@@ -323,10 +324,17 @@ class ReadOnlyAgentRuntime:
             required_schools=required_schools,
             minimum_independent_groups=minimum_independent_groups,
         )
-        if provider_failure_reasons:
-            scenario = replace(
-                scenario, limitations=scenario.limitations + provider_failure_reasons
-            )
+        evidence_audit = json.dumps(
+            _json_value([asdict(item) for item in agent_evidence]),
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        scenario = replace(
+            scenario,
+            limitations=scenario.limitations
+            + (f"ALL_AGENT_EVIDENCE_AUDIT_JSON={evidence_audit}",)
+            + provider_failure_reasons,
+        )
         multi_timeframe = evaluate_multi_timeframe(
             timeframe_evidence, now_utc=now_utc, required_timeframes=required_timeframes
         )
@@ -411,7 +419,11 @@ class ReadOnlyAgentRuntime:
             raise RuntimeError("MARKET_REGIME_CALIBRATION_UNAVAILABLE")
         active_regime = classify_market_regime(request.bars, thresholds).regime.value
         agent_evidence = tuple(
-            replace(item, regime=active_regime, regime_fit=True)
+            replace(
+                item,
+                regime=active_regime,
+                regime_fit=school_regime_fit(item.school, active_regime),
+            )
             for result in evidence_results
             if result.status is ProviderStatus.READY
             for item in result.items
