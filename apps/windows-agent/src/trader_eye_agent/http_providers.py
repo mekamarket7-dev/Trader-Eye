@@ -12,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode, urljoin
+from urllib.parse import urlencode, urljoin, urlsplit
 from urllib.request import Request, urlopen
 
 from trader_eye_agent.providers import ProviderEnvelope, ProviderTransientError
@@ -71,11 +71,13 @@ class OllamaEvidenceProvider:
             raise ValueError("Ollama model, school and independence group are required")
         if not 1 <= valid_for_seconds <= 3600:
             raise ValueError("valid_for_seconds must be between 1 and 3600")
-        if not base_url.startswith("http://127.0.0.1") and not base_url.startswith(
-            "http://localhost"
-        ):
-            if not base_url.startswith("https://"):
-                raise ValueError("remote Ollama endpoints must use HTTPS")
+        parsed_url = urlsplit(base_url)
+        if parsed_url.scheme not in {"http", "https"} or not parsed_url.hostname:
+            raise ValueError("Ollama endpoint must be an HTTP(S) URL")
+        if parsed_url.scheme == "http" and parsed_url.hostname not in {
+            "127.0.0.1", "localhost"
+        }:
+            raise ValueError("remote Ollama endpoints must use HTTPS")
         self.model = model
         self.school = school.strip().upper()
         self.independence_group = independence_group
@@ -190,6 +192,8 @@ class OllamaEvidenceProvider:
             direction = "NEUTRAL"
             invalidation = None
             evidence = evidence + ["ABSTAINED: model invalidation was absent or directionally invalid"]
+        if direction == "NEUTRAL":
+            invalidation = None
         outcome = AgentOutcome.READY if direction != "NEUTRAL" else AgentOutcome.ABSTAIN
         item = AgentEvidence(
             agent_id=f"ollama-{self.school.lower()}",
@@ -201,7 +205,7 @@ class OllamaEvidenceProvider:
             regime_fit=False,
             source_quality=EvidenceQuality.MEDIUM,
             as_of_utc=ordered[-1].close_time_utc,
-            valid_for_seconds=self.valid_for_seconds,
+            valid_for_seconds=max(self.valid_for_seconds, timeframe.seconds * 2),
             model_version=self.model_version,
             evidence=tuple(item[:300] for item in evidence),
             counter_evidence=tuple(item[:300] for item in counter),
