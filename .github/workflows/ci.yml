@@ -30,6 +30,9 @@ jobs:
         run: |
           python -m pip install --upgrade pip "setuptools>=84.1.0"
           python -m pip install -e ".[dev,policy]"
+      - name: Diagnostic Ruff formatting diff
+        shell: bash
+        run: ruff format --diff tests/unit/test_decision_pipeline.py || true
       - name: Check formatting of changed Python files
         shell: bash
         run: |
