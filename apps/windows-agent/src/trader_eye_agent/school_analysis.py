@@ -24,6 +24,17 @@ _SCHOOLS = {
 _ALGORITHM_VERSION = "closed-ohlc-schools-v1"
 
 
+def school_regime_fit(school: str, regime: str) -> bool:
+    """Explicitly constrain each rule family to regimes it was designed to inspect."""
+    compatible = {
+        "PRICE_ACTION": {"TRENDING", "BREAKOUT", "TRANSITION"},
+        "TREND_MOMENTUM": {"TRENDING", "BREAKOUT"},
+        "VOLATILITY_BREAKOUT": {"BREAKOUT", "HIGH_VOLATILITY"},
+        "FIBONACCI_RETRACEMENT": {"TRENDING", "BREAKOUT"},
+    }
+    return regime in compatible.get(school.strip().upper(), set())
+
+
 def _bar_fingerprint(bars: Sequence[OHLCBar], school: str) -> str:
     payload = {
         "algorithm": _ALGORITHM_VERSION,
