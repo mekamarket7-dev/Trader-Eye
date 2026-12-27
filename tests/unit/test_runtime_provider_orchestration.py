@@ -2,6 +2,7 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 from trader_eye_agent.providers import ProviderEnvelope, ProviderGateway, ProviderQualification
+from trader_eye_agent import runtime as runtime_module
 from trader_eye_agent.runtime import ReadOnlyAgentRuntime
 from trader_eye_domain.market_data import BarTimeframe
 from trader_eye_domain.scenario import AgentEvidence, AgentOutcome, EvidenceQuality
@@ -49,6 +50,12 @@ def test_runtime_provider_path_preserves_ai_evidence_and_blocks_stale_events(mon
         sleep=lambda _: None,
     )
     runtime = object.__new__(ReadOnlyAgentRuntime)
+    runtime._regime_thresholds = {"EURUSD|M5": object()}
+    monkeypatch.setattr(
+        runtime_module,
+        "classify_market_regime",
+        lambda *_args: SimpleNamespace(regime=SimpleNamespace(value="TRENDING")),
+    )
     captured = {}
 
     def fake_evaluate(request, **kwargs):
@@ -67,6 +74,7 @@ def test_runtime_provider_path_preserves_ai_evidence_and_blocks_stale_events(mon
         evidence_providers=(ReadyEvidenceProvider(),),
         event_provider=StaleEventProvider(),
         timeframe_evidence=(),
+        timeframe_bars={},
     )
 
     assert result == "decision-result"
