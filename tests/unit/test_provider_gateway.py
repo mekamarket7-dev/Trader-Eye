@@ -115,6 +115,17 @@ def test_transient_failure_retries_with_bounded_exponential_backoff():
     assert sleeps == [0.1]
 
 
+def test_fetch_timestamp_within_actual_provider_call_duration_is_accepted():
+    ticks = iter((0.0, 0.5))
+    envelope = ProviderEnvelope(
+        "free-local-model", "source-1", NOW + timedelta(seconds=0.4), (evidence(),)
+    )
+    provider = FakeEvidenceProvider([envelope])
+    result = collect(provider, gateway(monotonic=lambda: next(ticks)))
+    assert result.status is ProviderStatus.READY
+    assert result.attempts == 1
+
+
 def test_stale_response_is_rejected_without_retry():
     envelope = ProviderEnvelope(
         "free-local-model", "source-1", NOW - timedelta(seconds=61), ()
