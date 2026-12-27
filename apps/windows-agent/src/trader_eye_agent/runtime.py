@@ -463,8 +463,14 @@ class ReadOnlyAgentRuntime:
             if result.status is not ProviderStatus.READY
             for reason in result.reason_codes
         )
+        effective_required_timeframes = required_timeframes or self._bar_timeframes
+        available_timeframes = {item.timeframe for item in timeframe_evidence}
         if len(timeframe_evidence) < 2:
             provider_failures += ("MTF:INSUFFICIENT_CLOSED_TIMEFRAME_EVIDENCE",)
+        if effective_required_timeframes and not set(effective_required_timeframes).issubset(
+            available_timeframes
+        ):
+            provider_failures += ("MTF:REQUIRED_TIMEFRAME_EVIDENCE_MISSING",)
         event_result = provider_gateway.collect_events(
             event_provider, symbols=(symbol,), now_utc=now_utc
         )
@@ -484,7 +490,7 @@ class ReadOnlyAgentRuntime:
             event_feed_source_qualified=event_result.status is ProviderStatus.READY,
             event_feed_fetched_at_utc=event_result.fetched_at_utc,
             required_schools=required_schools,
-            required_timeframes=required_timeframes,
+            required_timeframes=effective_required_timeframes,
             minimum_independent_groups=minimum_independent_groups,
             max_event_feed_age_seconds=max_event_feed_age_seconds,
             pre_event_blackout_seconds=pre_event_blackout_seconds,
