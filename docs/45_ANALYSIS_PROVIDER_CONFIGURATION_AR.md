@@ -72,3 +72,11 @@ python scripts/qualify_mt5_readonly.py --symbols "EURUSD,GBPUSD,USDJPY" --timefr
 السكربت يختبر اتصال terminal، تطابق server/account currency، مواصفات الرمز، quote، تاريخ الشموع المغلقة، ثم shutdown/reinitialize والتحقق من ثبات هوية الحساب. لا يرسل أوامر تداول ولا يتضمن login في التقرير.
 
 نجاح هذا السكربت يثبت اتصالًا وقراءة وإعادة تهيئة محلية فقط. لا يثبت استعادة terminal crash أو network outage أو Windows sleep/resume؛ هذه تمارين يدوية على جهاز المشغل وتُوثق نتائجها منفصلة. لا أستطيع تشغيلها بدلًا من الجهاز الفعلي من بيئة GitHub.
+
+## حدود التغطية الحالية — لا تُعامل كمدارس منفذة
+
+النسخة الحالية تحتوي على المدارس الست المذكورة فقط. لا تدّعي تنفيذ Wyckoff أو Elliott Wave أو TPO/Profile أو Footprint/Delta؛ هذه تحتاج قواعد مستقلة وبيانات مناسبة، وخصوصًا لا يمكن اشتقاق TPO أو order-flow delta من OHLC وtick volume وحدهما.
+
+Finnhub adapter الحالي هو Economic Calendar للأحداث المجدولة، وليس خدمة headlines/breaking-news أو تحليل مفاجآت اقتصادية. توقيت الحدث المرسل UTC، بينما حداثة الـfeed في البوابة تقاس بوقت الجلب المحلي؛ يجب مراجعة مصدر التحديث والترخيص قبل إعلان qualification.
+
+Ollama يسجل اسم النموذج المهيأ في `model_version`، ولا يثبت digest غير قابل للتغيير تلقائيًا. يجب تثبيت model tag/digest ومراجعة النموذج على Windows قبل ضبط `TRADER_EYE_OLLAMA_QUALIFIED=true`. وحتى بعد ذلك لا يدخل LLM في quorum المستقل؛ دوره استشاري ومدقق فقط.
