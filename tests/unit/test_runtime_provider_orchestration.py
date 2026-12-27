@@ -130,6 +130,7 @@ def test_llm_evidence_is_audited_but_never_counts_as_independent_school(monkeypa
     )
     runtime = object.__new__(ReadOnlyAgentRuntime)
     runtime._regime_thresholds = {"EURUSD|M5": object()}
+    runtime._bar_timeframes = (BarTimeframe.M5, BarTimeframe.M15)
     monkeypatch.setattr(
         runtime_module,
         "classify_market_regime",
