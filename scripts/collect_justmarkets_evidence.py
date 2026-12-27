@@ -255,9 +255,9 @@ def main() -> int:
     args = parser.parse_args()
     if not 1 <= args.days <= 365:
         parser.error("--days must be between 1 and 365")
-    symbols = tuple(dict.fromkeys(
-        item.strip().upper() for item in args.symbols.split(",") if item.strip()
-    ))
+    symbols = tuple(
+        dict.fromkeys(item.strip().upper() for item in args.symbols.split(",") if item.strip())
+    )
     if not symbols:
         parser.error("at least one exact broker symbol is required")
     try:
