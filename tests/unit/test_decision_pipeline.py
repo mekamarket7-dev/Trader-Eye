@@ -20,6 +20,7 @@ from trader_eye_domain.multi_timeframe import (
 from trader_eye_agent.school_analysis import build_timeframe_evidence
 from trader_eye_domain.scenario import (
     AgentEvidence,
+    AgentOutcome,
     EvidenceQuality,
     ScenarioStatus,
     ScenarioSynthesisReport,
