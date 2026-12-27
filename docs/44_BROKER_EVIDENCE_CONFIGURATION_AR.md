@@ -90,8 +90,8 @@ python scripts/collect_justmarkets_evidence.py --symbols "EURUSD,GBPUSD,USDJPY" 
 - يجب أن تكون منصة MT5 مفتوحة ومسجلة الدخول على `JustMarkets-Demo` وعملة الحساب USD.
 - مرر أسماء الرموز كما تظهر حرفيًا في نافذة Market Watch، بما في ذلك suffix إن وجد.
 - يجمع السكربت مواصفات الرمز، tick values، swap long/short/mode، quotes، عينة عمولات/سواب من deals التاريخية، ومقارنات أولية بين أسعار order history وdeal fills، واستجابات جلسات MT5 الخام.
-- لا يصدّر رقم الحساب أو بيانات اعتماد، ولا يستدعي `order_send` أو `order_modify` أو `order_close`.
-- الملف الناتج **دليل خام غير مؤهل** وليس `broker-evidence.json`. لا يستخدم مباشرة في runtime.
+- لا يصدّر رقم الحساب أو بيانات اعتماد أو أرقام tickets، ولا يستدعي `order_send` أو `order_modify` أو `order_close`. عدم وجود history لا يمنع جمع مواصفات الرمز والجلسات؛ يسجل عينة تاريخية صفرية.
+- الملف الناتج يتضمن `report_sha256` وsource ID، لكنه **دليل خام غير مؤهل** وليس `broker-evidence.json`. لا يستخدم مباشرة في runtime.
 - زمن قراءة quote ليس execution latency. فروق order/deal أسعار تاريخية مجرد مرشحات slippage تحتاج مراجعة semantics والربط وحجم العينة؛ لا تعتبر معايرة. جلسات MT5 الخام لم تُحوّل إلى UTC/DST؛ لذلك لا يجوز تحويلها إلى session calendar قبل توثيق timezone والخادم والتوقيت الصيفي والعطلات.
 - عمولات deals التاريخية ومبالغ swap المشاهدة ليست بديلًا عن جدول التعرفة ولا نموذج swap حسب الاتجاه والمدة ويوم rollover.
 
