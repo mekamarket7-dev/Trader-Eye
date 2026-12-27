@@ -52,6 +52,7 @@ def test_runtime_provider_path_preserves_ai_evidence_and_blocks_stale_events(mon
     )
     runtime = object.__new__(ReadOnlyAgentRuntime)
     runtime._regime_thresholds = {"EURUSD|M5": object()}
+    runtime._bar_timeframes = (BarTimeframe.M5, BarTimeframe.M15)
     monkeypatch.setattr(
         runtime_module,
         "classify_market_regime",
