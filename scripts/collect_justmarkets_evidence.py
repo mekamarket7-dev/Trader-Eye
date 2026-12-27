@@ -5,6 +5,7 @@ Run only on the Windows machine with the logged-in JustMarkets Demo terminal.
 The report deliberately marks latency, slippage and UTC session conversion as
 unqualified; it never invents those values or writes the trusted registry.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -48,31 +49,27 @@ def _session_observations(mt5: Any, symbol: str) -> list[dict[str, Any]]:
             try:
                 session = lookup(symbol, weekday, session_index)
             except Exception as exc:
-                result.append({
-                    "weekday": weekday,
-                    "session_index": session_index,
-                    "error": type(exc).__name__,
-                })
+                result.append(
+                    {
+                        "weekday": weekday,
+                        "session_index": session_index,
+                        "error": type(exc).__name__,
+                    }
+                )
                 break
             if session is None:
                 break
-            result.append({
-                "weekday": weekday,
-                "session_index": session_index,
-                "raw_session": repr(session),
-            })
+            result.append(
+                {"weekday": weekday, "session_index": session_index, "raw_session": repr(session)}
+            )
     return result
 
 
-def collect(
-    symbols: tuple[str, ...], days: int, expected_server: str
-) -> dict[str, Any]:
+def collect(symbols: tuple[str, ...], days: int, expected_server: str) -> dict[str, Any]:
     try:
         import MetaTrader5 as mt5
     except ImportError as exc:
-        raise RuntimeError(
-            "Install MetaTrader5 on Windows in the agent environment"
-        ) from exc
+        raise RuntimeError("Install MetaTrader5 on Windows in the agent environment") from exc
 
     if not mt5.initialize():
         raise RuntimeError(f"MT5 initialize failed: {mt5.last_error()}")
@@ -86,9 +83,7 @@ def collect(
                 f"Expected server {expected_server!r}, connected to {account.server!r}"
             )
         if str(account.currency).upper() != "USD":
-            raise RuntimeError(
-                f"Expected USD account currency, got {account.currency!r}"
-            )
+            raise RuntimeError(f"Expected USD account currency, got {account.currency!r}")
 
         end = datetime.now(timezone.utc)
         start = end - timedelta(days=days)
@@ -115,18 +110,12 @@ def collect(
                     "CANDIDATE_HISTORICAL_COMPARISONS_ONLY; review MT5 order/deal "
                     "semantics before calibration"
                 ),
-                "session_timezone": (
-                    "UNQUALIFIED; raw MT5 session values retained without UTC/DST "
-                    "conversion"
-                ),
+                "session_timezone": ("UNQUALIFIED; raw MT5 session values retained without UTC/DST conversion"),
                 "swap_model": (
                     "OBSERVATIONS_ONLY; direction, holding duration and rollover "
                     "schedule require review"
                 ),
-                "commission_model": (
-                    "OBSERVATIONS_ONLY; deal-level commission samples are not a "
-                    "broker tariff"
-                ),
+                "commission_model": ("OBSERVATIONS_ONLY; deal-level commission samples are not a broker tariff"),
             },
             "safety": {
                 "order_send_called": False,
@@ -138,25 +127,17 @@ def collect(
         for symbol in symbols:
             info = mt5.symbol_info(symbol)
             if info is None:
-                raise RuntimeError(
-                    f"MT5 symbol_info({symbol}) failed: {mt5.last_error()}"
-                )
+                raise RuntimeError(f"MT5 symbol_info({symbol}) failed: {mt5.last_error()}")
             tick_started = time.perf_counter()
             tick = mt5.symbol_info_tick(symbol)
             read_latency_ms = round((time.perf_counter() - tick_started) * 1000, 3)
             if tick is None:
-                raise RuntimeError(
-                    f"MT5 quote unavailable for {symbol}: {mt5.last_error()}"
-                )
-            deals = _history_or_empty(
-                mt5, mt5.history_deals_get(start, end), "history_deals_get"
-            )
+                raise RuntimeError(f"MT5 quote unavailable for {symbol}: {mt5.last_error()}")
+            deals = _history_or_empty(mt5, mt5.history_deals_get(start, end), "history_deals_get")
             orders = _history_or_empty(
                 mt5, mt5.history_orders_get(start, end), "history_orders_get"
             )
-            symbol_deals = [
-                deal for deal in deals if str(getattr(deal, "symbol", "")) == symbol
-            ]
+            symbol_deals = [deal for deal in deals if str(getattr(deal, "symbol", "")) == symbol]
             symbol_orders = [
                 order for order in orders if str(getattr(order, "symbol", "")) == symbol
             ]
@@ -181,35 +162,34 @@ def collect(
                     continue
                 setup_msc = int(getattr(order, "time_setup_msc", 0) or 0)
                 done_msc = int(getattr(order, "time_done_msc", 0) or 0)
-                fill_comparisons.append({
-                    "side": side,
-                    "volume_lots": str(Decimal(str(deal.volume))),
-                    "order_price_open": str(Decimal(str(order.price_open))),
-                    "deal_fill_price": str(Decimal(str(deal.price))),
-                    "candidate_adverse_slippage_points": str(adverse_points),
-                    "order_setup_time_msc": setup_msc,
-                    "order_done_time_msc": done_msc,
-                    "broker_order_lifecycle_ms": (
-                        done_msc - setup_msc
-                        if setup_msc > 0 and done_msc >= setup_msc
-                        else None
-                    ),
-                    "qualification": (
-                        "CANDIDATE_ONLY; verify market-order semantics "
-                        "and order/deal linkage"
-                    ),
-                })
+                fill_comparisons.append(
+                    {
+                        "side": side,
+                        "volume_lots": str(Decimal(str(deal.volume))),
+                        "order_price_open": str(Decimal(str(order.price_open))),
+                        "deal_fill_price": str(Decimal(str(deal.price))),
+                        "candidate_adverse_slippage_points": str(adverse_points),
+                        "order_setup_time_msc": setup_msc,
+                        "order_done_time_msc": done_msc,
+                        "broker_order_lifecycle_ms": (
+                            done_msc - setup_msc
+                            if setup_msc > 0 and done_msc >= setup_msc
+                            else None
+                        ),
+                        "qualification": (
+                            "CANDIDATE_ONLY; verify market-order semantics and order/deal linkage"
+                        ),
+                    }
+                )
             commission_total = sum(
                 (Decimal(str(getattr(deal, "commission", 0))) for deal in symbol_deals),
                 Decimal("0"),
             )
             swap_total = sum(
-                (Decimal(str(getattr(deal, "swap", 0))) for deal in symbol_deals),
-                Decimal("0"),
+                (Decimal(str(getattr(deal, "swap", 0))) for deal in symbol_deals), Decimal("0"),
             )
             volume_total = sum(
-                (Decimal(str(getattr(deal, "volume", 0))) for deal in symbol_deals),
-                Decimal("0"),
+                (Decimal(str(getattr(deal, "volume", 0))) for deal in symbol_deals), Decimal("0"),
             )
             result["symbols"][symbol] = {
                 "description": str(getattr(info, "description", "")),
@@ -249,10 +229,7 @@ def collect(
                     "swap_sum_account_currency": str(swap_total),
                     "fee_sum_account_currency": str(
                         sum(
-                            (
-                                Decimal(str(getattr(deal, "fee", 0)))
-                                for deal in symbol_deals
-                            ),
+                            (Decimal(str(getattr(deal, "fee", 0))) for deal in symbol_deals),
                             Decimal("0"),
                         )
                     ),
@@ -261,9 +238,7 @@ def collect(
             }
         canonical = json.dumps(result, sort_keys=True, separators=(",", ":")).encode()
         result["report_sha256"] = hashlib.sha256(canonical).hexdigest()
-        result["source_ids"] = [
-            f"mt5-read-only-terminal:{result['captured_at_utc']}"
-        ]
+        result["source_ids"] = [f"mt5-read-only-terminal:{result['captured_at_utc']}"]
         return result
     finally:
         mt5.shutdown()
@@ -271,14 +246,11 @@ def collect(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--symbols", required=True, help="Exact MT5 symbols, comma-separated"
-    )
+    parser.add_argument("--symbols", required=True, help="Exact MT5 symbols, comma-separated")
     parser.add_argument("--days", type=int, default=90)
     parser.add_argument("--output", default="runtime/justmarkets-raw-evidence.json")
     parser.add_argument(
-        "--expected-server",
-        default=os.getenv("TRADER_EYE_EXPECTED_MT5_SERVER", "JustMarkets-Demo"),
+        "--expected-server", default=os.getenv("TRADER_EYE_EXPECTED_MT5_SERVER", "JustMarkets-Demo")
     )
     args = parser.parse_args()
     if not 1 <= args.days <= 365:
@@ -298,10 +270,7 @@ def main() -> int:
         print("QUALIFICATION: NOT READY — review source data and resolve explicit gaps.")
         return 0
     except Exception as exc:
-        print(
-            f"Evidence collection failed: {type(exc).__name__}: {exc}",
-            file=sys.stderr,
-        )
+        print(f"Evidence collection failed: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 1
 
 
