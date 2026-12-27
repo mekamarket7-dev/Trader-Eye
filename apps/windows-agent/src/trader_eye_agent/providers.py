@@ -192,11 +192,12 @@ class ProviderGateway:
                     return self._failure(
                         ProviderStatus.INVALID, provider_id, "PROVIDER_TIMESTAMP_INVALID", attempt
                     )
-                age = (now_utc - fetched_at).total_seconds()
-                if age < 0:
+                future_offset = (fetched_at - now_utc).total_seconds()
+                if future_offset > elapsed + 0.25:
                     return self._failure(
                         ProviderStatus.INVALID, provider_id, "PROVIDER_TIMESTAMP_IN_FUTURE", attempt
                     )
+                age = max(0.0, -future_offset)
                 if age > qualification.max_age_seconds:
                     return ProviderCollection(
                         ProviderStatus.STALE, provider_id, envelope.source_id, fetched_at, (),
