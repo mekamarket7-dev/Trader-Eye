@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 import hashlib
-from dataclasses import replace
 import json
+from dataclasses import replace
 from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Sequence
@@ -293,6 +293,12 @@ class DeterministicSchoolProvider:
                 f"BB_LOWER={indicators.bollinger_lower}", f"ATR={indicators.atr}",
             )
 
+        if invalidation is None:
+            return _abstain(
+                agent_id=agent_id, school=school, group=group,
+                model_version=version, as_of_utc=as_of, source_id=source_id,
+                reason="DIRECTIONAL_EVIDENCE_WITHOUT_INVALIDATION",
+            )
         if direction == "BULLISH" and invalidation >= bars[-1].close:
             return _abstain(
                 agent_id=agent_id, school=school, group=group,
