@@ -47,11 +47,13 @@ def qualify(
         account = adapter.account_snapshot()
         if account.server != expected_server:
             raise RuntimeError(
-                f"connected server {account.server!r} differs from expected {expected_server!r}"
+                "connected server "
+                f"{account.server!r} differs from expected {expected_server!r}"
             )
         if account.currency.upper() != expected_currency.upper():
             raise RuntimeError(
-                f"account currency {account.currency!r} differs from expected {expected_currency!r}"
+                "account currency "
+                f"{account.currency!r} differs from expected {expected_currency!r}"
             )
         identity = (account.login, account.server, account.currency)
         report["broker_server"] = account.server
@@ -63,16 +65,21 @@ def qualify(
             quote_started = perf_counter()
             quote = adapter.quote(symbol)
             quote_read_ms = round((perf_counter() - quote_started) * 1000, 3)
-            quote_age_ms = int(datetime.now(timezone.utc).timestamp() * 1000) - quote.time_msc
+            quote_age_ms = (
+                int(datetime.now(timezone.utc).timestamp() * 1000) - quote.time_msc
+            )
             if quote.ask <= quote.bid or quote.bid <= 0:
                 raise RuntimeError(f"invalid bid/ask returned for {symbol}")
             if spec.point <= 0 or spec.tick_size <= 0 or spec.tick_value <= 0:
-                raise RuntimeError(f"missing point/tick/tick-value-loss specification for {symbol}")
+                raise RuntimeError(
+                    f"missing point/tick/tick-value-loss specification for {symbol}"
+                )
             bars_by_frame: dict[str, object] = {}
             for timeframe in timeframes:
                 bars = adapter.history_bars(symbol, timeframe, begin, end)
                 closed_bars = tuple(
-                    item for item in bars
+                    item
+                    for item in bars
                     if item.close_time_utc <= datetime.now(timezone.utc)
                 )
                 bars_by_frame[timeframe.value] = {
@@ -146,21 +153,30 @@ def main() -> int:
     args = parser.parse_args()
     if not 1 <= args.days <= 365:
         parser.error("--days must be between 1 and 365")
-    symbols = tuple(dict.fromkeys(
-        item.strip().upper() for item in args.symbols.split(",") if item.strip()
-    ))
+    symbols = tuple(
+        dict.fromkeys(
+            item.strip().upper()
+            for item in args.symbols.split(",")
+            if item.strip()
+        )
+    )
     try:
-        timeframes = tuple(dict.fromkeys(
-            BarTimeframe(item.strip().upper())
-            for item in args.timeframes.split(",") if item.strip()
-        ))
+        timeframes = tuple(
+            dict.fromkeys(
+                BarTimeframe(item.strip().upper())
+                for item in args.timeframes.split(",")
+                if item.strip()
+            )
+        )
     except ValueError as exc:
         parser.error(str(exc))
     if not symbols or len(timeframes) < 2:
         parser.error("provide symbols and at least two supported timeframes")
     try:
         report = qualify(
-            symbols, timeframes, days=args.days,
+            symbols,
+            timeframes,
+            days=args.days,
             expected_server=args.expected_server,
             expected_currency=args.expected_currency,
         )
