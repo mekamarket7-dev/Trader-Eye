@@ -5,11 +5,26 @@ import pytest
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
-from trader_eye_domain.event_risk import EventRiskReport, EventRiskStatus
+from trader_eye_domain.event_risk import (
+    EventRiskReport,
+    EventRiskStatus,
+    evaluate_event_risk,
+)
 from trader_eye_domain.market_data import BarTimeframe, OHLCBar
 from trader_eye_domain.models import AccountSnapshot, QuoteSnapshot, SymbolSpec
-from trader_eye_domain.multi_timeframe import MultiTimeframeReport, MultiTimeframeStatus
-from trader_eye_domain.scenario import ScenarioStatus, ScenarioSynthesisReport
+from trader_eye_domain.multi_timeframe import (
+    MultiTimeframeReport,
+    MultiTimeframeStatus,
+    evaluate_multi_timeframe,
+)
+from trader_eye_agent.school_analysis import build_timeframe_evidence
+from trader_eye_domain.scenario import (
+    AgentEvidence,
+    EvidenceQuality,
+    ScenarioStatus,
+    ScenarioSynthesisReport,
+    synthesize_scenario,
+)
 from trader_eye_risk.assessment import TradeProposal
 from trader_eye_risk.cost_model import TradeCostInputs
 from trader_eye_risk.decision_pipeline import (
@@ -370,3 +385,150 @@ def test_cost_currency_mismatch_is_safe_hold_without_fx_conversion():
     result = evaluate_trade_decision(replace(selected, cost_inputs=costs))
     assert result.outcome is TradeDecisionOutcome.SAFE_HOLD
     assert result.reason_codes == ("COMMISSION_CURRENCY_MISMATCH",)
+
+
+
+def test_closed_broker_bars_analysis_mtf_news_and_audit_form_one_review_only_decision():
+    now = datetime.now(timezone.utc)
+    selected = request()
+    policy = replace(
+        selected.policy,
+        issued_at_utc=now - timedelta(minutes=1),
+        expires_at_utc=now + timedelta(hours=1),
+    )
+    account = replace(selected.account, captured_at_utc=now)
+    quote = replace(
+        selected.quote,
+        bid=Decimal("1.10000"),
+        ask=Decimal("1.10010"),
+        time_msc=int(now.timestamp() * 1000),
+        captured_at_utc=now,
+    )
+    symbol_spec = replace(selected.symbol_spec, captured_at_utc=now)
+    risk_state = replace(selected.account_risk_state, calculated_at_utc=now)
+    proposal = replace(
+        selected.proposal,
+        entry_price=quote.ask,
+        stop_loss=Decimal("1.09510"),
+        target_price=Decimal("1.11010"),
+        observed_at_utc=now,
+    )
+
+    bars_by_timeframe = {}
+    for timeframe in (BarTimeframe.M5, BarTimeframe.M15):
+        bars = []
+        for index in range(60):
+            opened = now - timeframe.duration * (60 - index)
+            price = Decimal("1.10000") + Decimal(index) * Decimal("0.000005")
+            close = price + Decimal("0.00001")
+            bars.append(
+                OHLCBar(
+                    symbol="EURUSD",
+                    timeframe=timeframe,
+                    open_time_utc=opened,
+                    open=price,
+                    high=close + Decimal("0.00001"),
+                    low=price - Decimal("0.00001"),
+                    close=close,
+                    tick_volume=100 + index,
+                    spread_points=10,
+                    real_volume=0,
+                    captured_at_utc=now,
+                    source="MT5",
+                )
+            )
+        bars_by_timeframe[timeframe] = tuple(bars)
+
+    m5_bars = bars_by_timeframe[BarTimeframe.M5]
+    evidence = (
+        AgentEvidence(
+            agent_id="price-action-school",
+            school="PRICE_ACTION",
+            outcome=AgentOutcome.READY,
+            direction="BULLISH",
+            independence_group="deterministic:price-action",
+            regime="TRENDING",
+            regime_fit=True,
+            source_quality=EvidenceQuality.HIGH,
+            as_of_utc=now,
+            valid_for_seconds=600,
+            model_version="school-v1",
+            evidence=("confirmed higher-high and higher-low",),
+            counter_evidence=("no tick-level order-flow source",),
+            invalidation_price=Decimal("1.09500"),
+            source_ids=("derived:price-action:fixture",),
+        ),
+        AgentEvidence(
+            agent_id="momentum-school",
+            school="TREND_MOMENTUM",
+            outcome=AgentOutcome.READY,
+            direction="BULLISH",
+            independence_group="deterministic:trend-momentum",
+            regime="TRENDING",
+            regime_fit=True,
+            source_quality=EvidenceQuality.MEDIUM,
+            as_of_utc=now,
+            valid_for_seconds=600,
+            model_version="school-v1",
+            evidence=("EMA and MACD momentum aligned",),
+            counter_evidence=(),
+            invalidation_price=Decimal("1.09600"),
+            source_ids=("derived:trend-momentum:fixture",),
+        ),
+    )
+    scenario = synthesize_scenario(
+        evidence,
+        active_regime="TRENDING",
+        now_utc=now,
+        minimum_independent_groups=2,
+    )
+    mtf = evaluate_multi_timeframe(
+        build_timeframe_evidence(
+            bars_by_timeframe, symbol="EURUSD", now_utc=now
+        ),
+        now_utc=now,
+        required_timeframes=(BarTimeframe.M5, BarTimeframe.M15),
+    )
+    event = evaluate_event_risk(
+        symbol="EURUSD",
+        events=(),
+        feed_source="qualified-fixture-calendar",
+        feed_source_qualified=True,
+        fetched_at_utc=now,
+        now_utc=now,
+    )
+    trace_recorder = MemoryTraceRecorder()
+    end_to_end_request = replace(
+        selected,
+        policy=policy,
+        account=account,
+        quote=quote,
+        symbol_spec=symbol_spec,
+        account_risk_state=risk_state,
+        proposal=proposal,
+        bars=m5_bars,
+        expected_bar_open_times_utc=tuple(
+            item.open_time_utc for item in m5_bars
+        ),
+        scenario=scenario,
+        multi_timeframe=mtf,
+        event_risk=event,
+        now_utc=now,
+        trace_recorder=trace_recorder,
+    )
+
+    result = evaluate_trade_decision(end_to_end_request)
+
+    assert scenario.status.value == "CANDIDATE"
+    assert mtf.status is MultiTimeframeStatus.ALIGNED
+    assert event.status is EventRiskStatus.CLEAR
+    assert result.outcome is TradeDecisionOutcome.ELIGIBLE_FOR_DEMO_REVIEW
+    assert result.trace_persisted is True
+    assert len(trace_recorder.traces) == 1
+    assert result.trace.market_data_quality_json is not None
+    assert result.trace.bar_series_quality_json is not None
+    assert result.trace.risk_cost_evidence_json is not None
+    assert result.trace.gate_results[-1] == (
+        "execution_authority",
+        "READ_ONLY_NO_ORDER_PERMISSION",
+    )
