@@ -7,7 +7,6 @@ import json
 import os
 import sys
 from datetime import datetime, timedelta, timezone
-from decimal import Decimal
 from pathlib import Path
 from time import perf_counter
 
