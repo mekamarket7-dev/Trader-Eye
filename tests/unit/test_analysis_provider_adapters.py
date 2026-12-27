@@ -188,7 +188,7 @@ def test_provider_bundle_never_auto_qualifies_external_services():
             "TRADER_EYE_FINNHUB_TOKEN": "fixture-token",
         }
     )
-    assert len(bundle.evidence_providers) == 5
+    assert len(bundle.evidence_providers) == 7
     assert any("ollama:" in item and "disabled-unqualified" in item for item in bundle.qualification_summary)
     assert any("finnhub-economic-calendar:disabled-unqualified" == item for item in bundle.qualification_summary)
     result = bundle.gateway.collect_events(
@@ -204,3 +204,6 @@ def test_school_regime_compatibility_is_explicit_and_ai_is_not_a_regime_authorit
     assert school_regime_fit("TREND_MOMENTUM", "RANGING") is False
     assert school_regime_fit("VOLATILITY_BREAKOUT", "HIGH_VOLATILITY") is True
     assert school_regime_fit("AI_TECHNICAL_REVIEW", "TRENDING") is False
+    assert school_regime_fit("RANGE_MEAN_REVERSION", "RANGING") is True
+    assert school_regime_fit("RANGE_MEAN_REVERSION", "TRENDING") is False
+    assert school_regime_fit("SMC_LIQUIDITY_SWEEP", "TRANSITION") is True
