@@ -54,11 +54,15 @@ def _session_observations(mt5: Any, symbol: str) -> list[dict[str, Any]]:
     return result
 
 
-def collect(symbols: tuple[str, ...], days: int, expected_server: str) -> dict[str, Any]:
+def collect(
+    symbols: tuple[str, ...], days: int, expected_server: str
+) -> dict[str, Any]:
     try:
         import MetaTrader5 as mt5
     except ImportError as exc:
-        raise RuntimeError("Install MetaTrader5 on Windows in the agent environment") from exc
+        raise RuntimeError(
+            "Install MetaTrader5 on Windows in the agent environment"
+        ) from exc
 
     if not mt5.initialize():
         raise RuntimeError(f"MT5 initialize failed: {mt5.last_error()}")
@@ -72,7 +76,9 @@ def collect(symbols: tuple[str, ...], days: int, expected_server: str) -> dict[s
                 f"Expected server {expected_server!r}, connected to {account.server!r}"
             )
         if str(account.currency).upper() != "USD":
-            raise RuntimeError(f"Expected USD account currency, got {account.currency!r}")
+            raise RuntimeError(
+                f"Expected USD account currency, got {account.currency!r}"
+            )
 
         end = datetime.now(timezone.utc)
         start = end - timedelta(days=days)
@@ -107,12 +113,16 @@ def collect(symbols: tuple[str, ...], days: int, expected_server: str) -> dict[s
         for symbol in symbols:
             info = mt5.symbol_info(symbol)
             if info is None:
-                raise RuntimeError(f"MT5 symbol_info({symbol}) failed: {mt5.last_error()}")
+                raise RuntimeError(
+                    f"MT5 symbol_info({symbol}) failed: {mt5.last_error()}"
+                )
             tick_started = time.perf_counter()
             tick = mt5.symbol_info_tick(symbol)
             read_latency_ms = round((time.perf_counter() - tick_started) * 1000, 3)
             if tick is None:
-                raise RuntimeError(f"MT5 quote unavailable for {symbol}: {mt5.last_error()}")
+                raise RuntimeError(
+                    f"MT5 quote unavailable for {symbol}: {mt5.last_error()}"
+                )
             deals = mt5.history_deals_get(start, end)
             if deals is None:
                 raise RuntimeError(f"MT5 history_deals_get failed: {mt5.last_error()}")
@@ -155,10 +165,13 @@ def collect(symbols: tuple[str, ...], days: int, expected_server: str) -> dict[s
                     "order_setup_time_msc": setup_msc,
                     "order_done_time_msc": done_msc,
                     "broker_order_lifecycle_ms": (
-                        done_msc - setup_msc if setup_msc > 0 and done_msc >= setup_msc else None
+                        done_msc - setup_msc
+                        if setup_msc > 0 and done_msc >= setup_msc
+                        else None
                     ),
                     "qualification": (
-                        "CANDIDATE_ONLY; verify market-order semantics and order/deal linkage"
+                        "CANDIDATE_ONLY; verify market-order semantics "
+                        "and order/deal linkage"
                     ),
                 })
             commission_total = sum(
@@ -209,10 +222,15 @@ def collect(symbols: tuple[str, ...], days: int, expected_server: str) -> dict[s
                     "volume_sum_lots": str(volume_total),
                     "commission_sum_account_currency": str(commission_total),
                     "swap_sum_account_currency": str(swap_total),
-                    "fee_sum_account_currency": str(sum(
-                        (Decimal(str(getattr(deal, "fee", 0))) for deal in symbol_deals),
-                        Decimal("0"),
-                    )),
+                    "fee_sum_account_currency": str(
+                        sum(
+                            (
+                                Decimal(str(getattr(deal, "fee", 0)))
+                                for deal in symbol_deals
+                            ),
+                            Decimal("0"),
+                        )
+                    ),
                 },
                 "raw_trade_sessions": _session_observations(mt5, symbol),
             }
@@ -228,7 +246,9 @@ def collect(symbols: tuple[str, ...], days: int, expected_server: str) -> dict[s
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--symbols", required=True, help="Exact MT5 symbols, comma-separated")
+    parser.add_argument(
+        "--symbols", required=True, help="Exact MT5 symbols, comma-separated"
+    )
     parser.add_argument("--days", type=int, default=90)
     parser.add_argument("--output", default="runtime/justmarkets-raw-evidence.json")
     parser.add_argument(
@@ -253,7 +273,10 @@ def main() -> int:
         print("QUALIFICATION: NOT READY — review source data and resolve explicit gaps.")
         return 0
     except Exception as exc:
-        print(f"Evidence collection failed: {type(exc).__name__}: {exc}", file=sys.stderr)
+        print(
+            f"Evidence collection failed: {type(exc).__name__}: {exc}",
+            file=sys.stderr,
+        )
         return 1
 
 
