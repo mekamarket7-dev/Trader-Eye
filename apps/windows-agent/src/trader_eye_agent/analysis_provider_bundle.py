@@ -79,21 +79,21 @@ def build_analysis_provider_bundle(
     ollama_model = env.get("TRADER_EYE_OLLAMA_MODEL", "").strip()
     ollama_qualified = env.get("TRADER_EYE_OLLAMA_QUALIFIED", "false").strip().lower() == "true"
     if ollama_model:
-        provider = OllamaEvidenceProvider(
+        ollama_provider = OllamaEvidenceProvider(
             model=ollama_model,
             school=env.get("TRADER_EYE_OLLAMA_SCHOOL", "AI_TECHNICAL_REVIEW"),
             independence_group=f"ollama-model:{ollama_model}",
             base_url=env.get("TRADER_EYE_OLLAMA_URL", "http://127.0.0.1:11434/"),
         )
-        evidence.append(provider)
+        evidence.append(ollama_provider)
         qualifications.append(
             ProviderQualification(
-                provider.provider_id, ollama_qualified, max_age_seconds=180,
+                ollama_provider.provider_id, ollama_qualified, max_age_seconds=180,
                 timeout_seconds=8.0, max_attempts=2, retry_backoff_seconds=0.25,
             )
         )
         summary.append(
-            f"{provider.provider_id}:"
+            f"{ollama_provider.provider_id}:"
             f"{'qualified-by-operator' if ollama_qualified else 'disabled-unqualified'}"
         )
     else:
