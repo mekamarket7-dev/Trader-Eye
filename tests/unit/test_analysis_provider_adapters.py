@@ -9,6 +9,7 @@ from trader_eye_agent.providers import ProviderStatus
 from trader_eye_agent.school_analysis import (
     DeterministicSchoolProvider,
     build_timeframe_evidence,
+    school_regime_fit,
 )
 from trader_eye_domain.market_data import BarTimeframe, OHLCBar
 from trader_eye_domain.scenario import AgentOutcome
@@ -195,3 +196,11 @@ def test_provider_bundle_never_auto_qualifies_external_services():
     )
     assert result.status is ProviderStatus.UNQUALIFIED
     assert result.items == ()
+
+
+
+def test_school_regime_compatibility_is_explicit_and_ai_is_not_a_regime_authority():
+    assert school_regime_fit("TREND_MOMENTUM", "TRENDING") is True
+    assert school_regime_fit("TREND_MOMENTUM", "RANGING") is False
+    assert school_regime_fit("VOLATILITY_BREAKOUT", "HIGH_VOLATILITY") is True
+    assert school_regime_fit("AI_TECHNICAL_REVIEW", "TRENDING") is False
