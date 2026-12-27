@@ -245,8 +245,11 @@ def test_provider_bundle_never_auto_qualifies_external_services():
         }
     )
     assert len(bundle.evidence_providers) == 7
-    assert any("ollama:" in item and "disabled-unqualified" in item for item in bundle.qualification_summary)
-    assert any("finnhub-economic-calendar:disabled-unqualified" == item for item in bundle.qualification_summary)
+    assert any(
+        "ollama:" in item and "disabled-unqualified" in item
+        for item in bundle.qualification_summary
+    )
+    assert "finnhub-economic-calendar:disabled-unqualified" in bundle.qualification_summary
     result = bundle.gateway.collect_events(
         bundle.event_provider, symbols=("EURUSD",), now_utc=NOW
     )
