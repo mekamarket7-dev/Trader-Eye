@@ -93,7 +93,8 @@ def build_analysis_provider_bundle(
             )
         )
         summary.append(
-            f"{provider.provider_id}:{'qualified-by-operator' if ollama_qualified else 'disabled-unqualified'}"
+            f"{provider.provider_id}:"
+            f"{'qualified-by-operator' if ollama_qualified else 'disabled-unqualified'}"
         )
     else:
         summary.append("ollama:not-configured")
