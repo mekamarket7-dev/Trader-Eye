@@ -473,10 +473,7 @@ def test_closed_broker_bars_analysis_mtf_news_and_audit_form_one_review_only_dec
         ),
     )
     scenario = synthesize_scenario(
-        evidence,
-        active_regime="TRENDING",
-        now_utc=now,
-        minimum_independent_groups=2,
+        evidence, active_regime="TRENDING", now_utc=now, minimum_independent_groups=2
     )
     mtf = evaluate_multi_timeframe(
         build_timeframe_evidence(bars_by_timeframe, symbol="EURUSD", now_utc=now),
@@ -520,7 +517,4 @@ def test_closed_broker_bars_analysis_mtf_news_and_audit_form_one_review_only_dec
     assert result.trace.market_data_quality_json is not None
     assert result.trace.bar_series_quality_json is not None
     assert result.trace.risk_cost_evidence_json is not None
-    assert result.trace.gate_results[-1] == (
-        "execution_authority",
-        "READ_ONLY_NO_ORDER_PERMISSION",
-    )
+    assert result.trace.gate_results[-1] == ("execution_authority", "READ_ONLY_NO_ORDER_PERMISSION")
