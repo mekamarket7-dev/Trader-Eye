@@ -42,6 +42,62 @@ def make_bars(timeframe: BarTimeframe, count: int = 60):
     return tuple(bars)
 
 
+def make_flat_bars_with_final_drop():
+    bars = []
+    for index in range(60):
+        opened = NOW - BarTimeframe.M5.duration * (60 - index)
+        price = Decimal("1.10000") if index < 59 else Decimal("1.08000")
+        bars.append(
+            OHLCBar(
+                symbol="EURUSD",
+                timeframe=BarTimeframe.M5,
+                open_time_utc=opened,
+                open=price,
+                high=price + Decimal("0.00020"),
+                low=price - Decimal("0.00020"),
+                close=price,
+                tick_volume=100,
+                spread_points=8,
+                real_volume=0,
+                captured_at_utc=NOW,
+                source="MT5",
+            )
+        )
+    return tuple(bars)
+
+
+def make_sweep_bars():
+    bars = []
+    for index in range(60):
+        opened = NOW - BarTimeframe.M5.duration * (60 - index)
+        price = Decimal("1.10000") + Decimal(index) * Decimal("0.00010")
+        high = price + Decimal("0.00020")
+        close = price + Decimal("0.00010")
+        if index == 54:
+            high = price + Decimal("0.00300")
+            close = price + Decimal("0.00100")
+        if index == 59:
+            high = Decimal("1.10860")
+            close = Decimal("1.10600")
+        bars.append(
+            OHLCBar(
+                symbol="EURUSD",
+                timeframe=BarTimeframe.M5,
+                open_time_utc=opened,
+                open=price,
+                high=high,
+                low=price - Decimal("0.00010"),
+                close=close,
+                tick_volume=100,
+                spread_points=8,
+                real_volume=0,
+                captured_at_utc=NOW,
+                source="MT5",
+            )
+        )
+    return tuple(bars)
+
+
 class FakeResponse:
     def __init__(self, payload: bytes):
         self.payload = payload
@@ -207,3 +263,27 @@ def test_school_regime_compatibility_is_explicit_and_ai_is_not_a_regime_authorit
     assert school_regime_fit("RANGE_MEAN_REVERSION", "RANGING") is True
     assert school_regime_fit("RANGE_MEAN_REVERSION", "TRENDING") is False
     assert school_regime_fit("SMC_LIQUIDITY_SWEEP", "TRANSITION") is True
+
+
+
+def test_smc_school_requires_confirmed_swing_sweep_and_close_reclaim():
+    provider = DeterministicSchoolProvider("SMC_LIQUIDITY_SWEEP")
+    bars = make_sweep_bars()
+    evidence = provider.fetch(
+        symbol="EURUSD", timeframe=BarTimeframe.M5, bars=bars, timeout_seconds=1
+    ).items[0]
+    assert evidence.outcome is AgentOutcome.READY
+    assert evidence.direction == "BEARISH"
+    assert evidence.invalidation_price > bars[-1].close
+    assert any("CONFIRMED_HIGH_SWEPT" in claim for claim in evidence.evidence)
+
+
+def test_range_mean_reversion_school_is_a_distinct_rule_family():
+    provider = DeterministicSchoolProvider("RANGE_MEAN_REVERSION")
+    bars = make_flat_bars_with_final_drop()
+    evidence = provider.fetch(
+        symbol="EURUSD", timeframe=BarTimeframe.M5, bars=bars, timeout_seconds=1
+    ).items[0]
+    assert evidence.outcome is AgentOutcome.READY
+    assert evidence.direction == "BULLISH"
+    assert evidence.invalidation_price < bars[-1].close
