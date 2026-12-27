@@ -1,6 +1,6 @@
 # Phase Status and Evidence
 
-آخر تحديث: 2026-12-26  
+آخر تحديث: 2026-12-27  
 الفرع المعتمد: `main` فقط  
 آخر commit اجتاز بوابات CI/Package/Security: `3c9aae29ec5fc6c05b83a937d015387e89c61577` — 371 اختبارًا ناجحًا
 
@@ -15,7 +15,7 @@
 | 5 | Risk Authority gates | IN_PROGRESS — Ed25519 policy verification، offline signer، Windows policy installer، policy version binding، AccountRiskState، broker-calculated hypothetical margin، وfail-closed assessment | policy issuer/approval/distribution المركزي، تثبيت سياسة kill-switch على Windows في تمرين فعلي، تشغيل دورة كاملة على MT5، واستكمال حدود المحفظة والتأهيل التشغيلي |
 | 6 | Demo Execution | NOT STARTED — لا يوجد order send/modify/close | لا يبدأ قبل إغلاق P0 في المسارات 1–5 واجتياز demo-only acceptance وموافقة المالك |
 | 7 | Market Intelligence ومدارس التحليل | IN PROGRESS — أضيف Market Data Quality Gate حتميًا ومربوطًا بـWindows Agent وRisk SAFE_HOLD، مع unit/runtime tests وسجل تدقيق محلي | Historical Replay، فجوات/ترتيب ticks، regime engine، مدارس تحليل قابلة للقياس، no-lookahead، وتأهيل broker feed فعلي |
-| 8 | Multi-AI Orchestration | IN_PROGRESS — AgentEvidence contract، regime-aware school router، evidence-first scenario synthesis، provider-neutral JSON model gateway، وProviderGateway موحد لمصادر AI والأحداث مع qualification/freshness/source binding/retries؛ مربوط بـReadOnlyAgentRuntime، واختبارات حتمية | لا توجد adapters حقيقية لمزودي AI أو أخبار، ولا إعداد مزود مؤهل/مفاتيح؛ يلزم provider implementations، قياس latency/cost، تقييم calibration، وربط secret manager بعد اعتماد المصدر |
+| 8 | Multi-AI Orchestration | IN_PROGRESS — ست مدارس حتمية (Price Action/Trend Momentum/Bollinger Breakout/Fibonacci/SMC Sweep/Range Mean Reversion) مع regime fit، Ollama adapter محلي استشاري، Finnhub Economic Calendar adapter، Credential Manager، retries/freshness/source binding، MTF من SQLite broker bars، وربط evidence JSON في audit trace | يلزم تشغيل Ollama/Finnhub فعليًا على Windows وتأهيل النموذج/feed والترخيص والـdigest؛ Finnhub الحالي تقويم أحداث وليس headlines؛ لا تُحتسب مخرجات LLM كاستقلال تحليلي؛ WFO/OOS غير منفذ |
 | 9 | Strategy Lab والتعلم المنضبط | IN_PROGRESS — deterministic OHLC backtest، next-bar entry، adverse-gap/stop-first handling، explicit costs، disjoint fold-local walk-forward، promotion gate إلى Demo Review فقط، IID trade bootstrap، immutable experiment registry | بناء استراتيجيات فعلية، tick-level replay، real OOS/walk-forward runs، broker cost calibration، robust block-bootstrap، وتقييم Demo مستقل |
 | 10 | المساعد الشخصي والصوت والمكالمات | NOT STARTED | command authorization، text/voice، مزود اتصالات مؤهل لمصر، نوافذ اتصال وخصوصية |
 | 11 | لوحة التحكم والتشغيل الإنتاجي | NOT STARTED | dashboard، alerts، audit، signed installer/update، rollback، backups، runbooks وoperational acceptance |
@@ -24,9 +24,9 @@
 
 - المستودع: `mekamarket7-dev/Trader-Eye`
 - الفرع: `main`
-- آخر commit اجتاز جميع البوابات: `3c9aae29ec5fc6c05b83a937d015387e89c61577`
-- GitHub CI #434 على SHA نفسه: Ruff formatting/lint وMypy نجحت، و371 اختبارًا ناجحًا، وبناء التوزيعات وصورة Cloud Core ناجحان.
-- Package Check #434: success، وSecurity #434: success على SHA نفسه. Empty PostgreSQL migration rebuild وRLS/least-privilege/account isolation: success.
+- آخر commit اجتاز جميع البوابات: `d72f59fb0c3e5940eca86dbccebee139432fadaf`
+- GitHub CI #512 على SHA `d72f59fb0c3e5940eca86dbccebee139432fadaf`: Ruff formatting/lint وMypy نجحت، و387 اختبارًا ناجحًا، وبناء التوزيعات وصورة Cloud Core ناجحان.
+- Package Check #512: success، وSecurity #512: success على SHA نفسه. Empty PostgreSQL migration rebuild وRLS/least-privilege/account isolation: success.
 - Security: success، بما يشمل dependency audit وsecret scan.
 - لا يعني نجاح CI أن MT5 أو Windows أو Supabase runtime قد تم تشغيلهم فعليًا.
 
@@ -190,3 +190,15 @@
 
 
 - Follow-up verification on commit `93347c64c0ef9476bef72e3792f6a4c71fb74442`: CI #427 (`52012711193`), Package Check #427 (`52012711225`), and Security #427 (`52012711198`) all completed successfully. CI confirms `361 passed`, Ruff formatting/lint, Mypy, distribution build, Cloud Core image build, and empty PostgreSQL rebuild. Added a runtime test proving the analysis orchestrator refuses to evaluate without per-symbol/timeframe regime calibration.
+
+
+## تحديث 2026-12-27 — إغلاق تكامل التحليل والـAudit داخل الكود
+
+- تم بناء وربط Ollama وFinnhub Economic Calendar adapters، مع qualification افتراضي مغلق للمصادر الخارجية. Finnhub token يمكن تخزينه في Windows Credential Manager.
+- أضيفت ست مدارس تحليل حتمية مع regime compatibility، ويظل LLM استشاريًا ولا يدخل في independent quorum.
+- `evaluate_configured_candidate` يربط مزودي التحليل، تقويم الأحداث، MTF من bar store، والـunified decision pipeline. كل الفريمات المهيأة مطلوبة قبل التأهيل.
+- `DecisionTrace.analysis_evidence_json` يحفظ scenario وMTF وevent reports داخل SQLite append-only hash chain، إضافة إلى market/bar/risk/cost evidence.
+- أضيفت اختبارات adapter وrecovery وMTF، واختبار end-to-end ببيانات fixtures يثبت trace دائمًا قابلًا للتحقق. CI #512: 387 passed، وQuality/Package/Security/empty PostgreSQL rebuild كلها success.
+- أضيفت أداتان محليتان: `scripts/collect_justmarkets_evidence.py` و`scripts/qualify_mt5_readonly.py`.
+
+**لا تزال المرحلة B غير مغلقة تشغيليًا:** لم تُشغّل اختبارات Windows/MT5 على جهاز المستخدم، ولم تُجمع بيانات JustMarkets الحقيقية أو تُراجع، ولم يُحمّل cost profile أو session calendar مؤهل، ولم يتم live smoke test لـOllama/Finnhub أو WFO/OOS. يظل READ_ONLY ولا يوجد order execution.
