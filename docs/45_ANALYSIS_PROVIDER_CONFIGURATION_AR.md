@@ -59,3 +59,16 @@ $env:TRADER_EYE_FINNHUB_QUALIFIED = "true"
 اختبارات CI تستخدم fake HTTP responses وOHLC fixtures؛ وهي تثبت عقد التكامل والتحقق، ولا تثبت أن Ollama أو Finnhub يعملان على حسابات المشغل أو أن شروط Finnhub تمت مراجعتها. يلزم smoke test على Windows قبل ضبط flags إلى true.
 
 الـWindows Agent يبقى READ_ONLY. لا يتم إنشاء TradeProposal تلقائيًا من النص أو من LLM. استدعاء `evaluate_configured_candidate` لا يرسل أوامر، ويظل قرار `ELIGIBLE_FOR_DEMO_REVIEW` مراجعة فقط، وليس إذن تنفيذ.
+
+## اختبار Windows/MT5 الفعلي
+
+بعد تثبيت المشروع على جهاز Windows وفتح حساب JustMarkets Demo في MT5:
+
+```powershell
+python -m pip install -e ".[mt5,windows-secrets]"
+python scripts/qualify_mt5_readonly.py --symbols "EURUSD,GBPUSD,USDJPY" --timeframes "M5,M15,H1" --days 30
+```
+
+السكربت يختبر اتصال terminal، تطابق server/account currency، مواصفات الرمز، quote، تاريخ الشموع المغلقة، ثم shutdown/reinitialize والتحقق من ثبات هوية الحساب. لا يرسل أوامر تداول ولا يتضمن login في التقرير.
+
+نجاح هذا السكربت يثبت اتصالًا وقراءة وإعادة تهيئة محلية فقط. لا يثبت استعادة terminal crash أو network outage أو Windows sleep/resume؛ هذه تمارين يدوية على جهاز المشغل وتُوثق نتائجها منفصلة. لا أستطيع تشغيلها بدلًا من الجهاز الفعلي من بيئة GitHub.
