@@ -11,7 +11,7 @@ from typing import Sequence
 from trader_eye_agent.providers import ProviderEnvelope
 from trader_eye_domain.market_data import BarTimeframe, OHLCBar
 from trader_eye_domain.multi_timeframe import TimeframeEvidence
-from trader_eye_domain.price_action import StructureDirection, analyze_price_action, detect_confirmed_swings
+from trader_eye_domain.price_action import analyze_price_action, detect_confirmed_swings
 from trader_eye_domain.scenario import AgentEvidence, AgentOutcome, EvidenceQuality
 from trader_eye_domain.technical import calculate_technical_indicators
 
