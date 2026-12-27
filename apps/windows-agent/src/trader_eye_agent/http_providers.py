@@ -191,7 +191,9 @@ class OllamaEvidenceProvider:
         ):
             direction = "NEUTRAL"
             invalidation = None
-            evidence = evidence + ["ABSTAINED: model invalidation was absent or directionally invalid"]
+            evidence = evidence + [
+                "ABSTAINED: model invalidation was absent or directionally invalid"
+            ]
         if direction == "NEUTRAL":
             invalidation = None
         outcome = AgentOutcome.READY if direction != "NEUTRAL" else AgentOutcome.ABSTAIN
