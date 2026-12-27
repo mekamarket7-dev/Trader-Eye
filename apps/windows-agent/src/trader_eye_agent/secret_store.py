@@ -10,7 +10,7 @@ import sys
 from typing import Any
 
 _SERVICE_NAME = "TraderEye"
-_ALLOWED_TARGETS = frozenset({"cloud-agent-hmac"})
+_ALLOWED_TARGETS = frozenset({"cloud-agent-hmac", "finnhub-economic-calendar"})
 
 
 def validate_cloud_hmac_secret(encoded: str) -> bytes:
@@ -73,7 +73,12 @@ def main(argv: list[str] | None = None) -> int:
             delete_secret(args.target)
             print(f"Deleted {args.target} from Windows Credential Manager.")
             return 0
-        value = getpass.getpass("Cloud Agent HMAC key (base64): ")
+        prompt = (
+            "Cloud Agent HMAC key (base64): "
+            if args.target == "cloud-agent-hmac"
+            else "Finnhub economic calendar API token: "
+        )
+        value = getpass.getpass(prompt)
         confirmation = getpass.getpass("Confirm Cloud Agent HMAC key: ")
         if value != confirmation:
             raise ValueError("credential confirmation did not match")
