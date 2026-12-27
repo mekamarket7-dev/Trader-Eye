@@ -14,9 +14,10 @@ from trader_eye_agent.providers import (
 )
 from trader_eye_agent.local_state.policy_cache import LocalPolicyCache, PolicyCacheError
 from trader_eye_domain.models import PositionSnapshot, SystemState
-from trader_eye_domain.market_data import BarTimeframe
+from trader_eye_domain.market_data import BarTimeframe, OHLCBar
 from trader_eye_domain.scenario import AgentEvidence, synthesize_scenario
 from trader_eye_domain.multi_timeframe import TimeframeEvidence, evaluate_multi_timeframe
+from trader_eye_agent.school_analysis import build_timeframe_evidence
 from trader_eye_domain.event_risk import ScheduledMarketEvent, evaluate_event_risk
 from trader_eye_domain.replay import replay_bars
 from trader_eye_domain.price_action import analyze_price_action
@@ -358,7 +359,8 @@ class ReadOnlyAgentRuntime:
         provider_gateway: ProviderGateway,
         evidence_providers: Sequence[EvidenceProvider],
         event_provider: MarketEventProvider,
-        timeframe_evidence: Sequence[TimeframeEvidence],
+        timeframe_evidence: Sequence[TimeframeEvidence] = (),
+        timeframe_bars: Mapping[BarTimeframe, Sequence[OHLCBar]] | None = None,
         required_schools: tuple[str, ...] = (),
         required_timeframes: tuple[BarTimeframe, ...] = (),
         minimum_independent_groups: int = 2,
@@ -383,18 +385,28 @@ class ReadOnlyAgentRuntime:
             )
             for provider in evidence_providers
         )
+        thresholds = self._regime_thresholds.get(f"{symbol}|{timeframe.value}")
+        if thresholds is None:
+            raise RuntimeError("MARKET_REGIME_CALIBRATION_UNAVAILABLE")
+        active_regime = classify_market_regime(request.bars, thresholds).regime.value
         agent_evidence = tuple(
-            item
+            replace(item, regime=active_regime, regime_fit=True)
             for result in evidence_results
             if result.status is ProviderStatus.READY
             for item in result.items
         )
+        if timeframe_bars is not None:
+            timeframe_evidence = build_timeframe_evidence(
+                dict(timeframe_bars), symbol=symbol, now_utc=now_utc
+            )
         provider_failures = tuple(
             f"AI_PROVIDER:{result.provider_id}:{reason}"
             for result in evidence_results
             if result.status is not ProviderStatus.READY
             for reason in result.reason_codes
         )
+        if len(timeframe_evidence) < 2:
+            provider_failures += ("MTF:INSUFFICIENT_CLOSED_TIMEFRAME_EVIDENCE",)
         event_result = provider_gateway.collect_events(
             event_provider, symbols=(symbol,), now_utc=now_utc
         )
