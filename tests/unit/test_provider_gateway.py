@@ -75,13 +75,19 @@ def gateway(*, qualified=True, max_age=60, attempts=2, sleep=None, monotonic=Non
     return ProviderGateway(
         (
             ProviderQualification(
-                "free-local-model", qualified, max_age,
-                timeout_seconds=1.0, max_attempts=attempts,
+                "free-local-model",
+                qualified,
+                max_age,
+                timeout_seconds=1.0,
+                max_attempts=attempts,
                 retry_backoff_seconds=0.1,
             ),
             ProviderQualification(
-                "free-calendar", qualified, max_age,
-                timeout_seconds=1.0, max_attempts=attempts,
+                "free-calendar",
+                qualified,
+                max_age,
+                timeout_seconds=1.0,
+                max_attempts=attempts,
                 retry_backoff_seconds=0.1,
             ),
         ),
@@ -127,9 +133,7 @@ def test_fetch_timestamp_within_actual_provider_call_duration_is_accepted():
 
 
 def test_stale_response_is_rejected_without_retry():
-    envelope = ProviderEnvelope(
-        "free-local-model", "source-1", NOW - timedelta(seconds=61), ()
-    )
+    envelope = ProviderEnvelope("free-local-model", "source-1", NOW - timedelta(seconds=61), ())
     provider = FakeEvidenceProvider([envelope])
     result = collect(provider, gateway(max_age=60))
     assert result.status is ProviderStatus.STALE
