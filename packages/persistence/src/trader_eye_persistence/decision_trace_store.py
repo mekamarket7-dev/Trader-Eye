@@ -49,6 +49,7 @@ class SQLiteDecisionTraceStore:
             "market_data_quality_json": trace.market_data_quality_json,
             "bar_series_quality_json": trace.bar_series_quality_json,
             "risk_cost_evidence_json": trace.risk_cost_evidence_json,
+            "analysis_evidence_json": trace.analysis_evidence_json,
         }
         return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
 
