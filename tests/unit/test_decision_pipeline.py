@@ -5,11 +5,7 @@ import pytest
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
-from trader_eye_domain.event_risk import (
-    EventRiskReport,
-    EventRiskStatus,
-    evaluate_event_risk,
-)
+from trader_eye_domain.event_risk import EventRiskReport, EventRiskStatus, evaluate_event_risk
 from trader_eye_domain.market_data import BarTimeframe, OHLCBar
 from trader_eye_domain.models import AccountSnapshot, QuoteSnapshot, SymbolSpec
 from trader_eye_domain.multi_timeframe import (
