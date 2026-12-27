@@ -395,10 +395,28 @@ class ReadOnlyAgentRuntime:
             if result.status is ProviderStatus.READY
             for item in result.items
         )
-        if timeframe_bars is not None:
-            timeframe_evidence = build_timeframe_evidence(
-                dict(timeframe_bars), symbol=symbol, now_utc=now_utc
-            )
+        if timeframe_bars is None:
+            if self._bar_store is None or not self._bar_timeframes:
+                raise RuntimeError("DURABLE_MULTI_TIMEFRAME_BAR_STORE_NOT_CONFIGURED")
+            self.capture_once()
+            context = self._last_decision_context
+            if context is None:
+                raise RuntimeError("BROKER_ACCOUNT_CONTEXT_UNAVAILABLE_FOR_MTF")
+            _, _, broker_server, account_login, _ = context
+            account_key = f"{broker_server}|{account_login}"
+            timeframe_bars = {
+                configured_timeframe: self._bar_store.load(
+                    account_key,
+                    symbol,
+                    configured_timeframe,
+                    self._bar_history_start_utc,
+                    now_utc,
+                )
+                for configured_timeframe in self._bar_timeframes
+            }
+        timeframe_evidence = build_timeframe_evidence(
+            dict(timeframe_bars), symbol=symbol, now_utc=now_utc
+        )
         provider_failures = tuple(
             f"AI_PROVIDER:{result.provider_id}:{reason}"
             for result in evidence_results
