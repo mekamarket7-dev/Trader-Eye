@@ -388,7 +388,6 @@ def test_cost_currency_mismatch_is_safe_hold_without_fx_conversion():
     assert result.reason_codes == ("COMMISSION_CURRENCY_MISMATCH",)
 
 
-
 def test_closed_broker_bars_analysis_mtf_news_and_audit_form_one_review_only_decision():
     now = datetime.now(timezone.utc)
     selected = request()
@@ -484,9 +483,7 @@ def test_closed_broker_bars_analysis_mtf_news_and_audit_form_one_review_only_dec
         minimum_independent_groups=2,
     )
     mtf = evaluate_multi_timeframe(
-        build_timeframe_evidence(
-            bars_by_timeframe, symbol="EURUSD", now_utc=now
-        ),
+        build_timeframe_evidence(bars_by_timeframe, symbol="EURUSD", now_utc=now),
         now_utc=now,
         required_timeframes=(BarTimeframe.M5, BarTimeframe.M15),
     )
@@ -508,9 +505,7 @@ def test_closed_broker_bars_analysis_mtf_news_and_audit_form_one_review_only_dec
         account_risk_state=risk_state,
         proposal=proposal,
         bars=m5_bars,
-        expected_bar_open_times_utc=tuple(
-            item.open_time_utc for item in m5_bars
-        ),
+        expected_bar_open_times_utc=tuple(item.open_time_utc for item in m5_bars),
         scenario=scenario,
         multi_timeframe=mtf,
         event_risk=event,
