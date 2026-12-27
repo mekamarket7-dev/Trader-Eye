@@ -97,11 +97,26 @@ def collect(
             "symbols": {},
             "qualification": {
                 "qualified_registry_written": False,
-                "execution_latency": "NOT_QUALIFIED; broker order lifecycle timestamps are only candidate observations, not client-to-fill latency",
-                "slippage": "CANDIDATE_HISTORICAL_COMPARISONS_ONLY; review MT5 order/deal semantics before calibration",
-                "session_timezone": "UNQUALIFIED; raw MT5 session values retained without UTC/DST conversion",
-                "swap_model": "OBSERVATIONS_ONLY; direction, holding duration and rollover schedule require review",
-                "commission_model": "OBSERVATIONS_ONLY; deal-level commission samples are not a broker tariff",
+                "execution_latency": (
+                    "NOT_QUALIFIED; broker order lifecycle timestamps are only "
+                    "candidate observations, not client-to-fill latency"
+                ),
+                "slippage": (
+                    "CANDIDATE_HISTORICAL_COMPARISONS_ONLY; review MT5 order/deal "
+                    "semantics before calibration"
+                ),
+                "session_timezone": (
+                    "UNQUALIFIED; raw MT5 session values retained without UTC/DST "
+                    "conversion"
+                ),
+                "swap_model": (
+                    "OBSERVATIONS_ONLY; direction, holding duration and rollover "
+                    "schedule require review"
+                ),
+                "commission_model": (
+                    "OBSERVATIONS_ONLY; deal-level commission samples are not a "
+                    "broker tariff"
+                ),
             },
             "safety": {
                 "order_send_called": False,
