@@ -91,8 +91,8 @@ def collect(symbols: tuple[str, ...], days: int, expected_server: str) -> dict[s
             "symbols": {},
             "qualification": {
                 "qualified_registry_written": False,
-                "execution_latency": "NOT_MEASURED; terminal read latency is not execution latency",
-                "slippage": "NOT_MEASURED; no order submission or fill-price comparison performed",
+                "execution_latency": "NOT_QUALIFIED; broker order lifecycle timestamps are only candidate observations, not client-to-fill latency",
+                "slippage": "CANDIDATE_HISTORICAL_COMPARISONS_ONLY; review MT5 order/deal semantics before calibration",
                 "session_timezone": "UNQUALIFIED; raw MT5 session values retained without UTC/DST conversion",
                 "swap_model": "OBSERVATIONS_ONLY; direction, holding duration and rollover schedule require review",
                 "commission_model": "OBSERVATIONS_ONLY; deal-level commission samples are not a broker tariff",
@@ -116,7 +116,51 @@ def collect(symbols: tuple[str, ...], days: int, expected_server: str) -> dict[s
             deals = mt5.history_deals_get(start, end)
             if deals is None:
                 raise RuntimeError(f"MT5 history_deals_get failed: {mt5.last_error()}")
-            symbol_deals = [deal for deal in deals if str(getattr(deal, "symbol", "")) == symbol]
+            orders = mt5.history_orders_get(start, end)
+            if orders is None:
+                raise RuntimeError(f"MT5 history_orders_get failed: {mt5.last_error()}")
+            symbol_deals = [
+                deal for deal in deals if str(getattr(deal, "symbol", "")) == symbol
+            ]
+            symbol_orders = [
+                order for order in orders if str(getattr(order, "symbol", "")) == symbol
+            ]
+            orders_by_ticket = {int(order.ticket): order for order in symbol_orders}
+            fill_comparisons = []
+            for deal in symbol_deals:
+                order = orders_by_ticket.get(int(getattr(deal, "order", 0) or 0))
+                if order is None or spec.point <= 0:
+                    continue
+                deal_type = int(getattr(deal, "type", -1))
+                if deal_type == int(getattr(mt5, "DEAL_TYPE_BUY", -100)):
+                    side = "BUY"
+                    adverse_points = (
+                        Decimal(str(deal.price)) - Decimal(str(order.price_open))
+                    ) / Decimal(str(info.point))
+                elif deal_type == int(getattr(mt5, "DEAL_TYPE_SELL", -101)):
+                    side = "SELL"
+                    adverse_points = (
+                        Decimal(str(order.price_open)) - Decimal(str(deal.price))
+                    ) / Decimal(str(info.point))
+                else:
+                    continue
+                setup_msc = int(getattr(order, "time_setup_msc", 0) or 0)
+                done_msc = int(getattr(order, "time_done_msc", 0) or 0)
+                fill_comparisons.append({
+                    "side": side,
+                    "volume_lots": str(Decimal(str(deal.volume))),
+                    "order_price_open": str(Decimal(str(order.price_open))),
+                    "deal_fill_price": str(Decimal(str(deal.price))),
+                    "candidate_adverse_slippage_points": str(adverse_points),
+                    "order_setup_time_msc": setup_msc,
+                    "order_done_time_msc": done_msc,
+                    "broker_order_lifecycle_ms": (
+                        done_msc - setup_msc if setup_msc > 0 and done_msc >= setup_msc else None
+                    ),
+                    "qualification": (
+                        "CANDIDATE_ONLY; verify market-order semantics and order/deal linkage"
+                    ),
+                })
             commission_total = sum(
                 (Decimal(str(getattr(deal, "commission", 0))) for deal in symbol_deals),
                 Decimal("0"),
@@ -160,6 +204,8 @@ def collect(symbols: tuple[str, ...], days: int, expected_server: str) -> dict[s
                 },
                 "deal_observations": {
                     "sample_count": len(symbol_deals),
+                    "matched_order_deal_comparisons": len(fill_comparisons),
+                    "candidate_fill_comparisons": fill_comparisons,
                     "volume_sum_lots": str(volume_total),
                     "commission_sum_account_currency": str(commission_total),
                     "swap_sum_account_currency": str(swap_total),
