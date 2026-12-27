@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+from dataclasses import replace
 import json
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -124,6 +125,9 @@ class DeterministicSchoolProvider:
         source_id = _bar_fingerprint(ordered, self.school)
         as_of = ordered[-1].close_time_utc
         evidence = self._analyze(ordered, source_id, as_of)
+        evidence = replace(
+            evidence, valid_for_seconds=max(1, timeframe.seconds * 2)
+        )
         return ProviderEnvelope(self.provider_id, source_id, now, (evidence,))
 
     def _analyze(
