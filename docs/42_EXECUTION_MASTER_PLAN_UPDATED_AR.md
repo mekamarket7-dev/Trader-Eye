@@ -212,3 +212,39 @@
 - Demo full-cycle execution and reconciliation.
 - observability, recovery, backup/restore, rollback.
 - independent production/live approval.
+
+
+---
+
+## تحديث تنفيذ 2026-12-27 — Provider / MTF / Audit / Broker qualification
+
+### ما نُفذ في الكود
+
+1. ست مدارس تحليل حتمية مرتبطة بنظام السوق: Price Action، Trend Momentum، Bollinger Breakout، Fibonacci Retracement، SMC Liquidity Sweep، وRange Mean Reversion. المدارس لا تستخدم tick volume كـcentralized order flow، ولا تدّعي احتمالات أو ربحية معايرة.
+2. Ollama adapter محلي عبر JSON contract. مخرجاته محفوظة كدليل استشاري ولا تدخل في independent school quorum أو Risk Authority.
+3. Finnhub Economic Calendar adapter مع UTC event times، source IDs، impact mapping محافظ، retries، وqualification flag مغلق افتراضيًا. لا يغطي هذا adapter headlines أو breaking news.
+4. Provider bundle يُنشأ في Windows Agent؛ ويُربط عبر `evaluate_configured_candidate` بمسار السيناريو وMTF وEvent Risk والقرار الموحد.
+5. MTF يُشتق من SQLite broker bars المغلقة، وكل timeframe مهيأ مطلوب. أي frame ناقص أو غير صالح يمنع التأهيل.
+6. `DecisionTrace.analysis_evidence_json` يحفظ scenario/MTF/event reports داخل append-only SQLite hash chain، إضافة إلى market/bar/risk/cost evidence.
+7. أضيف `scripts/collect_justmarkets_evidence.py` لجمع مواصفات الرموز والعمولات/swap ومقارنات order/deal التاريخية والجلسات الخام دون تنفيذ أوامر.
+8. أضيف `scripts/qualify_mt5_readonly.py` لاختبار الاتصال والبيانات وإعادة تهيئة terminal في وضع READ_ONLY.
+9. اختبارات CI تتضمن provider retry/freshness/source validation، المدارس، MTF، Finnhub/Ollama adapters، reconnect/supervisor recovery، وend-to-end decision trace ببيانات fixtures.
+
+### أدلة CI
+
+- Code SHA: `d72f59fb0c3e5940eca86dbccebee139432fadaf`.
+- CI #512: 387 tests passed، Ruff format/lint وMypy passed، distributions وCloud Core image built.
+- Empty PostgreSQL migration rebuild وRLS/least-privilege/account isolation passed.
+- Package Check وSecurity passed.
+
+### ما يمنع إعلان إغلاق Stage B
+
+- لم يُشغّل Ollama على جهاز Windows الفعلي، ولم يُثبت model digest أو smoke test.
+- لم يُربط/يؤهل Finnhub على حساب المشغل، ولم تتم مراجعة الترخيص والحدود؛ fetch timestamp ليس بديلًا عن إثبات تحديث المصدر.
+- لم تُجمع بيانات JustMarkets من MT5 Demo بعد؛ لا يوجد cost profile فعلي أو session calendar UTC/DST/holidays محمّل.
+- order/deal price differences التاريخية مرشحات slippage فقط، وليست معايرة مؤكدة. Execution latency الحقيقي غير مثبت.
+- لم يتم اختبار crash/network outage/sleep-resume على Windows. اختبار shutdown/reinitialize آليًا لا يثبت هذه الحالات.
+- اختبار end-to-end في CI يستخدم fixtures؛ لا يثبت رحلة حقيقية من MT5 broker feed إلى trace على جهاز المستخدم.
+- لم تُنفذ WFO/OOS ببيانات broker تاريخية مؤهلة.
+
+**بوابة التشغيل:** يبقى النظام READ_ONLY. لا Demo orders ولا Live orders ولا نشر Cloud Core أو موارد مدفوعة ولا تطبيق production migration. لا تغلق Stage B إلا بعد استلام تقارير Windows/MT5، مراجعة بيانات JustMarkets، تأهيل providers، وإعادة تشغيل E2E على بيانات وسيط فعلية مع trace hash-chain صالح.
