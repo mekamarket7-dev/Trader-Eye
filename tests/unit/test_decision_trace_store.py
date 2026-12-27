@@ -26,6 +26,7 @@ def trace(reason: str = "NO_SETUP") -> DecisionTrace:
         "market_data_quality_json": None,
         "bar_series_quality_json": None,
         "risk_cost_evidence_json": None,
+        "analysis_evidence_json": '{"scenario":{},"multi_timeframe":{},"event_risk":{}}',
     }
     canonical = {
         "input_fingerprint": payload["input_fingerprint"],
@@ -40,6 +41,7 @@ def trace(reason: str = "NO_SETUP") -> DecisionTrace:
         "market_data_quality_json": None,
         "bar_series_quality_json": None,
         "risk_cost_evidence_json": None,
+        "analysis_evidence_json": payload["analysis_evidence_json"],
     }
     encoded = json.dumps(canonical, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
     digest = hashlib.sha256(encoded.encode("utf-8")).hexdigest()
@@ -57,6 +59,7 @@ def trace(reason: str = "NO_SETUP") -> DecisionTrace:
         market_data_quality_json=None,
         bar_series_quality_json=None,
         risk_cost_evidence_json=None,
+        analysis_evidence_json=payload["analysis_evidence_json"],
         trace_hash=digest,
     )
 
