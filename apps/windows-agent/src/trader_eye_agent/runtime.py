@@ -6,6 +6,7 @@ from decimal import Decimal
 from typing import Any, Mapping, Sequence, cast
 
 from trader_eye_agent.broker import ReadOnlyBroker
+from trader_eye_agent.analysis_provider_bundle import AnalysisProviderBundle
 from trader_eye_agent.providers import (
     EvidenceProvider,
     MarketEventProvider,
@@ -108,6 +109,7 @@ class ReadOnlyAgentRuntime:
         regime_thresholds: Mapping[str, RegimeThresholds] | None = None,
         decision_trace_store: SQLiteDecisionTraceStore | None = None,
         broker_evidence_registry: BrokerEvidenceRegistry | None = None,
+        analysis_provider_bundle: AnalysisProviderBundle | None = None,
     ) -> None:
         normalized = tuple(dict.fromkeys(symbol.strip() for symbol in symbols if symbol.strip()))
         if not normalized:
@@ -156,6 +158,7 @@ class ReadOnlyAgentRuntime:
         self._regime_thresholds = dict(regime_thresholds or {})
         self._decision_trace_store = decision_trace_store
         self._broker_evidence_registry = broker_evidence_registry
+        self._analysis_provider_bundle = analysis_provider_bundle
         if decision_trace_store is not None and not decision_trace_store.verify_chain():
             raise ValueError("DECISION_TRACE_STORE_INTEGRITY_FAILURE")
         self._last_decision_context: (
@@ -351,6 +354,24 @@ class ReadOnlyAgentRuntime:
             max_event_feed_age_seconds=max_event_feed_age_seconds,
         )
         return self.evaluate_trade_candidate(integrated_request)
+
+    def evaluate_configured_candidate(
+        self,
+        request: TradeDecisionRequest,
+        *,
+        timeframe_bars: Mapping[BarTimeframe, Sequence[OHLCBar]] | None = None,
+    ) -> TradeDecisionResult:
+        """Evaluate through the startup-configured, read-only provider bundle."""
+        bundle = self._analysis_provider_bundle
+        if bundle is None:
+            raise RuntimeError("ANALYSIS_PROVIDER_BUNDLE_NOT_CONFIGURED")
+        return self.evaluate_with_providers(
+            request,
+            provider_gateway=bundle.gateway,
+            evidence_providers=bundle.evidence_providers,
+            event_provider=bundle.event_provider,
+            timeframe_bars=timeframe_bars,
+        )
 
     def evaluate_with_providers(
         self,
