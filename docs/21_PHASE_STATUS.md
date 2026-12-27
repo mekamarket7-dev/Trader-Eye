@@ -2,7 +2,7 @@
 
 آخر تحديث: 2026-12-27  
 الفرع المعتمد: `main` فقط  
-آخر commit اجتاز بوابات CI/Package/Security: `3c9aae29ec5fc6c05b83a937d015387e89c61577` — 371 اختبارًا ناجحًا
+آخر commit اجتاز بوابات CI/Package/Security: `d72f59fb0c3e5940eca86dbccebee139432fadaf` — 387 اختبارًا ناجحًا
 
 ## الترتيب التنفيذي المعتمد
 
@@ -14,7 +14,7 @@
 | 4 | Windows Agent continuity/recovery | IN_PROGRESS — supervised foreground loop كل 15 ثانية، bounded backoff، SQLite WAL journal مع تحقق hash-chain عند startup فقط، risk-day store، durable broker-history store، sequence store، stale-history fail-closed بعد 60 ثانية، Task Scheduler bootstrap، وWindows Credential Manager adapter | تنفيذ Task Scheduler على جهاز Windows، sleep-resume/crash/reboot drills، وتأكيد Credential Manager وMT5 فعليًا |
 | 5 | Risk Authority gates | IN_PROGRESS — Ed25519 policy verification، offline signer، Windows policy installer، policy version binding، AccountRiskState، broker-calculated hypothetical margin، وfail-closed assessment | policy issuer/approval/distribution المركزي، تثبيت سياسة kill-switch على Windows في تمرين فعلي، تشغيل دورة كاملة على MT5، واستكمال حدود المحفظة والتأهيل التشغيلي |
 | 6 | Demo Execution | NOT STARTED — لا يوجد order send/modify/close | لا يبدأ قبل إغلاق P0 في المسارات 1–5 واجتياز demo-only acceptance وموافقة المالك |
-| 7 | Market Intelligence ومدارس التحليل | IN PROGRESS — أضيف Market Data Quality Gate حتميًا ومربوطًا بـWindows Agent وRisk SAFE_HOLD، مع unit/runtime tests وسجل تدقيق محلي | Historical Replay، فجوات/ترتيب ticks، regime engine، مدارس تحليل قابلة للقياس، no-lookahead، وتأهيل broker feed فعلي |
+| 7 | Market Intelligence ومدارس التحليل | IN_PROGRESS — Market Data Quality Gate، regime engine، ست مدارس OHLC حتمية regime-aware، SMC sweeps، no-lookahead pivots، closed-bar MTF evidence، وsource-backed scenario synthesis | Historical/tick replay، معالجة فجوات الجلسات ببيانات وسيط مؤهلة، WFO/OOS حقيقي، وتقييم مستقل للأداء قبل Demo |
 | 8 | Multi-AI Orchestration | IN_PROGRESS — ست مدارس حتمية (Price Action/Trend Momentum/Bollinger Breakout/Fibonacci/SMC Sweep/Range Mean Reversion) مع regime fit، Ollama adapter محلي استشاري، Finnhub Economic Calendar adapter، Credential Manager، retries/freshness/source binding، MTF من SQLite broker bars، وربط evidence JSON في audit trace | يلزم تشغيل Ollama/Finnhub فعليًا على Windows وتأهيل النموذج/feed والترخيص والـdigest؛ Finnhub الحالي تقويم أحداث وليس headlines؛ لا تُحتسب مخرجات LLM كاستقلال تحليلي؛ WFO/OOS غير منفذ |
 | 9 | Strategy Lab والتعلم المنضبط | IN_PROGRESS — deterministic OHLC backtest، next-bar entry، adverse-gap/stop-first handling، explicit costs، disjoint fold-local walk-forward، promotion gate إلى Demo Review فقط، IID trade bootstrap، immutable experiment registry | بناء استراتيجيات فعلية، tick-level replay، real OOS/walk-forward runs، broker cost calibration، robust block-bootstrap، وتقييم Demo مستقل |
 | 10 | المساعد الشخصي والصوت والمكالمات | NOT STARTED | command authorization، text/voice، مزود اتصالات مؤهل لمصر، نوافذ اتصال وخصوصية |
