@@ -63,6 +63,8 @@ def build_analysis_provider_bundle(
         "TREND_MOMENTUM",
         "VOLATILITY_BREAKOUT",
         "FIBONACCI_RETRACEMENT",
+        "SMC_LIQUIDITY_SWEEP",
+        "RANGE_MEAN_REVERSION",
     ):
         provider = DeterministicSchoolProvider(school)
         evidence.append(provider)
