@@ -129,7 +129,7 @@ def collect(symbols: tuple[str, ...], days: int, expected_server: str) -> dict[s
             fill_comparisons = []
             for deal in symbol_deals:
                 order = orders_by_ticket.get(int(getattr(deal, "order", 0) or 0))
-                if order is None or spec.point <= 0:
+                if order is None or Decimal(str(info.point)) <= 0:
                     continue
                 deal_type = int(getattr(deal, "type", -1))
                 if deal_type == int(getattr(mt5, "DEAL_TYPE_BUY", -100)):
