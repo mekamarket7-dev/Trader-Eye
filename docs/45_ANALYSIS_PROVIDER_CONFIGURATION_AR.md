@@ -2,7 +2,7 @@
 
 ## ما أصبح موجودًا في الكود
 
-- `DeterministicSchoolProvider`: مدارس Price Action، Trend/Momentum، Bollinger Volatility Breakout، وFibonacci Retracement. تعتمد على شموع MT5 المغلقة فقط، وتنتج `AgentEvidence` مع evidence IDs وinvalidation levels وlimitations. لا تدّعي احتمالات معايرة أو ربحية.
+- `DeterministicSchoolProvider`: مدارس Price Action، Trend/Momentum، Bollinger Volatility Breakout، Fibonacci Retracement، SMC Liquidity Sweep، وRange Mean Reversion. تعتمد على شموع MT5 المغلقة فقط، وتنتج `AgentEvidence` مع evidence IDs وinvalidation levels وlimitations. لا تدّعي احتمالات معايرة أو ربحية.
 - `OllamaEvidenceProvider`: تكامل HTTP فعلي مع Ollama المحلي عبر `/api/chat`، مع JSON output contract وفحص اتجاه مستوى الإبطال. أي نتيجة غير صالحة تتحول إلى ABSTAIN.
 - `FinnhubEconomicCalendarProvider`: تكامل اقتصادي عبر Finnhub `calendar/economic`. يربط country/currency بالرموز المطلوبة، يحفظ توقيت الحدث UTC، ويحوّل التأثير غير المعروف إلى HIGH احترازيًا.
 - `build_analysis_provider_bundle`: يركب المزودين داخل Windows Agent، ويمررهم إلى `ReadOnlyAgentRuntime`.
@@ -46,7 +46,7 @@ $env:TRADER_EYE_FINNHUB_QUALIFIED = "true"
 - Price Action: confirmed swings وBOS/CHOCH؛ لا يعيد رسم pivot قبل تأكيده.
 - Trend/Momentum: EMA وMACD histogram وRSI.
 - Volatility Breakout: إغلاق خارج Bollinger envelope.
-- Fibonacci: impulse من swing مؤكد مع retracement داخل نطاق 38.2%–61.8%.
+- Fibonacci: impulse من swing مؤكد مع retracement داخل نطاق 38.2%–61.8%.\n- SMC Liquidity Sweep: sweep لقمة/قاع مؤكد ثم إغلاق يعيد السعر داخل المستوى؛ ليس footprint أو order-flow.\n- Range Mean Reversion: extreme خارج Bollinger مع RSI متطرف؛ لا يُسمح به إلا في regime = RANGING.
 
 كل مدرسة تتوقف/تمتنع عند غياب الدليل أو مستوى إبطال صحيح. لا يُسمح للـLLM بتصنيع invalidation أو تحويل نتيجة غير صالحة إلى إشارة.
 
