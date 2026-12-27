@@ -22,6 +22,7 @@ from trader_eye_domain.scenario import (
     ScenarioSynthesisReport,
     synthesize_scenario,
 )
+from trader_eye_persistence.decision_trace_store import SQLiteDecisionTraceStore
 from trader_eye_risk.assessment import TradeProposal
 from trader_eye_risk.cost_model import TradeCostInputs
 from trader_eye_risk.decision_pipeline import (
@@ -384,7 +385,7 @@ def test_cost_currency_mismatch_is_safe_hold_without_fx_conversion():
     assert result.reason_codes == ("COMMISSION_CURRENCY_MISMATCH",)
 
 
-def test_closed_broker_bars_analysis_mtf_news_and_audit_form_one_review_only_decision():
+def test_closed_broker_bars_analysis_mtf_news_and_audit_form_one_review_only_decision(tmp_path):
     now = datetime.now(timezone.utc)
     selected = request()
     policy = replace(
@@ -488,7 +489,7 @@ def test_closed_broker_bars_analysis_mtf_news_and_audit_form_one_review_only_dec
         fetched_at_utc=now,
         now_utc=now,
     )
-    trace_recorder = MemoryTraceRecorder()
+    trace_recorder = SQLiteDecisionTraceStore(tmp_path / "analysis-decision.sqlite3")
     end_to_end_request = replace(
         selected,
         policy=policy,
@@ -513,7 +514,13 @@ def test_closed_broker_bars_analysis_mtf_news_and_audit_form_one_review_only_dec
     assert event.status is EventRiskStatus.CLEAR
     assert result.outcome is TradeDecisionOutcome.ELIGIBLE_FOR_DEMO_REVIEW
     assert result.trace_persisted is True
-    assert len(trace_recorder.traces) == 1
+    assert trace_recorder.count() == 1
+    assert trace_recorder.verify_chain()
+    assert result.trace.analysis_evidence_json is not None
+    analysis_payload = json.loads(result.trace.analysis_evidence_json)
+    assert "ALL_AGENT_EVIDENCE_AUDIT_JSON=" in " ".join(
+        analysis_payload["scenario"]["limitations"]
+    )
     assert result.trace.market_data_quality_json is not None
     assert result.trace.bar_series_quality_json is not None
     assert result.trace.risk_cost_evidence_json is not None
