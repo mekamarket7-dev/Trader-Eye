@@ -21,6 +21,8 @@ _SCHOOLS = {
     "TREND_MOMENTUM",
     "VOLATILITY_BREAKOUT",
     "FIBONACCI_RETRACEMENT",
+    "SMC_LIQUIDITY_SWEEP",
+    "RANGE_MEAN_REVERSION",
 }
 _ALGORITHM_VERSION = "closed-ohlc-schools-v1"
 
@@ -32,6 +34,8 @@ def school_regime_fit(school: str, regime: str) -> bool:
         "TREND_MOMENTUM": {"TRENDING", "BREAKOUT"},
         "VOLATILITY_BREAKOUT": {"BREAKOUT", "HIGH_VOLATILITY"},
         "FIBONACCI_RETRACEMENT": {"TRENDING", "BREAKOUT"},
+        "SMC_LIQUIDITY_SWEEP": {"TRENDING", "RANGING", "BREAKOUT", "TRANSITION"},
+        "RANGE_MEAN_REVERSION": {"RANGING"},
     }
     return regime in compatible.get(school.strip().upper(), set())
 
@@ -202,7 +206,7 @@ class DeterministicSchoolProvider:
                 f"CLOSE={last}", f"BB_UPPER={indicators.bollinger_upper}",
                 f"BB_LOWER={indicators.bollinger_lower}", f"ATR={indicators.atr}",
             )
-        else:
+        elif school == "FIBONACCI_RETRACEMENT":
             swings = detect_confirmed_swings(bars)
             if len(swings) < 2:
                 return _abstain(
@@ -237,6 +241,56 @@ class DeterministicSchoolProvider:
                 f"FIB_RETRACEMENT_ZONE={lower}:{upper}",
                 f"CLOSE={last}", f"IMPULSE_START={first.price}",
                 f"IMPULSE_END={second.price}",
+            )
+        elif school == "SMC_LIQUIDITY_SWEEP":
+            swings = detect_confirmed_swings(bars)
+            highs = tuple(item for item in swings if item.kind == "HIGH")
+            lows = tuple(item for item in swings if item.kind == "LOW")
+            last_bar = bars[-1]
+            if highs and last_bar.high > highs[-1].price and last_bar.close < highs[-1].price:
+                direction = "BEARISH"
+                invalidation = last_bar.high
+                claims = (
+                    f"CONFIRMED_HIGH_SWEPT={highs[-1].price}",
+                    f"CLOSE_RECLAIMED_BELOW_SWING={last_bar.close}",
+                    f"SWEEP_EXTREME={last_bar.high}",
+                )
+            elif lows and last_bar.low < lows[-1].price and last_bar.close > lows[-1].price:
+                direction = "BULLISH"
+                invalidation = last_bar.low
+                claims = (
+                    f"CONFIRMED_LOW_SWEPT={lows[-1].price}",
+                    f"CLOSE_RECLAIMED_ABOVE_SWING={last_bar.close}",
+                    f"SWEEP_EXTREME={last_bar.low}",
+                )
+            else:
+                return _abstain(
+                    agent_id=agent_id, school=school, group=group,
+                    model_version=version, as_of_utc=as_of, source_id=source_id,
+                    reason="NO_SWEEP_AND_CLOSE_RECLAIM_OF_CONFIRMED_SWING",
+                )
+        else:
+            indicators = calculate_technical_indicators(bars)
+            last = bars[-1].close
+            if last < indicators.bollinger_lower and indicators.rsi <= 35:
+                direction = "BULLISH"
+            elif last > indicators.bollinger_upper and indicators.rsi >= 65:
+                direction = "BEARISH"
+            else:
+                return _abstain(
+                    agent_id=agent_id, school=school, group=group,
+                    model_version=version, as_of_utc=as_of, source_id=source_id,
+                    reason="RANGE_EXTREME_AND_RSI_DIVERGENCE_NOT_CONFIRMED",
+                )
+            invalidation = (
+                last - indicators.atr * Decimal("1.25")
+                if direction == "BULLISH"
+                else last + indicators.atr * Decimal("1.25")
+            )
+            claims = (
+                f"CLOSE={last}", f"RSI={indicators.rsi}",
+                f"BB_UPPER={indicators.bollinger_upper}",
+                f"BB_LOWER={indicators.bollinger_lower}", f"ATR={indicators.atr}",
             )
 
         if direction == "BULLISH" and invalidation >= bars[-1].close:
