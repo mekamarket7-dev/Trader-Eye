@@ -28,6 +28,16 @@ def _value(item: Any, name: str, default: Any = None) -> Any:
     return str(value)
 
 
+def _history_or_empty(mt5: Any, result: Any, operation: str) -> tuple[Any, ...]:
+    if result is not None:
+        return tuple(result)
+    error = mt5.last_error()
+    success_code = getattr(mt5, "RES_S_OK", 1)
+    if error and error[0] != success_code:
+        raise RuntimeError(f"MT5 {operation} failed: {error}")
+    return ()
+
+
 def _session_observations(mt5: Any, symbol: str) -> list[dict[str, Any]]:
     lookup = getattr(mt5, "symbol_info_session_trade", None)
     if lookup is None:
@@ -138,12 +148,12 @@ def collect(
                 raise RuntimeError(
                     f"MT5 quote unavailable for {symbol}: {mt5.last_error()}"
                 )
-            deals = mt5.history_deals_get(start, end)
-            if deals is None:
-                raise RuntimeError(f"MT5 history_deals_get failed: {mt5.last_error()}")
-            orders = mt5.history_orders_get(start, end)
-            if orders is None:
-                raise RuntimeError(f"MT5 history_orders_get failed: {mt5.last_error()}")
+            deals = _history_or_empty(
+                mt5, mt5.history_deals_get(start, end), "history_deals_get"
+            )
+            orders = _history_or_empty(
+                mt5, mt5.history_orders_get(start, end), "history_orders_get"
+            )
             symbol_deals = [
                 deal for deal in deals if str(getattr(deal, "symbol", "")) == symbol
             ]
