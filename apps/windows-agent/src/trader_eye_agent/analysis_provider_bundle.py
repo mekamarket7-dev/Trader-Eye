@@ -97,6 +97,13 @@ def build_analysis_provider_bundle(
         summary.append("ollama:not-configured")
 
     token = env.get("TRADER_EYE_FINNHUB_TOKEN", "").strip()
+    if not token:
+        try:
+            from trader_eye_agent.secret_store import get_secret
+
+            token = get_secret("finnhub-economic-calendar") or ""
+        except Exception:
+            token = ""
     finnhub_qualified = env.get("TRADER_EYE_FINNHUB_QUALIFIED", "false").strip().lower() == "true"
     if token:
         event_provider: MarketEventProvider = FinnhubEconomicCalendarProvider(token=token)
