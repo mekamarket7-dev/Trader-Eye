@@ -518,7 +518,9 @@ def test_closed_broker_bars_analysis_mtf_news_and_audit_form_one_review_only_dec
     assert trace_recorder.verify_chain()
     assert result.trace.analysis_evidence_json is not None
     analysis_payload = json.loads(result.trace.analysis_evidence_json)
-    assert "ALL_AGENT_EVIDENCE_AUDIT_JSON=" in " ".join(analysis_payload["scenario"]["limitations"])
+    assert analysis_payload["scenario"]["status"] == "CANDIDATE"
+    assert analysis_payload["multi_timeframe"]["status"] == "ALIGNED"
+    assert analysis_payload["event_risk"]["status"] == "CLEAR"
     assert result.trace.market_data_quality_json is not None
     assert result.trace.bar_series_quality_json is not None
     assert result.trace.risk_cost_evidence_json is not None
