@@ -110,12 +110,16 @@ def collect(symbols: tuple[str, ...], days: int, expected_server: str) -> dict[s
                     "CANDIDATE_HISTORICAL_COMPARISONS_ONLY; review MT5 order/deal "
                     "semantics before calibration"
                 ),
-                "session_timezone": ("UNQUALIFIED; raw MT5 session values retained without UTC/DST conversion"),
+                "session_timezone": (
+                    "UNQUALIFIED; raw MT5 session values retained without UTC/DST conversion"
+                ),
                 "swap_model": (
                     "OBSERVATIONS_ONLY; direction, holding duration and rollover "
                     "schedule require review"
                 ),
-                "commission_model": ("OBSERVATIONS_ONLY; deal-level commission samples are not a broker tariff"),
+                "commission_model": (
+                    "OBSERVATIONS_ONLY; deal-level commission samples are not a broker tariff"
+                ),
             },
             "safety": {
                 "order_send_called": False,
@@ -186,10 +190,10 @@ def collect(symbols: tuple[str, ...], days: int, expected_server: str) -> dict[s
                 Decimal("0"),
             )
             swap_total = sum(
-                (Decimal(str(getattr(deal, "swap", 0))) for deal in symbol_deals), Decimal("0"),
+                (Decimal(str(getattr(deal, "swap", 0))) for deal in symbol_deals), Decimal("0")
             )
             volume_total = sum(
-                (Decimal(str(getattr(deal, "volume", 0))) for deal in symbol_deals), Decimal("0"),
+                (Decimal(str(getattr(deal, "volume", 0))) for deal in symbol_deals), Decimal("0")
             )
             result["symbols"][symbol] = {
                 "description": str(getattr(info, "description", "")),
