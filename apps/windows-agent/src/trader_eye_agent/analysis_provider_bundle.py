@@ -3,8 +3,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
-from datetime import datetime, timezone
-from typing import Mapping, Sequence
+from typing import Mapping
 
 from trader_eye_agent.http_providers import (
     FinnhubEconomicCalendarProvider,
@@ -20,7 +19,6 @@ from trader_eye_agent.providers import (
 )
 from trader_eye_agent.school_analysis import DeterministicSchoolProvider
 from trader_eye_domain.event_risk import ScheduledMarketEvent
-from trader_eye_domain.market_data import BarTimeframe, OHLCBar
 
 
 class _UnconfiguredEventProvider:
