@@ -15,6 +15,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+from trader_eye_agent.analysis_provider_bundle import build_analysis_provider_bundle
 from trader_eye_agent.cloud_client import (
     CloudSnapshotSender,
     CloudSyncError,
@@ -177,6 +178,11 @@ def main() -> int:
                 broker_evidence_registry = load_broker_evidence_registry(
                     Path(evidence_file), evidence_sha256
                 )
+            analysis_provider_bundle = build_analysis_provider_bundle()
+            print(
+                "Analysis provider qualification: "
+                + "; ".join(analysis_provider_bundle.qualification_summary)
+            )
             runtime = ReadOnlyAgentRuntime(
                 MetaTrader5ReadOnlyAdapter(),
                 journal,
@@ -194,6 +200,7 @@ def main() -> int:
                 regime_thresholds=regime_thresholds,
                 decision_trace_store=decision_trace_store,
                 broker_evidence_registry=broker_evidence_registry,
+                analysis_provider_bundle=analysis_provider_bundle,
             )
             sender: CloudSnapshotSender | None = None
 
