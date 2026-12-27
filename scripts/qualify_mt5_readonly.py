@@ -85,10 +85,14 @@ def qualify(
                 bars_by_frame[timeframe.value] = {
                     "count": len(closed_bars),
                     "first_open_utc": (
-                        closed_bars[0].open_time_utc.isoformat() if closed_bars else None
+                        closed_bars[0].open_time_utc.isoformat()
+                        if closed_bars
+                        else None
                     ),
                     "last_close_utc": (
-                        closed_bars[-1].close_time_utc.isoformat() if closed_bars else None
+                        closed_bars[-1].close_time_utc.isoformat()
+                        if closed_bars
+                        else None
                     ),
                     "minimum_required": 35,
                     "ready_for_indicator_analysis": len(closed_bars) >= 35,
@@ -121,7 +125,9 @@ def qualify(
             reconnected_account.currency,
         )
         if reconnected_identity != identity:
-            raise RuntimeError("account identity changed after terminal reinitialization")
+            raise RuntimeError(
+                "account identity changed after terminal reinitialization"
+            )
         report["reconnect_drill"] = {
             "terminal_shutdown_and_reinitialize": "PASS",
             "account_identity_stable": True,
@@ -138,7 +144,9 @@ def qualify(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--symbols", required=True, help="Exact MT5 symbols, comma-separated")
+    parser.add_argument(
+        "--symbols", required=True, help="Exact MT5 symbols, comma-separated"
+    )
     parser.add_argument("--timeframes", default="M5,M15,H1")
     parser.add_argument("--days", type=int, default=30)
     parser.add_argument(
