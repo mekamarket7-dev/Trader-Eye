@@ -6,7 +6,7 @@ import json
 from dataclasses import replace
 from datetime import datetime, timezone
 from decimal import Decimal
-from typing import Sequence
+from typing import Mapping, Sequence
 
 from trader_eye_agent.providers import ProviderEnvelope
 from trader_eye_domain.market_data import BarTimeframe, OHLCBar
@@ -337,7 +337,7 @@ class DeterministicSchoolProvider:
 
 
 def build_timeframe_evidence(
-    bars_by_timeframe: dict[BarTimeframe, Sequence[OHLCBar]],
+    bars_by_timeframe: Mapping[BarTimeframe, Sequence[OHLCBar]],
     *,
     symbol: str,
     now_utc: datetime | None = None,
