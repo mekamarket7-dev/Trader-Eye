@@ -422,7 +422,10 @@ class ReadOnlyAgentRuntime:
             replace(
                 item,
                 regime=active_regime,
-                regime_fit=school_regime_fit(item.school, active_regime),
+                regime_fit=(
+                    not item.agent_id.startswith("ollama-")
+                    and school_regime_fit(item.school, active_regime)
+                ),
             )
             for result in evidence_results
             if result.status is ProviderStatus.READY
