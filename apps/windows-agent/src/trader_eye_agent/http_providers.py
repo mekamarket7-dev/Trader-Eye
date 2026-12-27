@@ -10,7 +10,7 @@ import hashlib
 import json
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
-from typing import Any
+from typing import Any, Sequence
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urljoin, urlsplit
 from urllib.request import Request, urlopen
@@ -88,7 +88,7 @@ class OllamaEvidenceProvider:
 
     def fetch(
         self, *, symbol: str, timeframe: BarTimeframe,
-        bars: tuple[OHLCBar, ...] | list[OHLCBar], timeout_seconds: float,
+        bars: Sequence[OHLCBar], timeout_seconds: float,
     ) -> ProviderEnvelope[AgentEvidence]:
         now = datetime.now(timezone.utc)
         ordered = tuple(bars[-80:])
