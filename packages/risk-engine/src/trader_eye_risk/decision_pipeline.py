@@ -48,6 +48,7 @@ class DecisionTrace:
     market_data_quality_json: str | None
     bar_series_quality_json: str | None
     risk_cost_evidence_json: str | None
+    analysis_evidence_json: str | None
     trace_hash: str
 
 
@@ -177,6 +178,17 @@ def _build_trace(
         if risk_and_cost is not None
         else None
     )
+    analysis_evidence_json = json.dumps(
+        _canonical(
+            {
+                "scenario": request.scenario,
+                "multi_timeframe": request.multi_timeframe,
+                "event_risk": request.event_risk,
+            }
+        ),
+        sort_keys=True,
+        separators=(",", ":"),
+    )
     payload = {
         "input_fingerprint": fingerprint,
         "outcome": outcome.value,
@@ -190,6 +202,7 @@ def _build_trace(
         "market_data_quality_json": market_quality_json,
         "bar_series_quality_json": bars_quality_json,
         "risk_cost_evidence_json": risk_cost_json,
+        "analysis_evidence_json": analysis_evidence_json,
     }
     trace_hash = _digest(payload)
     return DecisionTrace(
@@ -206,6 +219,7 @@ def _build_trace(
         market_data_quality_json=market_quality_json,
         bar_series_quality_json=bars_quality_json,
         risk_cost_evidence_json=risk_cost_json,
+        analysis_evidence_json=analysis_evidence_json,
         trace_hash=trace_hash,
     )
 
